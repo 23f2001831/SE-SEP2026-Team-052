@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { createBrandKit, updateBrandKit } from "../../lib/api";
+import { Save } from "lucide-react";
+import { createBrandKit, errMsg, updateBrandKit } from "../../lib/api";
 import { Button } from "../../components/ui/button";
+import { ErrorNote } from "../../components/ui/error";
 import { Input } from "../../components/ui/input";
 import { Textarea } from "../../components/ui/textarea";
 
@@ -22,42 +24,41 @@ export function BrandKitForm({ kit, onDone }: { kit?: { id: string; name: string
         hashtags: tags.split(",").map((s) => s.trim()).filter(Boolean),
         cta_style: cta || undefined,
       };
-      if (kit) return updateBrandKit(kit.id, payload);
-      return createBrandKit(payload);
+      return kit ? updateBrandKit(kit.id, payload) : createBrandKit(payload);
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["brandkits"] });
       onDone();
     },
-    onError: (e: unknown) => setError(e instanceof Error ? e.message : "Save failed"),
+    onError: (e: unknown) => setError(errMsg(e)),
   });
   return (
     <div className="space-y-3">
-      <div>
-        <label className="text-xs font-semibold uppercase tracking-wide text-muted">Name</label>
-        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Acme — Product voice" />
-      </div>
-      <div>
-        <label className="text-xs font-semibold uppercase tracking-wide text-muted">Tone</label>
-        <Textarea rows={2} value={tone} onChange={(e) => setTone(e.target.value)} placeholder="Dry, precise, no hype…" />
-      </div>
+      <label className="block">
+        <span className="eyebrow">Name</span>
+        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Acme — product voice" className="mt-1" />
+      </label>
+      <label className="block">
+        <span className="eyebrow">Tone</span>
+        <Textarea rows={2} value={tone} onChange={(e) => setTone(e.target.value)} placeholder="Upbeat, clear, zero corporate fluff…" className="mt-1" />
+      </label>
       <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label className="text-xs font-semibold uppercase tracking-wide text-muted">Banned words (comma-sep)</label>
-          <Input value={banned} onChange={(e) => setBanned(e.target.value)} placeholder="synergy, leverage" />
-        </div>
-        <div>
-          <label className="text-xs font-semibold uppercase tracking-wide text-muted">Hashtags (comma-sep)</label>
-          <Input value={tags} onChange={(e) => setTags(e.target.value)} placeholder="#buildinpublic" />
-        </div>
+        <label className="block">
+          <span className="eyebrow">Banned words</span>
+          <Input value={banned} onChange={(e) => setBanned(e.target.value)} placeholder="synergy, leverage" className="mt-1" />
+        </label>
+        <label className="block">
+          <span className="eyebrow">Hashtags</span>
+          <Input value={tags} onChange={(e) => setTags(e.target.value)} placeholder="#buildinpublic" className="mt-1" />
+        </label>
       </div>
-      <div>
-        <label className="text-xs font-semibold uppercase tracking-wide text-muted">CTA style</label>
-        <Input value={cta} onChange={(e) => setCta(e.target.value)} placeholder="Short imperative, one link" />
-      </div>
-      {error && <p className="text-sm text-red-700">{error}</p>}
-      <Button disabled={!name.trim() || m.isPending} onClick={() => m.mutate()}>
-        {m.isPending ? "Saving…" : kit ? "Save changes" : "Create kit"}
+      <label className="block">
+        <span className="eyebrow">CTA style</span>
+        <Input value={cta} onChange={(e) => setCta(e.target.value)} placeholder="One punchy imperative" className="mt-1" />
+      </label>
+      <ErrorNote message={error} />
+      <Button className="w-full" disabled={!name.trim()} loading={m.isPending} onClick={() => m.mutate()}>
+        <Save className="h-4 w-4" /> {kit ? "Save changes" : "Create kit"}
       </Button>
     </div>
   );

@@ -4,7 +4,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=(".env", "../.env"), extra="ignore")
 
     DATABASE_URL: str = "sqlite+aiosqlite:///./dev.db"
     JWT_SECRET: str = "dev-secret-change-me"
@@ -12,15 +12,17 @@ class Settings(BaseSettings):
     REFRESH_EXPIRE_DAYS: int = 7
 
     OPENROUTER_API_KEY: str = ""
+    OPENCODE_ZEN_API_KEY: str = ""
+    OPENCODE_ZEN_BASE_URL: str = "https://api.opencodezen.com/v1"
     GEMINI_API_KEY: str = ""
     GROQ_API_KEY: str = ""
 
-    LLM_MODE: str = "fake"
+    LLM_MODE: str = "real"
     LLM_TIERS: str = (
-        "openrouter:meta-llama/llama-3.2-3b-instruct:free,"
-        "openrouter:mistralai/mistral-7b-instruct:free,"
-        "gemini:gemini-1.5-flash,"
-        "groq:llama-3.1-8b-instant"
+        "openrouter:nvidia/nemotron-3.5-lightning:free,"
+        "openrouter:liquid/lfm-2.5-2.6b:free,"
+        "openrouter:apodex/apodex-1.1-mini:free,"
+        "fake:fake"
     )
     CORS_ORIGINS: str = "*"
 

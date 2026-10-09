@@ -1,10 +1,19 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { motion } from "motion/react";
+import { ArrowRight, Crown, Eye, Lock, Mail, PenTool } from "lucide-react";
 import { useAuth } from "../lib/auth-context";
 import { errMsg } from "../lib/api";
-import { Ambient3D } from "../components/Ambient3D";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
+import { ErrorNote } from "../components/ui/error";
+import { AuthShell } from "../features/auth/AuthShell";
+
+const ROLES = [
+  { id: "creator", label: "Creator", hint: "draft & remix", icon: PenTool, cls: "bg-tang" },
+  { id: "reviewer", label: "Reviewer", hint: "approve or bounce", icon: Eye, cls: "bg-sky" },
+  { id: "admin", label: "Admin", hint: "run the show", icon: Crown, cls: "bg-grape" },
+];
 
 export function Register() {
   const { register } = useAuth();
@@ -30,33 +39,49 @@ export function Register() {
   }
 
   return (
-    <div className="grid min-h-screen grid-cols-1 md:grid-cols-2">
-      <div className="flex flex-col justify-center px-8 py-12 md:px-16">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-muted">Membership — Contributors</p>
-        <h1 className="font-display mt-3 text-5xl leading-[1.02]">Take a seat at the desk.</h1>
-        <form onSubmit={submit} className="mt-8 max-w-sm space-y-3">
-          <Input type="email" required placeholder="you@studio.com" value={email} onChange={(e) => setEmail(e.target.value)} />
-          <Input type="password" required minLength={6} placeholder="Password (min 6 chars)" value={password} onChange={(e) => setPassword(e.target.value)} />
-          <select value={role} onChange={(e) => setRole(e.target.value)} className="w-full rounded-md border border-line bg-white px-3 py-2 text-sm">
-            <option value="creator">Creator</option>
-            <option value="reviewer">Reviewer</option>
-            <option value="admin">Admin</option>
-          </select>
-          {error && <p className="text-sm text-red-700">{error}</p>}
-          <Button type="submit" disabled={busy} className="w-full">
-            {busy ? "Creating…" : "Create account"}
-          </Button>
-          <p className="text-sm text-muted">
-            Already have a seat? <Link to="/login" className="font-medium text-ink underline">Sign in</Link>
-          </p>
-        </form>
-      </div>
-      <div className="relative hidden overflow-hidden bg-ink md:block">
-        <Ambient3D className="absolute inset-0 h-full w-full opacity-90" />
-        <div className="absolute bottom-8 left-8 right-8 text-paper">
-          <p className="font-display text-2xl italic">Creators draft. Reviewers rule. Admins keep the presses running.</p>
+    <AuthShell title={<>join the <span className="grad-text">studio</span> ✨</>} subtitle="Pick your role — you can always make another account to test the other side.">
+      <form onSubmit={submit} className="space-y-3">
+        <div className="relative">
+          <Mail className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+          <Input type="email" required placeholder="you@studio.com" value={email} onChange={(e) => setEmail(e.target.value)} className="pl-10" />
         </div>
-      </div>
-    </div>
+        <div className="relative">
+          <Lock className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+          <Input type="password" required minLength={6} placeholder="Password (min 6 chars)" value={password} onChange={(e) => setPassword(e.target.value)} className="pl-10" />
+        </div>
+        <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Role">
+          {ROLES.map(({ id, label, hint, icon: Icon, cls }) => {
+            const active = role === id;
+            return (
+              <motion.button
+                key={id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                whileTap={{ scale: 0.95 }}
+                onClick={() => setRole(id)}
+                className={`relative flex flex-col items-center gap-1 rounded-2xl border-2 p-3 text-xs transition-colors ${active ? "border-ink bg-white shadow-pop-sm" : "border-line bg-white/60 hover:border-grape/40"}`}
+              >
+                <motion.span animate={{ scale: active ? 1.12 : 1 }} className={`flex h-8 w-8 items-center justify-center rounded-xl text-white ${cls}`}>
+                  <Icon className="h-4 w-4" />
+                </motion.span>
+                <span className="font-bold">{label}</span>
+                <span className="text-[10px] text-muted">{hint}</span>
+              </motion.button>
+            );
+          })}
+        </div>
+        <ErrorNote message={error} />
+        <Button type="submit" loading={busy} size="lg" className="w-full">
+          Create account <ArrowRight className="h-4 w-4" />
+        </Button>
+        <p className="text-center text-sm text-muted">
+          Already in?{" "}
+          <Link to="/login" className="font-bold text-grape hover:underline">
+            Sign in
+          </Link>
+        </p>
+      </form>
+    </AuthShell>
   );
 }

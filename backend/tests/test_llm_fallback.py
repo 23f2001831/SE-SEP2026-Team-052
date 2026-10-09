@@ -48,7 +48,7 @@ async def test_fake_mode_used_in_testing(client):
     )
     assert resp.status_code == 200, resp.text
     body = resp.json()["versions"][0]["body"]
-    assert "CORE:" in body
+    assert body.startswith("# T")
 
 
 async def test_llm_health_no_keys_exposed(client):

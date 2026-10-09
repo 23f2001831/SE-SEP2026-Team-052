@@ -1,10 +1,21 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { motion } from "motion/react";
+import { ArrowRight, Crown, Eye, Lock, Mail, PenTool } from "lucide-react";
 import { useAuth } from "../lib/auth-context";
 import { errMsg } from "../lib/api";
-import { Ambient3D } from "../components/Ambient3D";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
+import { ErrorNote } from "../components/ui/error";
+import { AuthShell } from "../features/auth/AuthShell";
+
+// Matches backend/seed.py — only shown in dev builds.
+const DEMO = [
+  { email: "rishav+creator@demo.dev", role: "Creator", label: "rishav+creator", icon: PenTool, cls: "bg-tang" },
+  { email: "rishav+reviewer@demo.dev", role: "Reviewer", label: "rishav+reviewer", icon: Eye, cls: "bg-sky" },
+  { email: "rishav+admin@demo.dev", role: "Admin", label: "rishav+admin", icon: Crown, cls: "bg-grape" },
+];
+const DEMO_PASSWORD = "123456";
 
 export function Login() {
   const { login } = useAuth();
@@ -14,12 +25,11 @@ export function Login() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
+  async function doLogin(e: string, p: string) {
     setBusy(true);
     setError("");
     try {
-      await login(email, password);
+      await login(e, p);
       nav("/", { replace: true });
     } catch (err) {
       setError(errMsg(err));
@@ -29,33 +39,66 @@ export function Login() {
   }
 
   return (
-    <div className="grid min-h-screen grid-cols-1 md:grid-cols-2">
-      <div className="flex flex-col justify-center px-8 py-12 md:px-16">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-muted">Issue No. 01 — The Desk</p>
-        <h1 className="font-display mt-3 text-5xl leading-[1.02]">The newsroom for every channel.</h1>
-        <p className="mt-4 max-w-md text-[15px] leading-relaxed text-muted">
-          Draft once, adapt everywhere. Chat the brief, generate per-channel copy, review
-          side-by-side, and schedule — all against one brand kit.
-        </p>
-        <form onSubmit={submit} className="mt-8 max-w-sm space-y-3">
-          <Input type="email" required placeholder="you@studio.com" value={email} onChange={(e) => setEmail(e.target.value)} />
-          <Input type="password" required placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} />
-          {error && <p className="text-sm text-red-700">{error}</p>}
-          <Button type="submit" disabled={busy} className="w-full">
-            {busy ? "Signing in…" : "Sign in"}
-          </Button>
-          <p className="text-sm text-muted">
-            New to the desk? <Link to="/register" className="font-medium text-ink underline">Create an account</Link>
-          </p>
-        </form>
-      </div>
-      <div className="relative hidden overflow-hidden bg-ink md:block">
-        <Ambient3D className="absolute inset-0 h-full w-full opacity-90" />
-        <div className="absolute bottom-8 left-8 right-8 text-paper">
-          <p className="font-display text-2xl italic">“One core message, four native voices.”</p>
-          <p className="mt-2 text-xs uppercase tracking-[0.2em] text-paper/60">Blog · LinkedIn · Facebook · Instagram</p>
+    <AuthShell
+      title={<>hey, welcome <span className="grad-text">back</span> 👋</>}
+      subtitle="Draft once, remix everywhere. Your campaigns are waiting."
+    >
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void doLogin(email, password);
+        }}
+        className="space-y-3"
+      >
+        <div className="relative">
+          <Mail className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+          <Input type="email" required placeholder="you@studio.com" value={email} onChange={(e) => setEmail(e.target.value)} className="pl-10" />
         </div>
-      </div>
-    </div>
+        <div className="relative">
+          <Lock className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+          <Input type="password" required placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} className="pl-10" />
+        </div>
+        <ErrorNote message={error} />
+        <Button type="submit" loading={busy} size="lg" className="w-full">
+          Let's go <ArrowRight className="h-4 w-4" />
+        </Button>
+        <p className="text-center text-sm text-muted">
+          New here?{" "}
+          <Link to="/register" className="font-bold text-grape hover:underline">
+            Create an account
+          </Link>
+        </p>
+      </form>
+
+      {import.meta.env.DEV && (
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.25 }}
+          className="mt-8 rounded-3xl border-2 border-dashed border-grape/30 bg-white/70 p-4"
+        >
+          <p className="eyebrow mb-3">Quick demo login · run backend/seed.py first</p>
+          <div className="grid grid-cols-3 gap-2">
+            {DEMO.map(({ email: e, role, icon: Icon, cls }) => (
+              <motion.button
+                key={e}
+                type="button"
+                disabled={busy}
+                whileHover={{ y: -3 }}
+                whileTap={{ scale: 0.95 }}
+                onClick={() => void doLogin(e, DEMO_PASSWORD)}
+                className="flex flex-col items-center gap-1.5 rounded-2xl border-2 border-line bg-white p-3 text-xs font-bold hover:border-ink disabled:opacity-50"
+              >
+                <span className={`flex h-8 w-8 items-center justify-center rounded-xl text-white ${cls}`}>
+                  <Icon className="h-4 w-4" />
+                </span>
+                <span className="font-bold">{role}</span>
+                <span className="text-[10px] text-muted">{e.split("@")[0]}</span>
+              </motion.button>
+            ))}
+          </div>
+        </motion.div>
+      )}
+    </AuthShell>
   );
 }

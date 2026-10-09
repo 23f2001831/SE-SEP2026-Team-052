@@ -1,22 +1,46 @@
-const tones: Record<string, string> = {
-  draft: "bg-stone-100 text-stone-700 border-stone-200",
-  in_review: "bg-amber-50 text-amber-800 border-amber-200",
-  approved: "bg-emerald-50 text-emerald-800 border-emerald-200",
-  scheduled: "bg-blue-50 text-blue-800 border-blue-200",
-  published: "bg-neutral-800 text-white border-neutral-800",
-  rejected: "bg-red-50 text-red-800 border-red-200",
-  changes_requested: "bg-orange-50 text-orange-800 border-orange-200",
-  blog: "bg-paper text-ink border-line",
-  linkedin: "bg-[#0A66C2]/10 text-[#0A66C2] border-[#0A66C2]/30",
-  facebook: "bg-[#1877F2]/10 text-[#1877F2] border-[#1877F2]/30",
-  instagram: "bg-[#E1306C]/10 text-[#C13584] border-[#E1306C]/30",
+import type { ReactNode } from "react";
+import {
+  CalendarClock,
+  CheckCircle2,
+  Eye,
+  Facebook,
+  FileText,
+  Instagram,
+  Linkedin,
+  PencilLine,
+  RefreshCw,
+  Rocket,
+  RotateCcw,
+  XCircle,
+  type LucideIcon,
+} from "lucide-react";
+
+const tones: Record<string, { cls: string; icon?: LucideIcon; label?: string }> = {
+  draft: { cls: "bg-haze text-muted border-line", icon: PencilLine },
+  in_review: { cls: "bg-sky-50 text-sky-700 border-sky/40", icon: Eye, label: "in review" },
+  approved: { cls: "bg-lime-50 text-lime-800 border-lime", icon: CheckCircle2 },
+  scheduled: { cls: "bg-grape-50 text-grape-700 border-grape/30", icon: CalendarClock },
+  published: { cls: "bg-ink text-lime border-ink", icon: Rocket },
+  rejected: { cls: "bg-bubble-50 text-bubble border-bubble/40", icon: XCircle },
+  changes_requested: { cls: "bg-tang-50 text-tang border-tang/40", icon: RotateCcw, label: "changes" },
+  regenerating: { cls: "bg-grape-50 text-grape border-grape/30", icon: RefreshCw },
+  blog: { cls: "bg-tang-50 text-tang border-tang/30", icon: FileText },
+  linkedin: { cls: "bg-sky-50 text-[#0A66C2] border-sky/40", icon: Linkedin },
+  facebook: { cls: "bg-grape-50 text-[#1877F2] border-grape/20", icon: Facebook },
+  instagram: { cls: "bg-bubble-50 text-bubble border-bubble/30", icon: Instagram },
 };
 
-export function Badge({ tone, children }: { tone: string; children: React.ReactNode }) {
-  const cls = tones[tone] || "bg-stone-100 text-stone-700 border-stone-200";
+export function channelIcon(channel: string): LucideIcon {
+  return tones[channel]?.icon || FileText;
+}
+
+export function Badge({ tone, children }: { tone: string; children?: ReactNode }) {
+  const t = tones[tone] || { cls: "bg-haze text-muted border-line" };
+  const Icon = t.icon;
   return (
-    <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${cls}`}>
-      {children}
+    <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold capitalize ${t.cls}`}>
+      {Icon && <Icon className="h-3 w-3" strokeWidth={2.5} />}
+      {children ?? t.label ?? tone.replace(/_/g, " ")}
     </span>
   );
 }

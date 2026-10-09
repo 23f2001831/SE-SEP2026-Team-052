@@ -314,6 +314,74 @@ export async function health() {
   return data as { status: string };
 }
 
+/* ---------- team & organisation ---------- */
+export interface Teammate {
+  id: string;
+  email: string;
+  role: string;
+  created_at: string;
+  campaigns_count: number;
+  pieces_count: number;
+  reviews_count: number;
+}
+
+export interface PostToReview {
+  id: string;
+  campaign_id: string;
+  campaign_title: string;
+  channel: string;
+  status: string;
+  body_snippet: string;
+  version_number: number;
+  created_by_email: string;
+  updated_at?: string;
+}
+
+export interface TeamActivity {
+  id: string;
+  actor_email: string;
+  actor_role: string;
+  action_type: string;
+  channel?: string | null;
+  campaign_title?: string | null;
+  piece_id?: string | null;
+  comment?: string | null;
+  created_at: string;
+}
+
+export interface TeamOverview {
+  organisation_name: string;
+  total_members: number;
+  roles: Record<string, number>;
+  active_campaigns: number;
+  posts_in_review: number;
+  posts_changes_requested: number;
+  posts_approved: number;
+  posts_scheduled: number;
+  posts_published: number;
+}
+
+export async function getTeamOverview() {
+  const { data } = await api.get<TeamOverview>("/team/overview");
+  return data;
+}
+export async function listTeammates() {
+  const { data } = await api.get<Teammate[]>("/team/members");
+  return data;
+}
+export async function addTeammate(payload: { email: string; role: string; password?: string }) {
+  const { data } = await api.post<Teammate>("/team/members", payload);
+  return data;
+}
+export async function listPostsToReview() {
+  const { data } = await api.get<PostToReview[]>("/team/posts-to-review");
+  return data;
+}
+export async function listTeamActivity(limit = 30) {
+  const { data } = await api.get<TeamActivity[]>("/team/activity", { params: { limit } });
+  return data;
+}
+
 export function errMsg(e: unknown): string {
   if (axios.isAxiosError(e)) {
     const d = e.response?.data as { detail?: unknown } | undefined;

@@ -37,6 +37,9 @@ class LLMRouter:
         )
 
     def _get_provider(self, name: str, model: str) -> BaseProvider:
+        cache_key = f"{name}:{model}" if model else name
+        if cache_key in self._providers:
+            return self._providers[cache_key]
         if name in self._providers:
             return self._providers[name]
         if self._is_fake_mode():
@@ -49,24 +52,35 @@ class LLMRouter:
             from .providers.gemini import GeminiProvider
 
             provider = GeminiProvider(model)
+        elif name in ("opencode_zen", "opencodezen"):
+            from .providers.opencode_zen import OpenCodeZenProvider
+
+            provider = OpenCodeZenProvider(model)
         elif name == "groq":
             from .providers.groq import GroqProvider
 
             provider = GroqProvider(model)
         else:
             provider = FakeProvider(label=name)
-        self._providers[name] = provider
+        self._providers[cache_key] = provider
         return provider
 
-    def _is_cooling(self, name: str) -> bool:
-        until = self._cooling.get(name, 0.0)
-        if until and until > time.monotonic():
-            return True
-        self._cooling.pop(name, None)
+    def _is_cooling(self, name: str, model: str = "") -> bool:
+        keys = [f"{name}:{model}", name] if model else [name]
+        for k in keys:
+            until = self._cooling.get(k, 0.0)
+            if until and until > time.monotonic():
+                return True
+            if k in self._cooling:
+                self._cooling.pop(k, None)
         return False
 
-    def _mark_cooling(self, name: str) -> None:
-        self._cooling[name] = time.monotonic() + COOLDOWN_TTL_SECONDS
+    def _mark_cooling(self, name: str, model: str = "") -> None:
+        expiry = time.monotonic() + COOLDOWN_TTL_SECONDS
+        if model and name in ("openrouter", "opencode_zen"):
+            self._cooling[f"{name}:{model}"] = expiry
+        else:
+            self._cooling[name] = expiry
 
     async def _log_attempt(
         self,
@@ -114,7 +128,7 @@ class LLMRouter:
         for tier in self.tiers:
             name = tier.get("provider", "")
             model = tier.get("model", "")
-            if self._is_cooling(name):
+            if self._is_cooling(name, model):
                 continue
             provider = self._get_provider(name, model)
             start = time.monotonic()
@@ -132,7 +146,7 @@ class LLMRouter:
                     campaign_id=campaign_id,
                 )
                 if exc.status is None or exc.status in RETRYABLE_STATUSES:
-                    self._mark_cooling(name)
+                    self._mark_cooling(name, model)
                 last_error = exc
                 attempted += 1
                 continue
@@ -155,11 +169,12 @@ class LLMRouter:
         health = []
         for tier in self.tiers:
             name = tier.get("provider", "")
-            cooling = self._is_cooling(name)
+            model = tier.get("model", "")
+            cooling = self._is_cooling(name, model)
             health.append(
                 {
                     "provider": name,
-                    "model": tier.get("model", ""),
+                    "model": model,
                     "cooling": cooling,
                     "healthy": not cooling,
                 }

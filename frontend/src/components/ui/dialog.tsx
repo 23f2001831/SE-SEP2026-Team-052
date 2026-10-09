@@ -1,29 +1,64 @@
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { X } from "lucide-react";
 
 export function Dialog({
   open,
   onClose,
   children,
   title,
+  icon,
 }: {
   open: boolean;
   onClose: () => void;
   children: ReactNode;
   title: string;
+  icon?: ReactNode;
 }) {
-  if (!open) return null;
+  useEffect(() => {
+    if (!open) return;
+    const fn = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", fn);
+    return () => window.removeEventListener("keydown", fn);
+  }, [open, onClose]);
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
-      <div className="absolute inset-0 bg-ink/40" onClick={onClose} />
-      <div className="relative w-full max-w-lg rounded-lg border border-line bg-paper p-5 shadow-xl">
-        <div className="mb-3 flex items-center justify-between">
-          <h3 className="font-display text-xl">{title}</h3>
-          <button onClick={onClose} className="rounded px-2 py-1 text-sm text-muted hover:bg-black/5" aria-label="Close">
-            ✕
-          </button>
+    <AnimatePresence>
+      {open && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={title}>
+          <motion.div
+            className="absolute inset-0 bg-ink/40 backdrop-blur-sm"
+            onClick={onClose}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+          />
+          <motion.div
+            className="relative w-full max-w-lg rounded-[28px] border-2 border-ink bg-white p-6 shadow-pop"
+            initial={{ opacity: 0, y: 30, scale: 0.94 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 20, scale: 0.96 }}
+            transition={{ type: "spring", stiffness: 420, damping: 30 }}
+          >
+            <div className="mb-4 flex items-center justify-between">
+              <h3 className="flex items-center gap-2 font-display text-xl font-bold">
+                {icon}
+                {title}
+              </h3>
+              <motion.button
+                whileHover={{ rotate: 90 }}
+                whileTap={{ scale: 0.9 }}
+                onClick={onClose}
+                className="rounded-full p-1.5 text-muted hover:bg-grape/10 hover:text-ink"
+                aria-label="Close"
+              >
+                <X className="h-5 w-5" />
+              </motion.button>
+            </div>
+            {children}
+          </motion.div>
         </div>
-        {children}
-      </div>
-    </div>
+      )}
+    </AnimatePresence>
   );
 }

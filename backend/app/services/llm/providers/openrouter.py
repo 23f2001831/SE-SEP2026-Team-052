@@ -30,6 +30,8 @@ class OpenRouterProvider(BaseProvider):
                     headers={
                         "Authorization": f"Bearer {settings.OPENROUTER_API_KEY}",
                         "Content-Type": "application/json",
+                        "HTTP-Referer": "http://localhost:5173",
+                        "X-Title": "SE Studio",
                     },
                     json={"model": self.model, "messages": messages},
                 )

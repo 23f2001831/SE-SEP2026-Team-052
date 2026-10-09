@@ -11,23 +11,37 @@ html, body, #root {
 }
 
 body {
-  background: #FAF9F6;
-  color: #111210;
-  font-family: "Inter Tight", Inter, system-ui, sans-serif;
+  background: #F6F4FF;
+  color: #16122B;
+  font-family: "Plus Jakarta Sans", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
-.font-display {
-  font-family: "Instrument Serif", Georgia, serif;
+::selection {
+  background: #C8F23A;
+  color: #16122B;
 }
 
-.rule {
-  border-color: #E5E2DA;
+@layer components {
+  .eyebrow {
+    @apply text-[11px] font-bold uppercase tracking-[0.18em] text-muted;
+  }
+  .grad-text {
+    @apply bg-gradient-to-r from-grape via-bubble to-tang bg-clip-text text-transparent;
+  }
+  .field {
+    @apply w-full rounded-2xl border-2 border-line bg-white px-4 py-2.5 text-sm text-ink placeholder:text-muted/70 transition focus:border-grape focus:outline-none focus:ring-4 focus:ring-grape/15;
+  }
+  .scroll-slim {
+    scrollbar-width: thin;
+    scrollbar-color: #D9D2FF transparent;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }

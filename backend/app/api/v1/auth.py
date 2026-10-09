@@ -75,10 +75,12 @@ async def login(request: Request, db: AsyncSession = Depends(get_db)):
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password",
         )
-    user = (
-        (await db.execute(select(User).where(User.email == email)))
-        .scalar_one_or_none()
+    query = select(User).where(
+        (User.email == email)
+        | (User.email == f"{email}@demo.dev")
+        | (User.email == f"{email}@gmail.com")
     )
+    user = (await db.execute(query)).scalars().first()
     if user is None or not security.verify_password(password, user.hashed_password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

@@ -8,6 +8,7 @@ from .campaigns import router as campaigns_router
 from .content import router as content_router
 from .review import router as review_router
 from .schedule import router as schedule_router
+from .team import router as team_router
 
 router = APIRouter(prefix="/api/v1")
 
@@ -19,3 +20,4 @@ router.include_router(review_router)
 router.include_router(schedule_router)
 router.include_router(audit_router)
 router.include_router(admin_router)
+router.include_router(team_router)

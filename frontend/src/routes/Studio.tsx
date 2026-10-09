@@ -1,10 +1,15 @@
-import { useState } from "react";
-import { useParams } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { AnimatePresence, motion } from "motion/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, Bot, Pin, RefreshCw, Send, SendHorizonal, Sparkles, Wand2, X } from "lucide-react";
 import { Layout } from "../components/Layout";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card } from "../components/ui/card";
+import { Empty } from "../components/ui/empty";
+import { ErrorNote } from "../components/ui/error";
+import { Skeleton } from "../components/ui/skeleton";
 import { Textarea } from "../components/ui/textarea";
 import { ChannelPreview } from "../features/studio/ChannelPreview";
 import {
@@ -16,129 +21,176 @@ import {
   getContent,
   listContent,
   regenerateContent,
+  submitReview,
 } from "../lib/api";
+import { stagger } from "../lib/motion";
 
 export function Studio() {
   const { id = "" } = useParams();
   const qc = useQueryClient();
   const { data: campaign } = useQuery({ queryKey: ["campaign", id], queryFn: () => getCampaign(id) });
   const { data: messages } = useQuery({ queryKey: ["messages", id], queryFn: () => campaignMessages(id) });
-  const { data: pieces } = useQuery({ queryKey: ["pieces", id], queryFn: () => listContent({ campaign_id: id }) });
+  const { data: pieces, isLoading: piecesLoading } = useQuery({ queryKey: ["pieces", id], queryFn: () => listContent({ campaign_id: id }) });
 
   const [draft, setDraft] = useState("");
+  const [pending, setPending] = useState("");
   const [source, setSource] = useState("");
+  const [showSource, setShowSource] = useState(false);
   const [chatError, setChatError] = useState("");
   const [genError, setGenError] = useState("");
-  const [regenFor, setRegenFor] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState("");
+  const scroller = useRef<HTMLDivElement>(null);
 
   const chat = useMutation({
-    mutationFn: () => chatCampaign(id, draft, source || undefined),
-    onSuccess: () => {
+    mutationFn: (msg: string) => chatCampaign(id, msg, source || undefined),
+    onMutate: (msg) => {
+      setPending(msg);
       setDraft("");
+    },
+    onSuccess: () => {
+      setSource("");
+      setShowSource(false);
       qc.invalidateQueries({ queryKey: ["messages", id] });
     },
-    onError: (e: unknown) => setChatError(errMsg(e)),
+    onError: (e: unknown, msg) => {
+      setChatError(errMsg(e));
+      setDraft(msg);
+    },
+    onSettled: () => setPending(""),
   });
   const generate = useMutation({
     mutationFn: () => generateCampaign(id),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["pieces", id] }),
     onError: (e: unknown) => setGenError(errMsg(e)),
   });
-  const regen = useMutation({
-    mutationFn: (pieceId: string) => regenerateContent(pieceId, feedback || undefined),
-    onSuccess: () => {
-      setRegenFor(null);
-      setFeedback("");
-      qc.invalidateQueries({ queryKey: ["pieces", id] });
-    },
-    onError: (e: unknown) => setGenError(errMsg(e)),
-  });
+
+  useEffect(() => {
+    scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" });
+  }, [messages, pending]);
+
+  function send() {
+    const msg = draft.trim();
+    if (!msg || chat.isPending) return;
+    setChatError("");
+    chat.mutate(msg);
+  }
 
   return (
     <Layout>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <Link to="/" className="mb-4 inline-flex items-center gap-1 text-sm font-semibold text-muted hover:text-grape">
+        <ArrowLeft className="h-4 w-4" /> All campaigns
+      </Link>
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-muted">Studio</p>
-          <h1 className="font-display text-3xl">{campaign?.title || "Loading…"}</h1>
-          <div className="mt-1 flex flex-wrap gap-1.5">
-            {campaign?.channels.map((c) => (
-              <Badge key={c} tone={c}>{c}</Badge>
-            ))}
+          <p className="eyebrow flex items-center gap-1"><Wand2 className="h-3.5 w-3.5" /> Studio</p>
+          <h1 className="font-display text-3xl font-bold tracking-tight">{campaign?.title || "Loading…"}</h1>
+          {campaign?.brief && <p className="mt-1 max-w-2xl text-sm text-muted">{campaign.brief}</p>}
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {campaign?.channels.map((c) => <Badge key={c} tone={c} />)}
           </div>
         </div>
         <Button
-          disabled={generate.isPending}
+          size="lg"
+          loading={generate.isPending}
           onClick={() => {
             setGenError("");
             generate.mutate();
           }}
+          title={pieces?.length ? "Creates a fresh set of drafts for every channel" : undefined}
         >
-          {generate.isPending ? "Generating…" : pieces?.length ? "Regenerate all channels" : "Generate"}
+          <Sparkles className="h-4 w-4" />
+          {generate.isPending ? "Cooking…" : pieces?.length ? "Generate new drafts" : "Generate"}
         </Button>
       </div>
-      {genError && <p className="mb-3 text-sm text-red-700">{genError}</p>}
+      <div className="mb-3"><ErrorNote message={genError} /></div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[380px_1fr]">
-        <Card className="flex max-h-[78vh] flex-col p-0">
-          <div className="border-b border-line px-4 py-3">
-            <p className="text-sm font-semibold">Campaign chat</p>
-            <p className="text-xs text-muted">Ground the assistant with source material, then iterate.</p>
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[380px_1fr]">
+        <Card initial="hidden" animate="show" className="flex h-[72vh] flex-col overflow-hidden p-0 lg:sticky lg:top-24">
+          <div className="flex items-center gap-3 border-b-2 border-line px-4 py-3">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-grape text-white">
+              <Bot className="h-5 w-5" />
+            </span>
+            <div>
+              <p className="text-sm font-bold">Campaign copilot</p>
+              <p className="text-xs text-muted">Riff on angles. Pin facts for grounding.</p>
+            </div>
           </div>
-          <div className="border-b border-line px-4 py-3">
-            <label className="text-xs font-semibold uppercase tracking-wide text-muted">Source material (grounding)</label>
-            <Textarea rows={3} value={source} onChange={(e) => setSource(e.target.value)} placeholder="Paste facts, quotes, links — one per line. These get pinned into context." />
-          </div>
-          <div className="flex-1 space-y-2 overflow-y-auto px-4 py-3">
-            {(messages || []).map((m) => (
-              <div key={m.id} className={`rounded-md border border-line p-2.5 text-sm ${m.role === "user" ? "bg-paper" : "bg-white"}`}>
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">{m.role}</p>
-                <p className="mt-0.5 whitespace-pre-wrap">{m.content}</p>
+          <div ref={scroller} className="scroll-slim flex-1 space-y-3 overflow-y-auto px-4 py-4">
+            {(messages || []).length === 0 && !pending && (
+              <div className="pt-6 text-center text-sm text-muted">
+                <p className="text-3xl">💬</p>
+                <p className="mt-2">Say hi — ask for an angle, audience or hook.</p>
               </div>
-            ))}
-            {(messages || []).length === 0 && <p className="text-sm text-muted">No messages yet. Start the conversation below.</p>}
+            )}
+            <AnimatePresence initial={false}>
+              {(messages || []).map((m) => <Bubble key={m.id} role={m.role} content={m.content} />)}
+              {pending && <Bubble key="pending" role="user" content={pending} />}
+              {pending && (
+                <motion.div key="typing" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex w-fit gap-1 rounded-2xl rounded-bl-md bg-haze px-4 py-3">
+                  {[0, 1, 2].map((i) => (
+                    <motion.span key={i} className="h-2 w-2 rounded-full bg-grape" animate={{ y: [0, -5, 0] }} transition={{ duration: 0.6, repeat: Infinity, delay: i * 0.12 }} />
+                  ))}
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
-          <div className="border-t border-line p-3">
-            {chatError && <p className="mb-2 text-sm text-red-700">{chatError}</p>}
-            <div className="flex gap-2">
-              <Textarea rows={2} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Ask for an angle, audience, key points…" />
-              <Button
-                disabled={!draft.trim() || chat.isPending}
-                onClick={() => {
-                  setChatError("");
-                  chat.mutate();
-                }}
+          <div className="border-t-2 border-line p-3">
+            <AnimatePresence>
+              {showSource && (
+                <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
+                  <Textarea rows={3} value={source} onChange={(e) => setSource(e.target.value)} placeholder="Paste facts, quotes, links — one per line. Sent with your next message and pinned to context." className="mb-2 text-xs" />
+                </motion.div>
+              )}
+            </AnimatePresence>
+            <ErrorNote message={chatError} />
+            <div className="mt-1 flex items-end gap-2">
+              <motion.button
+                whileTap={{ scale: 0.9 }}
+                onClick={() => setShowSource((s) => !s)}
+                className={`rounded-full p-2.5 ${showSource || source ? "bg-lime text-ink" : "text-muted hover:bg-grape/10"}`}
+                title="Add source material"
+                aria-label="Toggle source material"
               >
-                Send
+                {showSource ? <X className="h-4 w-4" /> : <Pin className="h-4 w-4" />}
+              </motion.button>
+              <Textarea
+                rows={1}
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    send();
+                  }
+                }}
+                placeholder="Message the copilot…"
+                className="!rounded-full !py-2"
+              />
+              <Button disabled={!draft.trim()} loading={chat.isPending} onClick={send} className="!p-2.5" aria-label="Send">
+                {!chat.isPending && <SendHorizonal className="h-4 w-4" />}
               </Button>
             </div>
           </div>
         </Card>
 
-        <div className="space-y-4">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-muted">
-            Live previews · {pieces?.length || 0} pieces
-          </p>
-          {(pieces || []).map((p) => (
-            <PiecePreview
-              key={p.id}
-              pieceId={p.id}
-              channel={p.channel}
-              status={p.status}
-              title={campaign?.title}
-              regenOpen={regenFor === p.id}
-              onRegenOpen={() => setRegenFor(p.id)}
-              onRegenClose={() => setRegenFor(null)}
-              feedback={feedback}
-              setFeedback={setFeedback}
-              onRegen={() => regen.mutate(p.id)}
-              regenPending={regen.isPending}
-            />
-          ))}
-          {(pieces || []).length === 0 && (
-            <Card className="p-8 text-center text-sm text-muted">
-              Nothing generated yet. Hit <span className="font-semibold text-ink">Generate</span> to draft every channel from the campaign brief and chat context.
-            </Card>
+        <div>
+          <p className="eyebrow mb-3">Live previews · {pieces?.length || 0} pieces</p>
+          {piecesLoading && <Skeleton className="h-64" />}
+          <motion.div variants={stagger} initial="hidden" animate="show" className="space-y-6">
+            <AnimatePresence>
+              {generate.isPending && (
+                <motion.div key="gen" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}>
+                  <Skeleton className="h-40" />
+                </motion.div>
+              )}
+              {(pieces || []).map((p) => (
+                <PiecePreview key={p.id} campaignId={id} pieceId={p.id} channel={p.channel} status={p.status} title={campaign?.title} />
+              ))}
+            </AnimatePresence>
+          </motion.div>
+          {!piecesLoading && (pieces || []).length === 0 && !generate.isPending && (
+            <Empty icon={Sparkles} title="blank canvas">
+              Hit <b className="text-ink">Generate</b> to draft every channel from the brief and chat context.
+            </Empty>
           )}
         </div>
       </div>
@@ -146,62 +198,100 @@ export function Studio() {
   );
 }
 
-function PiecePreview({
-  pieceId,
-  channel,
-  status,
-  title,
-  regenOpen,
-  onRegenOpen,
-  onRegenClose,
-  feedback,
-  setFeedback,
-  onRegen,
-  regenPending,
-}: {
-  pieceId: string;
-  channel: string;
-  status: string;
-  title?: string;
-  regenOpen: boolean;
-  onRegenOpen: () => void;
-  onRegenClose: () => void;
-  feedback: string;
-  setFeedback: (s: string) => void;
-  onRegen: () => void;
-  regenPending: boolean;
-}) {
-  const { data } = useQuery({ queryKey: ["piece", pieceId], queryFn: () => getContent(pieceId) });
-  const current = data?.versions[data.versions.length - 1];
+function Bubble({ role, content }: { role: string; content: string }) {
+  const mine = role === "user";
   return (
-    <div>
-      <div className="mb-2 flex items-center justify-between">
+    <motion.div
+      layout
+      initial={{ opacity: 0, y: 10, scale: 0.96 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={{ type: "spring", stiffness: 420, damping: 30 }}
+      className={`flex ${mine ? "justify-end" : "justify-start"}`}
+    >
+      <p
+        className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed ${
+          mine ? "rounded-br-md bg-grape text-white" : "rounded-bl-md bg-haze text-ink"
+        }`}
+      >
+        {content}
+      </p>
+    </motion.div>
+  );
+}
+
+const REGEN_OK = ["changes_requested", "rejected"];
+
+function PiecePreview({ campaignId, pieceId, channel, status, title }: { campaignId: string; pieceId: string; channel: string; status: string; title?: string }) {
+  const qc = useQueryClient();
+  const { data } = useQuery({ queryKey: ["piece", pieceId, status], queryFn: () => getContent(pieceId) });
+  const [regenOpen, setRegenOpen] = useState(false);
+  const [feedback, setFeedback] = useState("");
+  const [error, setError] = useState("");
+  const current = data?.versions[data.versions.length - 1];
+
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ["pieces", campaignId] });
+    qc.invalidateQueries({ queryKey: ["piece", pieceId] });
+    qc.invalidateQueries({ queryKey: ["review-list"] });
+  };
+  const regen = useMutation({
+    mutationFn: () => regenerateContent(pieceId, feedback || undefined),
+    onSuccess: () => {
+      setRegenOpen(false);
+      setFeedback("");
+      setError("");
+      refresh();
+    },
+    onError: (e: unknown) => setError(errMsg(e)),
+  });
+  const submit = useMutation({
+    mutationFn: () => submitReview(pieceId),
+    onSuccess: () => { setError(""); refresh(); },
+    onError: (e: unknown) => setError(errMsg(e)),
+  });
+  const lastChangeNote = data?.audit.filter((a) => a.to_status === "changes_requested").slice(-1)[0]?.comment;
+
+  return (
+    <motion.div layout variants={{ hidden: { opacity: 0, y: 20 }, show: { opacity: 1, y: 0 } }} exit={{ opacity: 0, scale: 0.95 }}>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Badge tone={channel}>{channel}</Badge>
-          <Badge tone={status}>{status.replace("_", " ")}</Badge>
+          <Badge tone={channel} />
+          <motion.span key={status} initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}>
+            <Badge tone={status} />
+          </motion.span>
+          {data && <span className="text-xs font-semibold text-muted">v{current?.version_number}</span>}
         </div>
-        {!regenOpen ? (
-          <Button size="sm" variant="outline" onClick={onRegenOpen}>
-            Regenerate
-          </Button>
-        ) : (
-          <div className="flex items-center gap-2">
-            <input
-              value={feedback}
-              onChange={(e) => setFeedback(e.target.value)}
-              placeholder="Feedback for rewrite…"
-              className="w-56 rounded-md border border-line px-2 py-1 text-xs"
-            />
-            <Button size="sm" disabled={regenPending} onClick={onRegen}>
-              {regenPending ? "…" : "Run"}
+        <div className="flex items-center gap-2">
+          {status === "draft" && (
+            <Button size="sm" variant="lime" loading={submit.isPending} onClick={() => submit.mutate()}>
+              <Send className="h-3.5 w-3.5" /> Submit for review
             </Button>
-            <Button size="sm" variant="ghost" onClick={onRegenClose}>
-              Cancel
+          )}
+          {REGEN_OK.includes(status) && !regenOpen && (
+            <Button size="sm" variant="outline" onClick={() => setRegenOpen(true)}>
+              <RefreshCw className="h-3.5 w-3.5" /> Rewrite
             </Button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
-      <ChannelPreview channel={channel} title={title} body={current?.body || "(generating…)"} />
-    </div>
+      {lastChangeNote && REGEN_OK.includes(status) && (
+        <p className="mb-2 rounded-2xl bg-tang-50 px-3 py-2 text-sm text-tang"><b>Reviewer:</b> {lastChangeNote}</p>
+      )}
+      <AnimatePresence>
+        {regenOpen && (
+          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
+            <div className="mb-2 flex gap-2">
+              <input value={feedback} onChange={(e) => setFeedback(e.target.value)} placeholder="What should change?" className="field !py-1.5" autoFocus />
+              <Button size="sm" loading={regen.isPending} onClick={() => regen.mutate()}>
+                <Wand2 className="h-3.5 w-3.5" /> Run
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setRegenOpen(false)}>Cancel</Button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      <div className="mb-2"><ErrorNote message={error} /></div>
+      {current ? <ChannelPreview channel={channel} title={title} body={current.body} /> : <Skeleton className="h-40" />}
+    </motion.div>
   );
 }
