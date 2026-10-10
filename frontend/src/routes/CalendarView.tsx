@@ -150,13 +150,13 @@ export function CalendarView() {
       >
         <div className="flex flex-wrap items-center gap-2">
           {/* View Mode Switcher: Month / Week */}
-          <div className="flex items-center rounded-full border-2 border-line bg-white p-1">
+          <div className="flex items-center rounded-full border-2 border-line bg-card p-1">
             <button
               onClick={() => setViewMode("month")}
               className={`rounded-full px-3 py-1.5 text-xs font-bold transition-colors ${
                 viewMode === "month"
                   ? "bg-ink text-white"
-                  : "text-muted hover:text-ink"
+                  : "text-muted hover:text-fg"
               }`}
             >
               Month view
@@ -166,7 +166,7 @@ export function CalendarView() {
               className={`rounded-full px-3 py-1.5 text-xs font-bold transition-colors ${
                 viewMode === "week"
                   ? "bg-ink text-white"
-                  : "text-muted hover:text-ink"
+                  : "text-muted hover:text-fg"
               }`}
             >
               Week view
@@ -174,7 +174,7 @@ export function CalendarView() {
           </div>
 
           {/* Navigation Controls */}
-          <div className="flex items-center gap-1 rounded-full border-2 border-line bg-white p-1">
+          <div className="flex items-center gap-1 rounded-full border-2 border-line bg-card p-1">
             <button
               className="rounded-full p-2 hover:bg-haze"
               onClick={() =>
@@ -245,10 +245,10 @@ export function CalendarView() {
                       hoverDay === k
                         ? "border-grape bg-grape-50 shadow-pop-sm"
                         : isToday
-                        ? "border-ink bg-white shadow-pop-sm"
+                        ? "border-fg bg-card shadow-pop-sm"
                         : isCurrentMonth
-                        ? "border-line bg-white hover:border-grape/40"
-                        : "border-line/40 bg-white/40 opacity-50"
+                        ? "border-line bg-card hover:border-grape/40"
+                        : "border-line/40 bg-card/40 opacity-50"
                     } ${past && !isToday ? "opacity-60" : ""}`}
                     onDragOver={(e) => {
                       e.preventDefault();
@@ -347,8 +347,8 @@ export function CalendarView() {
                     hoverDay === k
                       ? "border-grape bg-grape-50 shadow-pop-sm"
                       : isToday
-                      ? "border-ink bg-white shadow-pop-sm"
-                      : "border-line bg-white"
+                      ? "border-fg bg-card shadow-pop-sm"
+                      : "border-line bg-card"
                   } ${past ? "opacity-60" : ""}`}
                   onDragOver={(e) => {
                     e.preventDefault();
@@ -424,7 +424,7 @@ export function CalendarView() {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, x: -40, scale: 0.8 }}
                   whileHover={{ y: -2 }}
-                  className="cursor-grab rounded-2xl border-2 border-line bg-white p-3 active:cursor-grabbing"
+                  className="cursor-grab rounded-2xl border-2 border-line bg-card p-3 active:cursor-grabbing"
                 >
                   <div
                     draggable

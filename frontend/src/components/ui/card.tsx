@@ -13,7 +13,7 @@ export function Card({ children, className = "", hover, ...rest }: Props) {
     <motion.div
       variants={fadeUp}
       whileHover={hover ? { y: -4, boxShadow: "0 18px 40px -18px rgba(76,52,200,0.35)" } : undefined}
-      className={`rounded-3xl border-2 border-line bg-white ${className}`}
+      className={`rounded-3xl border-2 border-line bg-card ${className}`}
       {...rest}
     >
       {children}

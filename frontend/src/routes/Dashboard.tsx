@@ -73,7 +73,7 @@ export function Dashboard() {
         initial={{ opacity: 0, scale: 0.98 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-        className="relative overflow-hidden rounded-[32px] border-2 border-ink bg-ink text-white shadow-pop"
+        className="relative overflow-hidden rounded-[32px] border-2 border-fg bg-ink text-white shadow-pop"
       >
         <Blobs className="opacity-80" />
         <div className="relative px-6 py-10 md:px-10">
@@ -164,13 +164,13 @@ export function Dashboard() {
               {(teammates || []).slice(0, 6).map((m) => (
                 <div
                   key={m.id}
-                  className="flex items-center gap-1.5 rounded-full border-2 border-line bg-white px-2.5 py-1 text-xs"
+                  className="flex items-center gap-1.5 rounded-full border-2 border-line bg-card px-2.5 py-1 text-xs"
                   title={`${m.email} (${m.role})`}
                 >
                   <span className="flex h-5 w-5 items-center justify-center rounded-full bg-lime text-[10px] font-bold text-ink">
                     {m.email[0]?.toUpperCase()}
                   </span>
-                  <span className="font-semibold text-ink max-w-[110px] truncate">
+                  <span className="font-semibold text-fg max-w-[110px] truncate">
                     {m.email.split("@")[0]}
                   </span>
                   <span className="text-[10px] font-bold uppercase text-muted">· {m.role}</span>
@@ -190,7 +190,7 @@ export function Dashboard() {
       <section className="mt-10">
         <div className="mb-4 flex items-baseline justify-between">
           <h2 className="font-display text-2xl font-bold">your campaigns</h2>
-          <span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-muted">{campaigns?.length || 0} total</span>
+          <span className="rounded-full bg-card px-3 py-1 text-xs font-bold text-muted">{campaigns?.length || 0} total</span>
         </div>
         {isLoading && (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -263,7 +263,7 @@ export function Dashboard() {
                     onClick={() => (open === "quick" ? setChannels([c]) : toggle(c))}
                     aria-pressed={on}
                     className={`flex items-center justify-center gap-1.5 rounded-2xl border-2 px-3 py-2.5 text-xs font-bold capitalize transition-colors ${
-                      on ? "border-ink bg-ink text-lime" : "border-line bg-white text-ink hover:border-grape/40"
+                      on ? "border-fg bg-ink text-lime" : "border-line bg-card text-fg hover:border-grape/40"
                     }`}
                   >
                     <Icon className="h-4 w-4" /> {c}

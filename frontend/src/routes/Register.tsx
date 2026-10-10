@@ -60,7 +60,7 @@ export function Register() {
                 aria-checked={active}
                 whileTap={{ scale: 0.95 }}
                 onClick={() => setRole(id)}
-                className={`relative flex flex-col items-center gap-1 rounded-2xl border-2 p-3 text-xs transition-colors ${active ? "border-ink bg-white shadow-pop-sm" : "border-line bg-white/60 hover:border-grape/40"}`}
+                className={`relative flex flex-col items-center gap-1 rounded-2xl border-2 p-3 text-xs transition-colors ${active ? "border-fg bg-card shadow-pop-sm" : "border-line bg-card/60 hover:border-grape/40"}`}
               >
                 <motion.span animate={{ scale: active ? 1.12 : 1 }} className={`flex h-8 w-8 items-center justify-center rounded-xl text-white ${cls}`}>
                   <Icon className="h-4 w-4" />

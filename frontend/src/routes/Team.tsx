@@ -180,13 +180,13 @@ export function Team() {
 
       {/* Tabs navigation */}
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b-2 border-line pb-3">
-        <div className="flex gap-1 rounded-full border-2 border-line bg-white p-1">
+        <div className="flex gap-1 rounded-full border-2 border-line bg-card p-1">
           <button
             onClick={() => setActiveTab("teammates")}
             className={`rounded-full px-4 py-1.5 text-xs font-bold transition-colors ${
               activeTab === "teammates"
                 ? "bg-ink text-white"
-                : "text-muted hover:text-ink"
+                : "text-muted hover:text-fg"
             }`}
           >
             Teammates ({members?.length || 0})
@@ -196,7 +196,7 @@ export function Team() {
             className={`flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-bold transition-colors ${
               activeTab === "reviews"
                 ? "bg-ink text-white"
-                : "text-muted hover:text-ink"
+                : "text-muted hover:text-fg"
             }`}
           >
             <span>Posts to Review</span>
@@ -211,7 +211,7 @@ export function Team() {
             className={`rounded-full px-4 py-1.5 text-xs font-bold transition-colors ${
               activeTab === "activity"
                 ? "bg-ink text-white"
-                : "text-muted hover:text-ink"
+                : "text-muted hover:text-fg"
             }`}
           >
             Activity Stream
@@ -227,8 +227,8 @@ export function Team() {
                 onClick={() => setRoleFilter(r)}
                 className={`rounded-full px-2.5 py-1 text-xs font-bold capitalize transition-colors ${
                   roleFilter === r
-                    ? "border-2 border-ink bg-white text-ink"
-                    : "text-muted hover:text-ink"
+                    ? "border-2 border-fg bg-card text-fg"
+                    : "text-muted hover:text-fg"
                 }`}
               >
                 {r}
@@ -277,7 +277,7 @@ export function Team() {
                     <div>
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex items-center gap-3">
-                          <span className="flex h-11 w-11 items-center justify-center rounded-2xl border-2 border-ink bg-lime font-display text-lg font-bold shadow-pop-sm">
+                          <span className="flex h-11 w-11 items-center justify-center rounded-2xl border-2 border-fg bg-lime font-display text-lg font-bold shadow-pop-sm">
                             {initial}
                           </span>
                           <div>
@@ -323,7 +323,7 @@ export function Team() {
                         <Clock className="h-3 w-3" /> Joined{" "}
                         {parseDate(m.created_at).toLocaleDateString()}
                       </span>
-                      <span className="font-semibold text-ink">Active member</span>
+                      <span className="font-semibold text-fg">Active member</span>
                     </div>
                   </Card>
                 );
@@ -365,17 +365,17 @@ export function Team() {
                         <Badge tone={p.channel} />
                         <Badge tone={p.status} />
                         <span className="text-xs font-bold text-muted">
-                          in <span className="text-ink font-semibold">{p.campaign_title}</span>
+                          in <span className="text-fg font-semibold">{p.campaign_title}</span>
                         </span>
                         <span className="text-xs text-muted">· v{p.version_number}</span>
                       </div>
                       {p.body_snippet && (
-                        <p className="line-clamp-2 text-sm text-ink/85 italic bg-haze/60 rounded-xl p-2.5">
+                        <p className="line-clamp-2 text-sm text-fg/85 italic bg-haze/60 rounded-xl p-2.5">
                           "{p.body_snippet}…"
                         </p>
                       )}
                       <p className="text-xs text-muted">
-                        Submitted by <span className="font-semibold text-ink">{p.created_by_email}</span>
+                        Submitted by <span className="font-semibold text-fg">{p.created_by_email}</span>
                       </p>
                     </div>
 
@@ -423,9 +423,9 @@ export function Team() {
             <ol className="relative space-y-4 border-l-2 border-line pl-5">
               {(activity || []).map((ev) => (
                 <li key={ev.id} className="relative text-sm">
-                  <span className="absolute -left-[27px] top-1.5 h-3 w-3 rounded-full border-2 border-white bg-grape" />
+                  <span className="absolute -left-[27px] top-1.5 h-3 w-3 rounded-full border-2 border-card bg-grape" />
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <p className="font-medium text-ink">
+                    <p className="font-medium text-fg">
                       <span className="font-bold">{ev.actor_email.split("@")[0]}</span>{" "}
                       <span className="rounded-full bg-haze px-2 py-0.5 text-[11px] font-bold text-muted capitalize">
                         {ev.actor_role}
@@ -488,8 +488,8 @@ export function Team() {
                     onClick={() => setNewRole(r)}
                     className={`flex flex-col items-center gap-1 rounded-2xl border-2 p-3 text-xs font-bold capitalize transition-all ${
                       on
-                        ? "border-ink bg-ink text-white shadow-pop-sm"
-                        : "border-line bg-white hover:border-grape/40 text-ink"
+                        ? "border-fg bg-ink text-white shadow-pop-sm"
+                        : "border-line bg-card hover:border-grape/40 text-fg"
                     }`}
                   >
                     <conf.icon className={`h-4 w-4 ${on ? "text-lime" : conf.text}`} />

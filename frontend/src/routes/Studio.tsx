@@ -12,6 +12,7 @@ import { ErrorNote } from "../components/ui/error";
 import { Skeleton } from "../components/ui/skeleton";
 import { Textarea } from "../components/ui/textarea";
 import { ChannelPreview } from "../features/studio/ChannelPreview";
+import { OptionPicker, readGrounding, SELECTABLE } from "../features/studio/OptionPicker";
 import {
   campaignMessages,
   chatCampaign,
@@ -189,7 +190,7 @@ export function Studio() {
           </motion.div>
           {!piecesLoading && (pieces || []).length === 0 && !generate.isPending && (
             <Empty icon={Sparkles} title="blank canvas">
-              Hit <b className="text-ink">Generate</b> to draft every channel from the brief and chat context.
+              Hit <b className="text-fg">Generate</b> to draft every channel from the brief and chat context.
             </Empty>
           )}
         </div>
@@ -210,7 +211,7 @@ function Bubble({ role, content }: { role: string; content: string }) {
     >
       <p
         className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed ${
-          mine ? "rounded-br-md bg-grape text-white" : "rounded-bl-md bg-haze text-ink"
+          mine ? "rounded-br-md bg-grape text-white" : "rounded-bl-md bg-haze text-fg"
         }`}
       >
         {content}
@@ -291,7 +292,8 @@ function PiecePreview({ campaignId, pieceId, channel, status, title }: { campaig
         )}
       </AnimatePresence>
       <div className="mb-2"><ErrorNote message={error} /></div>
-      {current ? <ChannelPreview channel={channel} title={title} body={current.body} /> : <Skeleton className="h-40" />}
+      {data && SELECTABLE.includes(status) && <OptionPicker detail={data} queryKey={["piece", pieceId, status]} />}
+      {current ? <ChannelPreview channel={channel} title={title} body={current.body} visual={readGrounding(data).visual} /> : <Skeleton className="h-40" />}
     </motion.div>
   );
 }

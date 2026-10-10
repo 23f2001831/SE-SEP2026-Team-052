@@ -34,7 +34,7 @@ export function Dialog({
             exit={{ opacity: 0 }}
           />
           <motion.div
-            className="relative w-full max-w-lg rounded-[28px] border-2 border-ink bg-white p-6 shadow-pop"
+            className="relative w-full max-w-lg rounded-[28px] border-2 border-fg bg-card p-6 shadow-pop"
             initial={{ opacity: 0, y: 30, scale: 0.94 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 20, scale: 0.96 }}
@@ -49,7 +49,7 @@ export function Dialog({
                 whileHover={{ rotate: 90 }}
                 whileTap={{ scale: 0.9 }}
                 onClick={onClose}
-                className="rounded-full p-1.5 text-muted hover:bg-grape/10 hover:text-ink"
+                className="rounded-full p-1.5 text-muted hover:bg-grape/10 hover:text-fg"
                 aria-label="Close"
               >
                 <X className="h-5 w-5" />

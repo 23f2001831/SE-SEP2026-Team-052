@@ -16,10 +16,10 @@ const sizes = {
 
 const variants: Record<string, string> = {
   primary: "bg-grape text-white shadow-soft hover:bg-grape-600",
-  lime: "bg-lime text-ink border-2 border-ink shadow-pop-sm hover:shadow-pop",
+  lime: "bg-lime text-ink border-2 border-fg shadow-pop-sm hover:shadow-pop",
   ink: "bg-ink text-white hover:bg-black",
-  ghost: "text-ink hover:bg-grape/10",
-  outline: "border-2 border-line bg-white text-ink hover:border-grape hover:text-grape",
+  ghost: "text-fg hover:bg-grape/10",
+  outline: "border-2 border-line bg-card text-fg hover:border-grape hover:text-grape",
   danger: "bg-bubble text-white hover:brightness-95",
 };
 

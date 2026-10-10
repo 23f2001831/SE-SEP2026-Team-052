@@ -1,6 +1,7 @@
-import { motion } from "motion/react";
 import { Bookmark, Globe2, Heart, MessageCircle, MoreHorizontal, Repeat2, Send, Share2, ThumbsUp } from "lucide-react";
 import { Badge } from "../../components/ui/badge";
+import type { Visual } from "../../lib/api";
+import { VisualCard } from "./VisualCard";
 
 /** Tiny markdown-ish renderer: "# " title, "## " heading, "- " bullets. */
 function Rich({ body }: { body: string }) {
@@ -18,16 +19,17 @@ function Rich({ body }: { body: string }) {
   );
 }
 
-const shell = "overflow-hidden rounded-3xl border-2 border-line bg-white transition-shadow hover:shadow-soft";
+const shell = "overflow-hidden rounded-3xl border-2 border-line bg-card transition-shadow hover:shadow-soft";
 
-export function ChannelPreview({ channel, body, title }: { channel: string; body: string; title?: string }) {
+export function ChannelPreview({ channel, body, title, visual }: { channel: string; body: string; title?: string; visual?: Partial<Visual> | null }) {
+  const v = visual ?? { gradient: 0, text: body.split("\n").find((l) => l.trim())?.replace(/^#+\s*/, "") || "" };
   const heading = body.match(/^# (.*)$/m)?.[1] || title || "Untitled story";
   if (channel === "blog") {
     return (
       <article className={shell}>
-        <div className="h-28 bg-gradient-to-br from-tang via-bubble to-grape" />
+        <VisualCard visual={v} aspect="aspect-[3/1]" size="text-xl" />
         <div className="px-6 pb-6">
-          <h4 className="-mt-7 inline-block rounded-2xl border-2 border-ink bg-white px-4 py-2 font-display text-2xl font-bold leading-tight shadow-pop-sm">{heading}</h4>
+          <h4 className="-mt-7 inline-block rounded-2xl border-2 border-fg bg-card px-4 py-2 font-display text-2xl font-bold leading-tight shadow-pop-sm">{heading}</h4>
           <p className="mt-3 text-xs font-semibold text-muted">by vibe.studio · 4 min read</p>
           <div className="mt-3"><Rich body={body} /></div>
         </div>
@@ -46,6 +48,7 @@ export function ChannelPreview({ channel, body, title }: { channel: string; body
           <MoreHorizontal className="h-5 w-5 text-muted" />
         </div>
         <div className="whitespace-pre-wrap px-4 pb-3 text-sm leading-relaxed">{body}</div>
+        <VisualCard visual={v} aspect="aspect-[1.91/1]" size="text-xl" />
         <Actions items={[[ThumbsUp, "Like"], [MessageCircle, "Comment"], [Repeat2, "Repost"], [Send, "Send"]]} />
       </div>
     );
@@ -61,6 +64,7 @@ export function ChannelPreview({ channel, body, title }: { channel: string; body
           </div>
         </div>
         <div className="whitespace-pre-wrap px-4 pb-3 text-sm leading-relaxed">{body}</div>
+        <VisualCard visual={v} aspect="aspect-[1.91/1]" size="text-xl" />
         <Actions items={[[ThumbsUp, "Like"], [MessageCircle, "Comment"], [Share2, "Share"]]} />
       </div>
     );
@@ -69,19 +73,12 @@ export function ChannelPreview({ channel, body, title }: { channel: string; body
     <div className={`mx-auto max-w-sm ${shell}`}>
       <div className="flex items-center gap-2 px-3 py-2.5">
         <div className="rounded-full bg-gradient-to-tr from-tang via-bubble to-grape p-[2px]">
-          <div className="h-7 w-7 rounded-full border-2 border-white bg-lime" />
+          <div className="h-7 w-7 rounded-full border-2 border-card bg-lime" />
         </div>
         <p className="text-sm font-bold">vibe.studio</p>
         <MoreHorizontal className="ml-auto h-5 w-5" />
       </div>
-      <div className="relative flex aspect-square items-center justify-center overflow-hidden bg-gradient-to-br from-grape via-bubble to-tang px-8 text-center">
-        <motion.div
-          className="absolute h-56 w-56 rounded-full bg-lime/30 blur-2xl"
-          animate={{ scale: [1, 1.2, 1] }}
-          transition={{ duration: 6, repeat: Infinity, ease: "easeInOut" }}
-        />
-        <p className="relative whitespace-pre-wrap font-display text-2xl font-bold leading-snug text-white line-clamp-6 drop-shadow">{body.split("\n")[0]}</p>
-      </div>
+      <VisualCard visual={v} />
       <div className="flex items-center gap-4 px-3 pt-2.5">
         <Heart className="h-6 w-6" /><MessageCircle className="h-6 w-6" /><Send className="h-6 w-6" /><Bookmark className="ml-auto h-6 w-6" />
       </div>
@@ -97,7 +94,7 @@ function Actions({ items }: { items: [typeof ThumbsUp, string][] }) {
   return (
     <div className="flex justify-around border-t-2 border-line py-2 text-xs font-semibold text-muted">
       {items.map(([Icon, label]) => (
-        <span key={label} className="flex items-center gap-1.5 rounded-full px-2 py-1 hover:bg-haze hover:text-ink">
+        <span key={label} className="flex items-center gap-1.5 rounded-full px-2 py-1 hover:bg-haze hover:text-fg">
           <Icon className="h-4 w-4" /> {label}
         </span>
       ))}

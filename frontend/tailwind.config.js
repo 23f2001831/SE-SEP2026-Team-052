@@ -1,26 +1,29 @@
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
+  darkMode: "class",
   theme: {
     extend: {
       colors: {
         ink: "#16122B",
-        haze: "#F6F4FF",
-        grape: { DEFAULT: "#6D4AFF", 50: "#F1EDFF", 100: "#E3DBFF", 600: "#5A35F0", 700: "#4A26D6" },
-        lime: { DEFAULT: "#C8F23A", 50: "#F6FDE0" },
-        bubble: { DEFAULT: "#FF5FA2", 50: "#FFEAF3" },
-        sky: { DEFAULT: "#3EC5FF", 50: "#E6F7FF" },
-        tang: { DEFAULT: "#FF8A3D", 50: "#FFF1E6" },
-        line: "#E7E3F6",
-        muted: "#6F6A8A",
+        haze: "rgb(var(--haze) / <alpha-value>)",
+        card: "rgb(var(--card) / <alpha-value>)",
+        fg: "rgb(var(--fg) / <alpha-value>)",
+        grape: { DEFAULT: "#6D4AFF", 50: "rgb(var(--grape-50) / <alpha-value>)", 100: "#E3DBFF", 600: "#5A35F0", 700: "#4A26D6" },
+        lime: { DEFAULT: "#C8F23A", 50: "rgb(var(--lime-50) / <alpha-value>)" },
+        bubble: { DEFAULT: "#FF5FA2", 50: "rgb(var(--bubble-50) / <alpha-value>)" },
+        sky: { DEFAULT: "#3EC5FF", 50: "rgb(var(--sky-50) / <alpha-value>)" },
+        tang: { DEFAULT: "#FF8A3D", 50: "rgb(var(--tang-50) / <alpha-value>)" },
+        line: "rgb(var(--line) / <alpha-value>)",
+        muted: "rgb(var(--muted) / <alpha-value>)",
       },
       fontFamily: {
         display: ['"Space Grotesk"', "system-ui", "sans-serif"],
         sans: ['"Plus Jakarta Sans"', "system-ui", "sans-serif"],
       },
       boxShadow: {
-        pop: "4px 4px 0 0 #16122B",
-        "pop-sm": "2px 2px 0 0 #16122B",
+        pop: "4px 4px 0 0 rgb(var(--pop))",
+        "pop-sm": "2px 2px 0 0 rgb(var(--pop))",
         soft: "0 10px 30px -12px rgba(76, 52, 200, 0.25)",
       },
       keyframes: {

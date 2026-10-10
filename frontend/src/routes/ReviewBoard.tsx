@@ -11,6 +11,8 @@ import { ErrorNote } from "../components/ui/error";
 import { Skeleton } from "../components/ui/skeleton";
 import { Textarea } from "../components/ui/textarea";
 import { CommentThread, DiffView, ReviewCard } from "../features/review/ReviewCard";
+import { readGrounding } from "../features/studio/OptionPicker";
+import { VisualCard } from "../features/studio/VisualCard";
 import { useAuth } from "../lib/auth-context";
 import { approveReview, errMsg, getContent, listContent, rejectReview, requestChanges, submitReview } from "../lib/api";
 import { parseDate, stagger } from "../lib/motion";
@@ -87,11 +89,11 @@ export function ReviewBoard() {
         {!canRule && <span className="rounded-full bg-tang-50 px-3 py-1.5 text-xs font-bold text-tang">creator view · approve is reviewer-only</span>}
       </PageHeader>
 
-      <div className="scroll-slim mb-5 flex gap-1 overflow-x-auto rounded-full border-2 border-line bg-white p-1">
+      <div className="scroll-slim mb-5 flex gap-1 overflow-x-auto rounded-full border-2 border-line bg-card p-1">
         {COLUMNS.map((col) => (
           <button key={col} onClick={() => setTab(col)} className="relative shrink-0 rounded-full px-3 py-1.5 text-xs font-bold capitalize">
             {tab === col && <motion.span layoutId="review-tab" className="absolute inset-0 rounded-full bg-grape" transition={{ type: "spring", stiffness: 500, damping: 35 }} />}
-            <span className={`relative flex items-center gap-1.5 ${tab === col ? "text-white" : "text-muted hover:text-ink"}`}>
+            <span className={`relative flex items-center gap-1.5 ${tab === col ? "text-white" : "text-muted hover:text-fg"}`}>
               {col.replace(/_/g, " ")}
               <span className={`rounded-full px-1.5 text-[10px] ${tab === col ? "bg-white/20" : "bg-haze"}`}>{(byStatus[col] || []).length}</span>
             </span>
@@ -127,7 +129,7 @@ export function ReviewBoard() {
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: -24 }}
                 transition={{ type: "spring", stiffness: 360, damping: 32 }}
-                className="space-y-4 rounded-3xl border-2 border-ink bg-white p-5 shadow-pop"
+                className="space-y-4 rounded-3xl border-2 border-fg bg-card p-5 shadow-pop"
               >
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
@@ -138,6 +140,11 @@ export function ReviewBoard() {
                 </div>
 
                 <DiffView oldText={first} newText={last} versions={detail.versions.length} />
+                {readGrounding(detail).visual && (
+                  <div className="overflow-hidden rounded-2xl">
+                    <VisualCard visual={readGrounding(detail).visual} aspect="aspect-[1.91/1]" size="text-lg" />
+                  </div>
+                )}
 
                 <ErrorNote message={actionError} />
 
@@ -183,7 +190,7 @@ export function ReviewBoard() {
                   <ol className="relative space-y-2 border-l-2 border-line pl-4">
                     {detail.audit.map((a) => (
                       <li key={a.id} className="relative text-xs">
-                        <span className="absolute -left-[21px] top-1 h-2.5 w-2.5 rounded-full border-2 border-white bg-grape" />
+                        <span className="absolute -left-[21px] top-1 h-2.5 w-2.5 rounded-full border-2 border-card bg-grape" />
                         <span className="font-bold">{a.from_status?.replace(/_/g, " ") || "new"} → {a.to_status.replace(/_/g, " ")}</span>
                         {a.comment && <span className="text-muted"> · {a.comment}</span>}
                         <span className="block text-muted">{parseDate(a.created_at).toLocaleString()}</span>

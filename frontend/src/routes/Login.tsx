@@ -75,7 +75,7 @@ export function Login() {
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.25 }}
-          className="mt-8 rounded-3xl border-2 border-dashed border-grape/30 bg-white/70 p-4"
+          className="mt-8 rounded-3xl border-2 border-dashed border-grape/30 bg-card/70 p-4"
         >
           <p className="eyebrow mb-3">Quick demo login · run backend/seed.py first</p>
           <div className="grid grid-cols-3 gap-2">
@@ -87,7 +87,7 @@ export function Login() {
                 whileHover={{ y: -3 }}
                 whileTap={{ scale: 0.95 }}
                 onClick={() => void doLogin(e, DEMO_PASSWORD)}
-                className="flex flex-col items-center gap-1.5 rounded-2xl border-2 border-line bg-white p-3 text-xs font-bold hover:border-ink disabled:opacity-50"
+                className="flex flex-col items-center gap-1.5 rounded-2xl border-2 border-line bg-card p-3 text-xs font-bold hover:border-fg disabled:opacity-50"
               >
                 <span className={`flex h-8 w-8 items-center justify-center rounded-xl text-white ${cls}`}>
                   <Icon className="h-4 w-4" />

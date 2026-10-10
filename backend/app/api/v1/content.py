@@ -16,9 +16,10 @@ from ...schemas.content import (
     PieceDetail,
     PieceOut,
     RegenerateIn,
+    SelectIn,
     VersionOut,
 )
-from ...services.generation import regenerate_piece
+from ...services.generation import regenerate_piece, select_option
 from ...services.llm.router import llm_router
 from ...services.workflow import IllegalTransition
 
@@ -110,6 +111,22 @@ async def regenerate(
         await regenerate_piece(
             db, piece, user.id, llm_router, feedback=payload.feedback
         )
+    except IllegalTransition as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return await get_content(piece_id, db, user)
+
+
+@router.post("/{piece_id}/select", response_model=PieceDetail)
+async def select_piece_option(
+    piece_id: str,
+    payload: SelectIn,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    piece = await _get_piece_or_404(db, piece_id)
+    visual = payload.visual.model_dump(exclude_none=True) if payload.visual else None
+    try:
+        await select_option(db, piece, payload.index, visual)
     except IllegalTransition as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     return await get_content(piece_id, db, user)

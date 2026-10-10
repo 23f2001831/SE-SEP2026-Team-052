@@ -10,7 +10,7 @@ export function HealthBadge() {
   const pill = "inline-flex items-center gap-2 rounded-full border-2 border-white/25 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur";
   if (!isAdmin) return null;
   if (isLoading) return <span className={pill}>Checking providers…</span>;
-  if (isError || !data) return <span className={pill}><span className="h-2 w-2 rounded-full bg-white/50" /> Provider status unavailable</span>;
+  if (isError || !data) return <span className={pill}><span className="h-2 w-2 rounded-full bg-card/50" /> Provider status unavailable</span>;
   const allOk = data.tiers.every((t) => t.healthy && !t.cooling);
   return (
     <span className={pill} title={data.tiers.map((t) => `${t.provider}/${t.model}: ${t.healthy ? (t.cooling ? "cooling" : "healthy") : "down"}`).join(" · ")}>

@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .campaign import ALLOWED_CHANNELS
 
@@ -18,6 +18,16 @@ class GenerateIn(BaseModel):
         if bad:
             raise ValueError(f"Invalid channels: {bad}")
         return v
+
+
+class VisualIn(BaseModel):
+    gradient: int | None = Field(default=None, ge=0, le=20)
+    text: str | None = Field(default=None, max_length=200)
+
+
+class SelectIn(BaseModel):
+    index: int | None = None
+    visual: VisualIn | None = None
 
 
 class RegenerateIn(BaseModel):

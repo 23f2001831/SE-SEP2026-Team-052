@@ -148,7 +148,7 @@ export function Admin() {
             <ol className="scroll-slim relative mt-3 max-h-64 space-y-2 overflow-y-auto border-l-2 border-line pl-4">
               {(audit || []).slice(0, 30).map((a) => (
                 <li key={a.id} className="relative text-xs">
-                  <span className="absolute -left-[21px] top-1 h-2.5 w-2.5 rounded-full border-2 border-white bg-grape" />
+                  <span className="absolute -left-[21px] top-1 h-2.5 w-2.5 rounded-full border-2 border-card bg-grape" />
                   <span className="font-bold">{a.from_status?.replace(/_/g, " ") || "new"} → {a.to_status.replace(/_/g, " ")}</span>
                   {a.comment && <span className="text-muted"> · {a.comment}</span>}
                   <span className="block text-muted">{parseDate(a.created_at).toLocaleString()}</span>

@@ -38,6 +38,8 @@ class FakeProvider(BaseProvider):
         if "revising a draft" in system:
             return self._revise(prompt)
         if "copywriter" in system:
+            if "---OPTION---" in prompt:
+                return self._options(prompt)
             return self._variant(prompt)
         if "content strategist" in system:
             return self._chat(prompt)
@@ -81,6 +83,17 @@ class FakeProvider(BaseProvider):
                 "Tap the link and give it a spin 👉"
             )
         return f"{headline} just dropped ✨\n{angle}.\nLink in bio 💫\n\n{tags}"
+
+    def _options(self, prompt: str) -> str:
+        base = self._variant(prompt)
+        hooks = ["", "Hot take: ", "POV: "]
+        outs = []
+        for hook in hooks:
+            lines = base.split("\n", 1)
+            first = lines[0].lstrip("# ") if lines[0].startswith("# ") else lines[0]
+            head = f"# {hook}{first}" if lines[0].startswith("# ") else f"{hook}{first}"
+            outs.append(head + ("\n" + lines[1] if len(lines) > 1 else ""))
+        return "\n---OPTION---\n".join(outs)
 
     def _revise(self, prompt: str) -> str:
         m = re.search(r"Previous version:\n(.*?)\nReviewer feedback:", prompt, re.DOTALL)

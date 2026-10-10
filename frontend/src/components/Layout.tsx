@@ -3,6 +3,7 @@ import { motion } from "motion/react";
 import { CalendarDays, ClipboardCheck, LayoutGrid, LogOut, Settings2, Users, type LucideIcon } from "lucide-react";
 import { useAuth } from "../lib/auth-context";
 import { Logo } from "./Logo";
+import { ThemeToggle } from "./ThemeToggle";
 
 const NAV: { to: string; label: string; icon: LucideIcon; end?: boolean }[] = [
   { to: "/", label: "Home", icon: LayoutGrid, end: true },
@@ -28,7 +29,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           <Link to="/" aria-label="Home">
             <Logo />
           </Link>
-          <nav className="flex items-center gap-1 rounded-full border-2 border-line bg-white p-1">
+          <nav className="flex items-center gap-1 rounded-full border-2 border-line bg-card p-1">
             {NAV.map(({ to, label, icon: Icon, end }) => (
               <NavLink key={to} to={to} end={end} className="relative rounded-full px-3 py-1.5 text-sm font-semibold">
                 {({ isActive }) => (
@@ -40,7 +41,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                         transition={{ type: "spring", stiffness: 500, damping: 35 }}
                       />
                     )}
-                    <span className={`relative flex items-center gap-1.5 ${isActive ? "text-lime" : "text-muted hover:text-ink"}`}>
+                    <span className={`relative flex items-center gap-1.5 ${isActive ? "text-lime" : "text-muted hover:text-fg"}`}>
                       <Icon className="h-4 w-4" />
                       <span className="hidden sm:inline">{label}</span>
                     </span>
@@ -50,7 +51,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
             ))}
           </nav>
           <div className="flex items-center gap-2 text-sm">
-            <span className="hidden items-center gap-2 rounded-full border-2 border-line bg-white py-1 pl-1 pr-3 xl:flex">
+            <ThemeToggle />
+            <span className="hidden items-center gap-2 rounded-full border-2 border-line bg-card py-1 pl-1 pr-3 xl:flex">
               <span className={`flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold uppercase text-white ${roleColor[user?.role || ""] || "bg-muted"}`}>
                 {user?.email?.[0]}
               </span>
@@ -60,7 +62,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             <motion.button
               whileHover={{ scale: 1.08 }}
               whileTap={{ scale: 0.92 }}
-              className="rounded-full border-2 border-line bg-white p-2 text-muted hover:border-bubble hover:text-bubble"
+              className="rounded-full border-2 border-line bg-card p-2 text-muted hover:border-bubble hover:text-bubble"
               title="Sign out"
               aria-label="Sign out"
               onClick={() => {
@@ -103,7 +105,7 @@ export function PageHeader({
           initial={{ rotate: -20, scale: 0.6, opacity: 0 }}
           animate={{ rotate: 0, scale: 1, opacity: 1 }}
           transition={{ type: "spring", stiffness: 300, damping: 15 }}
-          className="flex h-12 w-12 items-center justify-center rounded-2xl border-2 border-ink bg-lime shadow-pop-sm"
+          className="flex h-12 w-12 items-center justify-center rounded-2xl border-2 border-fg bg-lime shadow-pop-sm"
         >
           <Icon className="h-6 w-6" />
         </motion.span>

@@ -260,6 +260,15 @@ export async function regenerateContent(id: string, feedback?: string) {
   return data;
 }
 
+export interface Visual {
+  gradient: number;
+  text: string;
+}
+export async function selectOption(id: string, payload: { index?: number; visual?: Partial<Visual> }) {
+  const { data } = await api.post<PieceDetail>(`/content/${id}/select`, payload);
+  return data;
+}
+
 /* ---------- review ---------- */
 export async function submitReview(id: string) {
   const { data } = await api.post<Piece>(`/review/${id}/submit`);

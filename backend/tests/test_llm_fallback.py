@@ -71,3 +71,45 @@ async def test_llm_health_no_keys_exposed(client):
         headers=auth_headers(admin["access_token"]),
     )
     assert resp.status_code == 200, resp.text
+
+
+async def test_generate_returns_selectable_options(client):
+    from conftest import auth_headers, make_campaign, register_user
+
+    user = await register_user(client, "opt@example.com", role="creator")
+    h = auth_headers(user["access_token"])
+    campaign = await make_campaign(client, user["access_token"], channels=["instagram"])
+    resp = await client.post(f"/api/v1/campaigns/{campaign['id']}/generate", json={}, headers=h)
+    assert resp.status_code == 200, resp.text
+    piece_id = resp.json()["pieces"][0]["id"]
+
+    detail = (await client.get(f"/api/v1/content/{piece_id}", headers=h)).json()
+    grounding = detail["versions"][0]["grounding"]
+    assert len(grounding["options"]) == 3
+    assert grounding["selected"] == 0
+    assert grounding["visual"]["text"]
+
+    resp = await client.post(
+        f"/api/v1/content/{piece_id}/select",
+        json={"index": 2, "visual": {"gradient": 4}},
+        headers=h,
+    )
+    assert resp.status_code == 200, resp.text
+    v = resp.json()["versions"][0]
+    assert v["body"] == grounding["options"][2]
+    assert v["grounding"]["selected"] == 2
+    assert v["grounding"]["visual"]["gradient"] == 4
+
+    resp = await client.post(f"/api/v1/content/{piece_id}/select", json={"index": 9}, headers=h)
+    assert resp.status_code == 400
+
+    await client.post(f"/api/v1/review/{piece_id}/submit", headers=h)
+    resp = await client.post(f"/api/v1/content/{piece_id}/select", json={"index": 1}, headers=h)
+    assert resp.status_code == 400
+
+
+def test_split_options_parses_delimiters_and_labels():
+    from app.services.generation import split_options
+
+    assert split_options("Option 1: A\n---OPTION---\n**Option 2:** B\n--- OPTION 3 ---\nC\n---OPTION---\nD") == ["A", "B", "C"]
+    assert split_options("just one") == ["just one"]

@@ -15,15 +15,15 @@ export function ReviewCard({ piece, body, selected, onSelect }: { piece: Piece; 
       whileHover={{ y: -3 }}
       whileTap={{ scale: 0.98 }}
       onClick={onSelect}
-      className={`w-full rounded-3xl border-2 bg-white p-4 text-left transition-[border-color,box-shadow] ${
-        selected ? "border-ink shadow-pop-sm" : "border-line hover:border-grape/40"
+      className={`w-full rounded-3xl border-2 bg-card p-4 text-left transition-[border-color,box-shadow] ${
+        selected ? "border-fg shadow-pop-sm" : "border-line hover:border-grape/40"
       }`}
     >
       <div className="flex items-center justify-between gap-2">
         <Badge tone={piece.channel} />
         <span className="text-[11px] font-semibold text-muted">{parseDate(piece.updated_at).toLocaleDateString()}</span>
       </div>
-      <p className="mt-3 line-clamp-3 text-[13px] leading-snug text-ink">{body.replace(/^#+ /gm, "") || "(empty draft)"}</p>
+      <p className="mt-3 line-clamp-3 text-[13px] leading-snug text-fg">{body.replace(/^#+ /gm, "") || "(empty draft)"}</p>
     </motion.button>
   );
 }

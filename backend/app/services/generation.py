@@ -1,3 +1,5 @@
+import re
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models.brand_kit import BrandKit
@@ -13,6 +15,33 @@ CHANNEL_CONSTRAINTS = {
     "facebook": "casual friendly tone, 80-150 words, conversational, one clear CTA.",
     "instagram": "short and punchy, under 60 words, energetic, end with relevant hashtags.",
 }
+
+
+OPTION_COUNT = 3
+OPTION_DELIM = "---OPTION---"
+_DELIM_RE = re.compile(r"^\s*-{2,}\s*OPTION\s*\d*\s*-{2,}\s*$", re.IGNORECASE | re.MULTILINE)
+_LABEL_RE = re.compile(r"^\s*(?:\*\*)?option\s*\d+\s*[:.)-]?(?:\*\*)?\s*", re.IGNORECASE)
+
+
+def split_options(text: str) -> list[str]:
+    """Split an LLM response into copy options; falls back to one option."""
+    parts = [_LABEL_RE.sub("", p, count=1).strip() for p in _DELIM_RE.split(text)]
+    parts = [p for p in parts if p]
+    return parts[:OPTION_COUNT] or [text.strip()]
+
+
+def default_visual(body: str, gradient: int = 0) -> dict:
+    """Overlay text for the gradient image card: first meaningful line."""
+    for line in body.splitlines():
+        line = line.strip().lstrip("#").strip()
+        if not line:
+            continue
+        m = re.match(r"(.+?[.!?])(\s|$)", line)
+        text = m.group(1) if m and len(m.group(1)) >= 12 else line
+        if len(text) > 90:
+            text = text[:90].rsplit(" ", 1)[0] + "…"
+        return {"gradient": gradient, "text": text}
+    return {"gradient": gradient, "text": ""}
 
 
 def _brand_brief(brand: BrandKit | None) -> str:
@@ -71,15 +100,25 @@ async def generate_campaign_content(
             f"Channel: {channel}\n"
             f"Constraint: {constraint}\n"
             f"{_brand_brief(brand)}\n"
-            f"Write the {channel} variant now."
+            f"Write {OPTION_COUNT} distinct {channel} options, each with a different hook or angle. "
+            f"Separate options with a line containing only {OPTION_DELIM}. "
+            "No preamble, no numbering, no commentary."
         )
-        body = await llm.generate(
+        raw = await llm.generate(
             variant_prompt,
             system=f"You are a {channel} copywriter.",
             campaign_id=campaign.id,
             db=db,
         )
-        grounding: dict = {"citations": [], "flags": []}
+        options = split_options(raw)
+        body = options[0]
+        grounding: dict = {
+            "citations": [],
+            "flags": [],
+            "options": options,
+            "selected": 0,
+            "visual": default_visual(body, len(pieces)),
+        }
         if facts:
             grounding["citations"] = list(ctx.get("pinned_facts", []))
         piece = ContentPiece(
@@ -167,7 +206,18 @@ async def regenerate_piece(
         version_number=max_vn + 1,
         body=body,
         core_message=current.core_message if current else None,
-        grounding={"citations": [], "flags": []},
+        grounding={
+            "citations": [],
+            "flags": [],
+            "options": [body],
+            "selected": 0,
+            "visual": {
+                **((current.grounding or {}).get("visual") or default_visual(body)),
+                "text": default_visual(body)["text"],
+            }
+            if current
+            else default_visual(body),
+        },
         created_by=user_id,
     )
     db.add(version)
@@ -180,3 +230,40 @@ async def regenerate_piece(
     )
     await db.refresh(version)
     return version
+
+
+SELECTABLE_STATUSES = ("draft", "changes_requested", "rejected")
+
+
+async def select_option(
+    db: AsyncSession,
+    piece: ContentPiece,
+    index: int | None,
+    visual: dict | None,
+) -> None:
+    """Pick one generated option and/or update the image overlay (in place)."""
+    from .workflow import IllegalTransition
+
+    if piece.status not in SELECTABLE_STATUSES:
+        raise IllegalTransition(
+            f"Options can only be changed before review, not '{piece.status}'"
+        )
+    version = await db.get(ContentVersion, piece.current_version_id)
+    if version is None:
+        raise IllegalTransition("Piece has no version yet")
+    grounding = dict(version.grounding or {})
+    options = list(grounding.get("options") or [version.body])
+    if index is not None:
+        if not 0 <= index < len(options):
+            raise IllegalTransition(f"Option {index} does not exist")
+        version.body = options[index]
+        grounding["selected"] = index
+        grounding["visual"] = {
+            **(grounding.get("visual") or {"gradient": 0}),
+            "text": default_visual(options[index])["text"],
+        }
+    if visual is not None:
+        grounding["visual"] = {**(grounding.get("visual") or {}), **visual}
+    grounding["options"] = options
+    version.grounding = grounding
+    await db.commit()
