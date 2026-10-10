@@ -2,6 +2,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ...services import jobs
+from ...core.access import campaign_for, scope_campaigns
 from ...core.deps import get_current_user, get_db
 from ...models.campaign import Campaign
 from ...models.chat_message import ChatMessage
@@ -30,7 +32,7 @@ async def list_campaigns(
     user: User = Depends(get_current_user),
 ):
     result = await db.execute(
-        select(Campaign).order_by(Campaign.created_at.desc())
+        scope_campaigns(select(Campaign).order_by(Campaign.created_at.desc()), user)
     )
     return list(result.scalars().all())
 
@@ -48,13 +50,6 @@ async def create_campaign(
     return campaign
 
 
-async def _get_campaign_or_404(
-    db: AsyncSession, campaign_id: str
-) -> Campaign:
-    campaign = await db.get(Campaign, campaign_id)
-    if campaign is None:
-        raise HTTPException(status_code=404, detail="Campaign not found")
-    return campaign
 
 
 @router.get("/{campaign_id}", response_model=CampaignOut)
@@ -63,7 +58,7 @@ async def get_campaign(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    return await _get_campaign_or_404(db, campaign_id)
+    return await campaign_for(db, campaign_id, user)
 
 
 @router.put("/{campaign_id}", response_model=CampaignOut)
@@ -73,7 +68,7 @@ async def update_campaign(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    campaign = await _get_campaign_or_404(db, campaign_id)
+    campaign = await campaign_for(db, campaign_id, user, write=True)
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(campaign, field, value)
     await db.commit()
@@ -97,7 +92,7 @@ async def delete_campaign(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    campaign = await _get_campaign_or_404(db, campaign_id)
+    campaign = await campaign_for(db, campaign_id, user, write=True)
     await db.delete(campaign)
     await db.commit()
     return None
@@ -110,7 +105,7 @@ async def chat(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    campaign = await _get_campaign_or_404(db, campaign_id)
+    campaign = await campaign_for(db, campaign_id, user, write=True)
     ctx = context_memory.get_context(campaign)
 
     if payload.source_material:
@@ -138,6 +133,7 @@ async def chat(
         db=db,
     )
     ctx = context_memory.append_turn(ctx, "assistant", reply)
+    ctx = await context_memory.summarize_with_llm(ctx, llm_router, campaign.id, db)
     campaign.context = dict(ctx)
 
     db.add(ChatMessage(campaign_id=campaign.id, role="user", content=payload.message))
@@ -161,13 +157,28 @@ async def list_messages(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    await _get_campaign_or_404(db, campaign_id)
+    await campaign_for(db, campaign_id, user)
     result = await db.execute(
         select(ChatMessage)
         .where(ChatMessage.campaign_id == campaign_id)
         .order_by(ChatMessage.created_at)
     )
     return list(result.scalars().all())
+
+
+@router.post("/{campaign_id}/generate/jobs", status_code=202)
+async def generate_async(
+    campaign_id: str,
+    payload: GenerateIn,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Start generation in the background; poll GET /jobs/{id} for progress."""
+    campaign = await campaign_for(db, campaign_id, user, write=True)
+    channels = payload.channels or list(campaign.channels or [])
+    if not channels:
+        raise HTTPException(status_code=400, detail="No channels provided or configured")
+    return jobs.start_generation(campaign.id, channels, user.id).public()
 
 
 @router.post("/{campaign_id}/generate", response_model=GenerateOut)
@@ -177,7 +188,7 @@ async def generate(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    campaign = await _get_campaign_or_404(db, campaign_id)
+    campaign = await campaign_for(db, campaign_id, user, write=True)
     channels = payload.channels or list(campaign.channels or [])
     if not channels:
         raise HTTPException(

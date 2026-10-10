@@ -69,6 +69,43 @@ export function ChannelPreview({ channel, body, title, visual }: { channel: stri
       </div>
     );
   }
+  if (channel === "x") {
+    const len = body.length;
+    return (
+      <div className={`${shell} p-4`}>
+        <div className="flex gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ink font-display text-sm font-bold text-lime">vs</div>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm"><b>vibe.studio</b> <span className="text-muted">@vibestudio · 1m</span></p>
+            <p className="mt-1 whitespace-pre-wrap text-[15px] leading-snug">{body}</p>
+            <div className="mt-3 overflow-hidden rounded-2xl border-2 border-line">
+              <VisualCard visual={v} aspect="aspect-[16/9]" size="text-xl" />
+            </div>
+            <div className="mt-2 flex items-center justify-between text-xs text-muted">
+              <span className="flex gap-5"><MessageCircle className="h-4 w-4" /><Repeat2 className="h-4 w-4" /><Heart className="h-4 w-4" /><Share2 className="h-4 w-4" /></span>
+              <span className={len > 280 ? "font-bold text-bubble" : ""}>{len}/280</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  if (channel === "email") {
+    const lines = body.split("\n");
+    const subjIdx = lines.findIndex((l) => /^subject:/i.test(l.trim()));
+    const subject = subjIdx >= 0 ? lines[subjIdx].replace(/^subject:\s*/i, "") : title || "Newsletter";
+    const rest = subjIdx >= 0 ? lines.filter((_, i) => i !== subjIdx).join("\n").trim() : body;
+    return (
+      <div className={shell}>
+        <div className="space-y-1 border-b-2 border-line px-5 py-3 text-xs">
+          <p><span className="text-muted">From</span> <b>vibe.studio</b> &lt;hello@vibe.studio&gt;</p>
+          <p className="text-sm"><span className="text-xs text-muted">Subject</span> <b>{subject}</b></p>
+        </div>
+        <VisualCard visual={v} aspect="aspect-[3/1]" size="text-xl" />
+        <div className="whitespace-pre-wrap px-5 py-4 text-sm leading-relaxed">{rest}</div>
+      </div>
+    );
+  }
   return (
     <div className={`mx-auto max-w-sm ${shell}`}>
       <div className="flex items-center gap-2 px-3 py-2.5">

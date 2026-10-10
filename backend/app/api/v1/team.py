@@ -1,12 +1,13 @@
 from datetime import datetime
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, status
+from ...schemas.types import UTCDatetime
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...core import security
-from ...core.deps import get_current_user, get_db
+from ...core.deps import get_current_user, get_db, require_role
 from ...models.campaign import Campaign
 from ...models.content import AuditLog, ContentPiece, ContentVersion
 from ...models.user import User
@@ -20,7 +21,7 @@ class MemberOut(BaseModel):
     id: str
     email: str
     role: str
-    created_at: datetime
+    created_at: UTCDatetime
     campaigns_count: int = 0
     pieces_count: int = 0
     reviews_count: int = 0
@@ -41,7 +42,7 @@ class PostToReviewOut(BaseModel):
     body_snippet: str
     version_number: int
     created_by_email: str
-    updated_at: datetime | None = None
+    updated_at: UTCDatetime | None = None
 
 
 class TeamActivityOut(BaseModel):
@@ -53,7 +54,7 @@ class TeamActivityOut(BaseModel):
     campaign_title: str | None = None
     piece_id: str | None = None
     comment: str | None = None
-    created_at: datetime
+    created_at: UTCDatetime
 
 
 class TeamOverviewOut(BaseModel):
@@ -161,7 +162,7 @@ async def list_members(
 async def add_member(
     payload: MemberCreateIn,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_role("admin")),
 ):
     existing = (
         (await db.execute(select(User).where(User.email == payload.email)))
@@ -188,6 +189,28 @@ async def add_member(
         pieces_count=0,
         reviews_count=0,
     )
+
+
+class RoleUpdateIn(BaseModel):
+    role: Literal["creator", "reviewer", "admin"]
+
+
+@router.patch("/members/{member_id}", response_model=MemberOut)
+async def update_member_role(
+    member_id: str,
+    payload: RoleUpdateIn,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(require_role("admin")),
+):
+    member = await db.get(User, member_id)
+    if member is None:
+        raise HTTPException(status_code=404, detail="Member not found")
+    if member.id == user.id and payload.role != "admin":
+        raise HTTPException(status_code=400, detail="You cannot demote yourself")
+    member.role = payload.role
+    await db.commit()
+    await db.refresh(member)
+    return MemberOut(id=member.id, email=member.email, role=member.role, created_at=member.created_at)
 
 
 @router.get("/posts-to-review", response_model=list[PostToReviewOut])

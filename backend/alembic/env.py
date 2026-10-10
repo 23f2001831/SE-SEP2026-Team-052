@@ -18,7 +18,8 @@ if config.config_file_name is not None:
 
 
 def _sync_url(url: str) -> str:
-    return url.replace("+asyncpg", "").replace("+aiosqlite", "")
+    # Migrations run sync: asyncpg -> psycopg (v3), aiosqlite -> pysqlite.
+    return url.replace("+asyncpg", "+psycopg").replace("+aiosqlite", "")
 
 
 target_metadata = Base.metadata
@@ -37,7 +38,7 @@ def run_migrations_offline() -> None:
 
 
 def run_migrations_online() -> None:
-    url = _sync_url(config.get_main_option("sqlalchemy.url"))
+    url = _sync_url(settings.DATABASE_URL)
     connectable = create_engine(url, poolclass=pool.NullPool)
     with connectable.connect() as connection:
         context.configure(connection=connection, target_metadata=target_metadata)

@@ -6,6 +6,7 @@ import { Studio } from "./routes/Studio";
 import { ReviewBoard } from "./routes/ReviewBoard";
 import { CalendarView } from "./routes/CalendarView";
 import { Team } from "./routes/Team";
+import { Insights } from "./routes/Insights";
 import { Admin } from "./routes/Admin";
 import { RequireAuth } from "./routes/guards";
 
@@ -19,6 +20,7 @@ export function App() {
         <Route path="/campaigns/:id/studio" element={<RequireAuth><Studio /></RequireAuth>} />
         <Route path="/review" element={<RequireAuth><ReviewBoard /></RequireAuth>} />
         <Route path="/calendar" element={<RequireAuth><CalendarView /></RequireAuth>} />
+        <Route path="/insights" element={<RequireAuth><Insights /></RequireAuth>} />
         <Route path="/team" element={<RequireAuth><Team /></RequireAuth>} />
         <Route path="/admin" element={<RequireAuth><Admin /></RequireAuth>} />
         <Route path="*" element={<Navigate to="/" replace />} />

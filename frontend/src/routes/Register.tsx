@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { motion } from "motion/react";
-import { ArrowRight, Crown, Eye, Lock, Mail, PenTool } from "lucide-react";
+import { ArrowRight, Lock, Mail, PenTool, ShieldCheck } from "lucide-react";
 import { useAuth } from "../lib/auth-context";
 import { errMsg } from "../lib/api";
 import { Button } from "../components/ui/button";
@@ -9,18 +8,11 @@ import { Input } from "../components/ui/input";
 import { ErrorNote } from "../components/ui/error";
 import { AuthShell } from "../features/auth/AuthShell";
 
-const ROLES = [
-  { id: "creator", label: "Creator", hint: "draft & remix", icon: PenTool, cls: "bg-tang" },
-  { id: "reviewer", label: "Reviewer", hint: "approve or bounce", icon: Eye, cls: "bg-sky" },
-  { id: "admin", label: "Admin", hint: "run the show", icon: Crown, cls: "bg-grape" },
-];
-
 export function Register() {
   const { register } = useAuth();
   const nav = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState("creator");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -29,7 +21,7 @@ export function Register() {
     setBusy(true);
     setError("");
     try {
-      await register(email, password, role);
+      await register(email, password);
       nav("/", { replace: true });
     } catch (err) {
       setError(errMsg(err));
@@ -39,7 +31,7 @@ export function Register() {
   }
 
   return (
-    <AuthShell title={<>join the <span className="grad-text">studio</span> ✨</>} subtitle="Pick your role — you can always make another account to test the other side.">
+    <AuthShell title={<>join the <span className="grad-text">studio</span> ✨</>} subtitle="Create your account and start drafting in under a minute.">
       <form onSubmit={submit} className="space-y-3">
         <div className="relative">
           <Mail className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
@@ -49,27 +41,12 @@ export function Register() {
           <Lock className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
           <Input type="password" required minLength={6} placeholder="Password (min 6 chars)" value={password} onChange={(e) => setPassword(e.target.value)} className="pl-10" />
         </div>
-        <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Role">
-          {ROLES.map(({ id, label, hint, icon: Icon, cls }) => {
-            const active = role === id;
-            return (
-              <motion.button
-                key={id}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                whileTap={{ scale: 0.95 }}
-                onClick={() => setRole(id)}
-                className={`relative flex flex-col items-center gap-1 rounded-2xl border-2 p-3 text-xs transition-colors ${active ? "border-fg bg-card shadow-pop-sm" : "border-line bg-card/60 hover:border-grape/40"}`}
-              >
-                <motion.span animate={{ scale: active ? 1.12 : 1 }} className={`flex h-8 w-8 items-center justify-center rounded-xl text-white ${cls}`}>
-                  <Icon className="h-4 w-4" />
-                </motion.span>
-                <span className="font-bold">{label}</span>
-                <span className="text-[10px] text-muted">{hint}</span>
-              </motion.button>
-            );
-          })}
+        <div className="flex gap-3 rounded-2xl border-2 border-line bg-card p-3 text-xs text-muted">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-tang text-white"><PenTool className="h-4 w-4" /></span>
+          <p>
+            You'll start as a <b className="text-fg">Creator</b>. An admin can promote you to Reviewer or Admin from the
+            <b className="text-fg"> Team</b> page <ShieldCheck className="inline h-3.5 w-3.5" /> — so nobody can approve their own way in.
+          </p>
         </div>
         <ErrorNote message={error} />
         <Button type="submit" loading={busy} size="lg" className="w-full">

@@ -1,6 +1,7 @@
 from datetime import datetime
 from typing import Any
 
+from .types import UTCDatetime
 from pydantic import BaseModel, ConfigDict
 
 
@@ -31,4 +32,4 @@ class BrandKitOut(BrandKitBase):
 
     id: str
     created_by: str
-    created_at: datetime
+    created_at: UTCDatetime

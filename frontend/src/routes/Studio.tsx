@@ -12,12 +12,16 @@ import { ErrorNote } from "../components/ui/error";
 import { Skeleton } from "../components/ui/skeleton";
 import { Textarea } from "../components/ui/textarea";
 import { ChannelPreview } from "../features/studio/ChannelPreview";
+import { CoreMessageCard } from "../features/studio/CoreMessageCard";
+import { GenerationProgress } from "../features/studio/GenerationProgress";
+import { useGenerationJob } from "../features/studio/useGenerationJob";
+import type { CoreMessage } from "../lib/api";
+import { PieceTools } from "../features/studio/PieceTools";
 import { OptionPicker, readGrounding, SELECTABLE } from "../features/studio/OptionPicker";
 import {
   campaignMessages,
   chatCampaign,
   errMsg,
-  generateCampaign,
   getCampaign,
   getContent,
   listContent,
@@ -38,7 +42,6 @@ export function Studio() {
   const [source, setSource] = useState("");
   const [showSource, setShowSource] = useState(false);
   const [chatError, setChatError] = useState("");
-  const [genError, setGenError] = useState("");
   const scroller = useRef<HTMLDivElement>(null);
 
   const chat = useMutation({
@@ -58,11 +61,10 @@ export function Studio() {
     },
     onSettled: () => setPending(""),
   });
-  const generate = useMutation({
-    mutationFn: () => generateCampaign(id),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["pieces", id] }),
-    onError: (e: unknown) => setGenError(errMsg(e)),
-  });
+  const gen = useGenerationJob(id);
+  const firstPiece = pieces?.[0]?.id;
+  const { data: firstDetail } = useQuery({ queryKey: ["piece", firstPiece, "core"], queryFn: () => getContent(firstPiece as string), enabled: !!firstPiece });
+  const core = (firstDetail?.versions[firstDetail.versions.length - 1]?.core_message || null) as CoreMessage | null;
 
   useEffect(() => {
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" });
@@ -91,18 +93,16 @@ export function Studio() {
         </div>
         <Button
           size="lg"
-          loading={generate.isPending}
-          onClick={() => {
-            setGenError("");
-            generate.mutate();
-          }}
+          loading={gen.running}
+          onClick={() => void gen.start()}
           title={pieces?.length ? "Creates a fresh set of drafts for every channel" : undefined}
         >
           <Sparkles className="h-4 w-4" />
-          {generate.isPending ? "Cooking…" : pieces?.length ? "Generate new drafts" : "Generate"}
+          {gen.running ? "Cooking…" : pieces?.length ? "Generate new drafts" : "Generate"}
         </Button>
       </div>
-      <div className="mb-3"><ErrorNote message={genError} /></div>
+      <div className="mb-3"><ErrorNote message={gen.error} /></div>
+      <GenerationProgress job={gen.job} show={gen.running} />
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[380px_1fr]">
         <Card initial="hidden" animate="show" className="flex h-[72vh] flex-col overflow-hidden p-0 lg:sticky lg:top-24">
@@ -175,10 +175,11 @@ export function Studio() {
 
         <div>
           <p className="eyebrow mb-3">Live previews · {pieces?.length || 0} pieces</p>
+          <CoreMessageCard core={core} />
           {piecesLoading && <Skeleton className="h-64" />}
           <motion.div variants={stagger} initial="hidden" animate="show" className="space-y-6">
             <AnimatePresence>
-              {generate.isPending && (
+              {gen.running && (
                 <motion.div key="gen" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}>
                   <Skeleton className="h-40" />
                 </motion.div>
@@ -188,7 +189,7 @@ export function Studio() {
               ))}
             </AnimatePresence>
           </motion.div>
-          {!piecesLoading && (pieces || []).length === 0 && !generate.isPending && (
+          {!piecesLoading && (pieces || []).length === 0 && !gen.running && (
             <Empty icon={Sparkles} title="blank canvas">
               Hit <b className="text-fg">Generate</b> to draft every channel from the brief and chat context.
             </Empty>
@@ -293,6 +294,7 @@ function PiecePreview({ campaignId, pieceId, channel, status, title }: { campaig
       </AnimatePresence>
       <div className="mb-2"><ErrorNote message={error} /></div>
       {data && SELECTABLE.includes(status) && <OptionPicker detail={data} queryKey={["piece", pieceId, status]} />}
+      {data && <PieceTools detail={data} queryKey={["piece", pieceId, status]} editable={SELECTABLE.includes(status)} />}
       {current ? <ChannelPreview channel={channel} title={title} body={current.body} visual={readGrounding(data).visual} /> : <Skeleton className="h-40" />}
     </motion.div>
   );

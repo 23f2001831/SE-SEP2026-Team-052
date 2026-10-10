@@ -1,3 +1,4 @@
+import json
 import re
 
 from .base import BaseProvider, ProviderError
@@ -49,17 +50,19 @@ class FakeProvider(BaseProvider):
     def _core(self, prompt: str) -> str:
         title = _field(prompt, "Campaign") or "the campaign"
         brief = _field(prompt, "Brief") or "a fresh idea worth sharing"
-        return (
-            f"CORE: {title} — {brief}\n"
-            "key_points: why it matters now; who it helps; what changes for them\n"
-            "cta: try it today"
-        )
+        return json.dumps({
+            "headline": title,
+            "key_points": [brief, "why it matters now", "who it helps"],
+            "facts": [],
+            "audience": "busy teams",
+            "cta": "Try it today",
+        })
 
     def _variant(self, prompt: str) -> str:
         channel = _field(prompt, "Channel") or "post"
-        core = _field(prompt, "Core message").removeprefix("CORE:").strip()
-        headline = core.split(" — ")[0] if core else "Something new"
-        angle = core.split(" — ")[1] if " — " in core else "a fresh idea worth sharing"
+        headline = _field(prompt, "Headline") or "Something new"
+        points = _field(prompt, "Key points")
+        angle = points.split(";")[0].strip() if points else "a fresh idea worth sharing"
         tags = _hashtags(prompt)
         if channel == "blog":
             return (
@@ -75,6 +78,15 @@ class FakeProvider(BaseProvider):
                 f"We built it around one idea: {angle}.\n\n"
                 "→ One brief, every channel\n→ Review before anything ships\n→ Scheduling that just works\n\n"
                 f"Curious? Drop a comment and we'll share early access.\n\n{tags}"
+            )
+        if channel == "x":
+            return f"{headline}: {angle}. One brief → every channel. {tags.split()[0] if tags else ''}".strip()
+        if channel == "email":
+            return (
+                f"Subject: {headline} is here\n\nHi there,\n\n"
+                f"Quick one: {angle}. We built it so your team drafts once and ships everywhere — "
+                "with review built in, so nothing goes out by accident.\n\n"
+                "Reply to this email with questions, or jump in today.\n\nCheers,\nThe team"
             )
         if channel == "facebook":
             return (
@@ -96,9 +108,9 @@ class FakeProvider(BaseProvider):
         return "\n---OPTION---\n".join(outs)
 
     def _revise(self, prompt: str) -> str:
-        m = re.search(r"Previous version:\n(.*?)\nReviewer feedback:", prompt, re.DOTALL)
+        m = re.search(r"Previous version:\n(.*?)\nInstruction:", prompt, re.DOTALL)
         prev = m.group(1).strip() if m else ""
-        feedback = _field(prompt, "Reviewer feedback")
+        feedback = _field(prompt, "Instruction").removeprefix("Reviewer feedback:").strip()
         note = f"(Revised: {feedback})" if feedback and feedback != "(none)" else "(Revised)"
         return f"{prev}\n\n{note}".strip()
 

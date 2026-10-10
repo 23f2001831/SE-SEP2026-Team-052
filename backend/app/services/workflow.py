@@ -3,7 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..models.content import AuditLog, ContentPiece
 
 ALLOWED: dict[str, list[str]] = {
-    "draft": ["in_review"],
+    "draft": ["in_review", "archived"],
     "in_review": ["approved", "rejected", "changes_requested"],
     "approved": ["scheduled"],
     "rejected": ["draft", "in_review", "regenerating"],
@@ -11,6 +11,7 @@ ALLOWED: dict[str, list[str]] = {
     "regenerating": ["in_review"],
     "scheduled": ["published", "failed", "approved"],
     "published": [],
+    "archived": [],
     "failed": ["scheduled"],
 }
 

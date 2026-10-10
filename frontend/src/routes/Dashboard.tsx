@@ -20,7 +20,7 @@ import { useAuth } from "../lib/auth-context";
 import { errMsg, listBrandKits, listPostsToReview, listTeammates } from "../lib/api";
 import { stagger } from "../lib/motion";
 
-const CHANNELS = ["blog", "linkedin", "facebook", "instagram"];
+const CHANNELS = ["blog", "linkedin", "facebook", "instagram", "x", "email"];
 const CARD_ACCENTS = ["bg-grape", "bg-bubble", "bg-tang", "bg-sky", "bg-lime"];
 
 export function Dashboard() {
@@ -91,7 +91,7 @@ export function Dashboard() {
               size="lg"
               variant="ghost"
               className="border-2 border-white/30 !text-white hover:!bg-white/10"
-              onClick={() => { setChannels([...CHANNELS]); setOpen("campaign"); }}
+              onClick={() => { setChannels(CHANNELS.slice(0, 4)); setOpen("campaign"); }}
             >
               <Layers className="h-4 w-4" /> Multi-channel campaign
             </Button>
@@ -252,7 +252,7 @@ export function Dashboard() {
           <Textarea rows={3} placeholder="Brief — what's it about, who's it for?" value={brief} onChange={(e) => setBrief(e.target.value)} />
           <div>
             <p className="eyebrow mb-2">{open === "quick" ? "Channel (pick one)" : "Channels"}</p>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {CHANNELS.map((c) => {
                 const Icon = channelIcon(c);
                 const on = channels.includes(c);

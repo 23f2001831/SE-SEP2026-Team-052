@@ -4,6 +4,7 @@ os.environ["TESTING"] = "1"
 os.environ["LLM_MODE"] = "fake"
 os.environ["JWT_SECRET"] = "test-secret-key"
 os.environ["DATABASE_URL"] = "sqlite+aiosqlite://"
+os.environ["OPEN_ROLE_SIGNUP"] = "1"
 
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
@@ -17,6 +18,15 @@ from sqlalchemy.pool import StaticPool
 from app.core.deps import get_db
 from app.main import app
 from app.models.base import Base
+
+
+@pytest_asyncio.fixture(autouse=True)
+def _reset_rate_limits():
+    # Limits are per-IP and every test client is 127.0.0.1.
+    from app.core.limiter import limiter
+
+    limiter.reset()
+    yield
 
 
 @pytest_asyncio.fixture

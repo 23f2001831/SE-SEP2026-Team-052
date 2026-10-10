@@ -24,9 +24,11 @@ def compact(ctx: dict[str, Any]) -> dict[str, Any]:
     if len(turns) > MAX_TURNS:
         dropped = turns[: len(turns) - MAX_TURNS]
         turns = turns[-MAX_TURNS:]
-        dropped_text = " ".join(t.get("content", "") for t in dropped)
+        dropped_text = " ".join(f"{t.get('role')}: {t.get('content', '')}" for t in dropped)
         summary = (ctx.get("summary", "") + " " + dropped_text).strip()
         ctx["summary"] = summarize_text(summary)
+        # Raw material for an LLM summary; see summarize_with_llm().
+        ctx["pending_summary"] = summary
         ctx["turns"] = turns
     return ctx
 
@@ -44,4 +46,24 @@ def pin_fact(ctx: dict[str, Any], fact: str) -> dict[str, Any]:
     if fact and fact not in facts:
         facts.append(fact)
     ctx["pinned_facts"] = facts
+    return ctx
+
+
+async def summarize_with_llm(ctx: dict[str, Any], llm, campaign_id: str | None = None, db=None) -> dict[str, Any]:
+    """Replace the truncated summary with a real LLM summary when turns were dropped.
+    Falls back to the truncated text if the LLM call fails."""
+    raw = ctx.pop("pending_summary", None)
+    if not raw:
+        return ctx
+    try:
+        text = await llm.generate(
+            "Summarise this campaign conversation in at most 80 words. Keep decisions, "
+            f"audience, tone, key facts and open questions.\n\n{raw}",
+            system="You compress conversation history for a content strategist.",
+            campaign_id=campaign_id,
+            db=db,
+        )
+        ctx["summary"] = summarize_text(text)
+    except Exception:
+        pass
     return ctx

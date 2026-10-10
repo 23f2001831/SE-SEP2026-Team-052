@@ -1,3 +1,4 @@
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -14,8 +15,16 @@ from .models import Base
 from .scheduler import shutdown_scheduler, start_scheduler
 
 
+log = logging.getLogger("studio")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    problems = settings.unsafe_settings()
+    if problems and settings.APP_ENV == "production":
+        raise RuntimeError("Refusing to start: " + "; ".join(problems))
+    for p in problems:
+        log.warning("insecure setting: %s", p)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     start_scheduler()
@@ -29,7 +38,8 @@ app.add_middleware(SlowAPIMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_list(),
-    allow_credentials=True,
+    # Auth uses bearer tokens, not cookies; credentials only with explicit origins.
+    allow_credentials=settings.cors_list() != ["*"],
     allow_methods=["*"],
     allow_headers=["*"],
 )

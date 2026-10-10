@@ -34,25 +34,6 @@ export function ReviewBoard() {
     enabled: !!selected,
   });
 
-  const bodies = useQuery({
-    queryKey: ["review-bodies", pieces?.map((p) => `${p.id}:${p.current_version_id}`).join(",")],
-    queryFn: async () => {
-      const out: Record<string, string> = {};
-      await Promise.all(
-        (pieces || []).map(async (p) => {
-          try {
-            const d = await getContent(p.id);
-            out[p.id] = d.versions[d.versions.length - 1]?.body || "";
-          } catch {
-            out[p.id] = "";
-          }
-        })
-      );
-      return out;
-    },
-    enabled: !!pieces && pieces.length > 0,
-  });
-
   const byStatus = useMemo(() => {
     const m: Record<string, NonNullable<typeof pieces>> = {};
     for (const c of COLUMNS) m[c] = [];
@@ -106,7 +87,7 @@ export function ReviewBoard() {
           {isLoading && <div className="grid gap-3 sm:grid-cols-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-32" />)}</div>}
           <motion.div key={tab} variants={stagger} initial="hidden" animate="show" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {list.map((p) => (
-              <ReviewCard key={p.id} piece={p} body={bodies.data?.[p.id] || ""} selected={selected === p.id} onSelect={() => setSelected(p.id)} />
+              <ReviewCard key={p.id} piece={p} body={p.body_preview || ""} selected={selected === p.id} onSelect={() => setSelected(p.id)} />
             ))}
           </motion.div>
           {!isLoading && list.length === 0 && (

@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...core import security
+from ...core.config import settings
 from ...core.deps import get_current_user, get_db
 from ...core.limiter import limiter
 from ...models.user import User
@@ -44,7 +45,7 @@ async def register(
     user = User(
         email=payload.email,
         hashed_password=security.hash_password(payload.password),
-        role=payload.role,
+        role=payload.role if settings.OPEN_ROLE_SIGNUP else "creator",
     )
     db.add(user)
     await db.commit()

@@ -458,14 +458,15 @@ export function CalendarView() {
       <Dialog
         open={!!popoverFor}
         onClose={() => setPopoverFor(null)}
-        title="Pick a slot"
+        title={popoverFor?.piece.status === "scheduled" ? "Move or cancel" : popoverFor?.piece.status === "published" ? "Published" : "Pick a slot"}
         icon={<CalendarClock className="h-5 w-5 text-grape" />}
       >
         {popoverFor && (
           <SchedulePopover
             pieceId={popoverFor.piece.id}
             channel={popoverFor.piece.channel}
-            initial={popoverFor.at}
+            status={popoverFor.piece.status}
+            initial={popoverFor.at || (popoverFor.piece.status === "scheduled" ? popoverFor.piece.scheduled_at || undefined : undefined)}
             onDone={() => setPopoverFor(null)}
           />
         )}

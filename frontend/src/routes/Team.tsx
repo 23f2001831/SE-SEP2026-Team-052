@@ -18,6 +18,7 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
+import { useAuth } from "../lib/auth-context";
 import { Layout, PageHeader } from "../components/Layout";
 import { Badge, channelIcon } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
@@ -29,6 +30,7 @@ import { Input } from "../components/ui/input";
 import { Skeleton } from "../components/ui/skeleton";
 import {
   addTeammate,
+  updateTeammateRole,
   errMsg,
   getTeamOverview,
   listPostsToReview,
@@ -49,6 +51,18 @@ const roleConfig: Record<
 
 export function Team() {
   const qc = useQueryClient();
+  const { user } = useAuth();
+  const isAdmin = user?.role === "admin";
+  const [roleError, setRoleError] = useState("");
+  const roleMut = useMutation({
+    mutationFn: ({ id, role }: { id: string; role: string }) => updateTeammateRole(id, role),
+    onSuccess: () => {
+      setRoleError("");
+      qc.invalidateQueries({ queryKey: ["team-members"] });
+      qc.invalidateQueries({ queryKey: ["team-overview"] });
+    },
+    onError: (err) => setRoleError(errMsg(err)),
+  });
   const [activeTab, setActiveTab] = useState<"teammates" | "reviews" | "activity">(
     "teammates"
   );
@@ -111,14 +125,16 @@ export function Team() {
         icon={Users}
       >
         <div className="flex items-center gap-2">
-          <Button
-            size="sm"
-            variant="lime"
-            onClick={() => setInviteOpen(true)}
-            className="shadow-pop-sm"
-          >
-            <UserPlus className="h-4 w-4" /> Add teammate
-          </Button>
+          {isAdmin && (
+            <Button
+              size="sm"
+              variant="lime"
+              onClick={() => setInviteOpen(true)}
+              className="shadow-pop-sm"
+            >
+              <UserPlus className="h-4 w-4" /> Add teammate
+            </Button>
+          )}
           <Link to="/review">
             <Button size="sm" variant="outline">
               <Eye className="h-4 w-4" /> Go to review board
@@ -126,6 +142,7 @@ export function Team() {
           </Link>
         </div>
       </PageHeader>
+      <div className="mb-3"><ErrorNote message={roleError} /></div>
 
       {/* Organisation Overview Banner */}
       <section className="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -277,7 +294,7 @@ export function Team() {
                     <div>
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex items-center gap-3">
-                          <span className="flex h-11 w-11 items-center justify-center rounded-2xl border-2 border-fg bg-lime font-display text-lg font-bold shadow-pop-sm">
+                          <span className="flex h-11 w-11 items-center justify-center rounded-2xl border-2 border-fg bg-lime font-display text-lg font-bold text-ink shadow-pop-sm">
                             {initial}
                           </span>
                           <div>
@@ -289,11 +306,28 @@ export function Team() {
                             </p>
                           </div>
                         </div>
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold capitalize ${conf.bg} ${conf.text}`}
-                        >
-                          <RoleIcon className="h-3 w-3" /> {conf.label}
-                        </span>
+                        {isAdmin && m.id !== user?.id ? (
+                          <label className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold ${conf.bg} ${conf.text}`}>
+                            <RoleIcon className="h-3 w-3" />
+                            <select
+                              aria-label={`Role for ${m.email}`}
+                              value={m.role}
+                              disabled={roleMut.isPending}
+                              onChange={(e) => roleMut.mutate({ id: m.id, role: e.target.value })}
+                              className="cursor-pointer bg-transparent font-bold capitalize outline-none"
+                            >
+                              <option value="creator">Creator</option>
+                              <option value="reviewer">Reviewer</option>
+                              <option value="admin">Admin</option>
+                            </select>
+                          </label>
+                        ) : (
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold capitalize ${conf.bg} ${conf.text}`}
+                          >
+                            <RoleIcon className="h-3 w-3" /> {conf.label}
+                          </span>
+                        )}
                       </div>
 
                       <div className="mt-4 grid grid-cols-3 gap-2 rounded-2xl bg-haze p-2.5 text-center">

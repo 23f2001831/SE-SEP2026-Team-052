@@ -7,6 +7,10 @@ import {
   FileText,
   Instagram,
   Linkedin,
+  Mail,
+  Archive,
+  AlertOctagon,
+  AtSign,
   PencilLine,
   RefreshCw,
   Rocket,
@@ -28,6 +32,10 @@ const tones: Record<string, { cls: string; icon?: LucideIcon; label?: string }> 
   linkedin: { cls: "bg-sky-50 text-[#0A66C2] border-sky/40 dark:text-sky", icon: Linkedin },
   facebook: { cls: "bg-grape-50 text-[#1877F2] border-grape/20 dark:text-grape-100", icon: Facebook },
   instagram: { cls: "bg-bubble-50 text-bubble border-bubble/30", icon: Instagram },
+  x: { cls: "bg-haze text-fg border-line", icon: AtSign, label: "X" },
+  email: { cls: "bg-lime-50 text-lime-800 border-lime dark:text-lime", icon: Mail },
+  archived: { cls: "bg-haze text-muted border-line", icon: Archive },
+  failed: { cls: "bg-bubble-50 text-bubble border-bubble/40", icon: AlertOctagon },
 };
 
 export function channelIcon(channel: string): LucideIcon {

@@ -1,5 +1,6 @@
 from datetime import datetime
 
+from .types import UTCDatetime
 from pydantic import BaseModel, ConfigDict
 
 
@@ -29,4 +30,4 @@ class LLMCallOut(BaseModel):
     latency_ms: int = 0
     fallback_used: bool = False
     campaign_id: str | None = None
-    created_at: datetime
+    created_at: UTCDatetime

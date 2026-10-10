@@ -119,6 +119,29 @@ export interface Piece {
   scheduled_at?: string | null;
   created_at: string;
   updated_at: string;
+  body_preview?: string | null;
+  flag_count?: number;
+}
+export interface Flag {
+  code: string;
+  severity: "error" | "warn";
+  message: string;
+  fix: string;
+}
+export interface CoreMessage {
+  text?: string;
+  headline?: string;
+  key_points?: string[];
+  facts?: string[];
+  audience?: string;
+  cta?: string;
+}
+export interface Job {
+  id: string;
+  status: "queued" | "running" | "done" | "failed";
+  steps: Record<string, string>;
+  result?: { core_message: CoreMessage; piece_ids: string[] } | null;
+  error?: string | null;
 }
 export interface Version {
   id: string;
@@ -236,6 +259,14 @@ export async function campaignMessages(id: string) {
   const { data } = await api.get<ChatMessage[]>(`/campaigns/${id}/messages`);
   return data;
 }
+export async function startGeneration(id: string, channels?: string[]) {
+  const { data } = await api.post<Job>(`/campaigns/${id}/generate/jobs`, { channels: channels || undefined });
+  return data;
+}
+export async function getJob(id: string) {
+  const { data } = await api.get<Job>(`/jobs/${id}`);
+  return data;
+}
 export async function generateCampaign(id: string, channels?: string[]) {
   const { data } = await api.post<{ core_message: Record<string, unknown>; pieces: Piece[] }>(
     `/campaigns/${id}/generate`,
@@ -269,6 +300,25 @@ export async function selectOption(id: string, payload: { index?: number; visual
   return data;
 }
 
+export async function tweakContent(id: string, instruction: string) {
+  const { data } = await api.post<PieceDetail>(`/content/${id}/tweak`, { instruction });
+  return data;
+}
+export async function editContentBody(id: string, body: string) {
+  const { data } = await api.post<PieceDetail>(`/content/${id}/select`, { body });
+  return data;
+}
+export async function downloadVisual(id: string) {
+  const { data, headers } = await api.get<Blob>(`/content/${id}/visual.png`, { responseType: "blob" });
+  const name = /filename="([^"]+)"/.exec(String(headers["content-disposition"] || ""))?.[1] || "visual.png";
+  const url = URL.createObjectURL(data);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 /* ---------- review ---------- */
 export async function submitReview(id: string) {
   const { data } = await api.post<Piece>(`/review/${id}/submit`);
@@ -298,6 +348,10 @@ export async function listComments(id: string) {
 /* ---------- schedule ---------- */
 export async function schedulePiece(id: string, scheduled_at: string) {
   const { data } = await api.post<Piece>(`/schedule/${id}`, { scheduled_at });
+  return data;
+}
+export async function cancelSchedule(id: string) {
+  const { data } = await api.post<Piece>(`/schedule/${id}/cancel`);
   return data;
 }
 export async function listScheduled() {
@@ -382,6 +436,10 @@ export async function addTeammate(payload: { email: string; role: string; passwo
   const { data } = await api.post<Teammate>("/team/members", payload);
   return data;
 }
+export async function updateTeammateRole(id: string, role: string) {
+  const { data } = await api.patch<Teammate>(`/team/members/${id}`, { role });
+  return data;
+}
 export async function listPostsToReview() {
   const { data } = await api.get<PostToReview[]>("/team/posts-to-review");
   return data;
@@ -401,4 +459,38 @@ export function errMsg(e: unknown): string {
     return e.message;
   }
   return e instanceof Error ? e.message : "Something went wrong";
+}
+
+/* ---------- insights ---------- */
+export interface Notification {
+  id: string;
+  message: string;
+  kind: string;
+  piece_id?: string | null;
+  campaign_id?: string | null;
+  created_at: string;
+}
+export async function listNotifications() {
+  const { data } = await api.get<Notification[]>("/notifications");
+  return data;
+}
+export interface AnalyticsSummary {
+  pieces: number;
+  by_status: Record<string, number>;
+  by_channel: Record<string, number>;
+  approval_rate: number | null;
+  decisions: Record<string, number>;
+  avg_hours_to_approval: number | null;
+  engagement: {
+    total_impressions: number;
+    total_clicks: number;
+    by_channel: Record<string, { posts: number; impressions: number; likes: number; clicks: number }>;
+    top_posts: { piece_id: string; channel: string; impressions: number; likes: number; clicks: number }[];
+    note: string;
+  };
+  llm: { calls: number; avg_latency_ms: number; fallback_rate: number; tokens: number } | null;
+}
+export async function analyticsSummary() {
+  const { data } = await api.get<AnalyticsSummary>("/analytics/summary");
+  return data;
 }

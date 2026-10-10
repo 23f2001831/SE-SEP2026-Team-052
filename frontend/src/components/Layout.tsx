@@ -1,14 +1,16 @@
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { motion } from "motion/react";
-import { CalendarDays, ClipboardCheck, LayoutGrid, LogOut, Settings2, Users, type LucideIcon } from "lucide-react";
+import { BarChart3, CalendarDays, ClipboardCheck, LayoutGrid, LogOut, Settings2, Users, type LucideIcon } from "lucide-react";
 import { useAuth } from "../lib/auth-context";
 import { Logo } from "./Logo";
 import { ThemeToggle } from "./ThemeToggle";
+import { NotificationBell } from "./NotificationBell";
 
 const NAV: { to: string; label: string; icon: LucideIcon; end?: boolean }[] = [
   { to: "/", label: "Home", icon: LayoutGrid, end: true },
   { to: "/review", label: "Review", icon: ClipboardCheck },
   { to: "/calendar", label: "Calendar", icon: CalendarDays },
+  { to: "/insights", label: "Insights", icon: BarChart3 },
   { to: "/team", label: "Team", icon: Users },
   { to: "/admin", label: "Admin", icon: Settings2 },
 ];
@@ -43,7 +45,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                     )}
                     <span className={`relative flex items-center gap-1.5 ${isActive ? "text-lime" : "text-muted hover:text-fg"}`}>
                       <Icon className="h-4 w-4" />
-                      <span className="hidden sm:inline">{label}</span>
+                      <span className="hidden lg:inline">{label}</span>
                     </span>
                   </>
                 )}
@@ -51,6 +53,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             ))}
           </nav>
           <div className="flex items-center gap-2 text-sm">
+            <NotificationBell />
             <ThemeToggle />
             <span className="hidden items-center gap-2 rounded-full border-2 border-line bg-card py-1 pl-1 pr-3 xl:flex">
               <span className={`flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold uppercase text-white ${roleColor[user?.role || ""] || "bg-muted"}`}>

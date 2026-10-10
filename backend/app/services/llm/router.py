@@ -92,7 +92,15 @@ class LLMRouter:
         latency_ms: int,
         fallback_used: bool,
         campaign_id: str | None,
+        attempts: list | None = None,
     ) -> None:
+        if attempts is not None:
+            # Parallel callers can't share one session: collect, caller persists.
+            attempts.append(dict(provider=provider, model=model,
+                                 tokens=max(1, len(text) // 4) if text else 0,
+                                 latency_ms=latency_ms, fallback_used=fallback_used,
+                                 campaign_id=campaign_id))
+            return
         if db is None:
             return
         try:
@@ -122,6 +130,7 @@ class LLMRouter:
         system: str | None = None,
         campaign_id: str | None = None,
         db=None,
+        attempts: list | None = None,
     ) -> str:
         last_error: Exception | None = None
         attempted = 0
@@ -144,6 +153,7 @@ class LLMRouter:
                     latency_ms=latency_ms,
                     fallback_used=True,
                     campaign_id=campaign_id,
+                    attempts=attempts,
                 )
                 if exc.status is None or exc.status in RETRYABLE_STATUSES:
                     self._mark_cooling(name, model)
@@ -159,6 +169,7 @@ class LLMRouter:
                 latency_ms=latency_ms,
                 fallback_used=attempted > 0,
                 campaign_id=campaign_id,
+                attempts=attempts,
             )
             return text
         if last_error is not None:

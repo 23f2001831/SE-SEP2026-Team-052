@@ -1,10 +1,11 @@
 from datetime import datetime
 from typing import Any, Literal
 
+from .types import UTCDatetime
 from pydantic import BaseModel, ConfigDict, field_validator
 
 Channel = Literal["blog", "linkedin", "facebook", "instagram"]
-ALLOWED_CHANNELS = {"blog", "linkedin", "facebook", "instagram"}
+ALLOWED_CHANNELS = {"blog", "linkedin", "facebook", "instagram", "x", "email"}
 
 
 class CampaignCreate(BaseModel):
@@ -52,7 +53,7 @@ class CampaignOut(BaseModel):
     brand_kit_id: str | None = None
     context: dict[str, Any] = {}
     owner_id: str
-    created_at: datetime
+    created_at: UTCDatetime
 
 
 class ChatIn(BaseModel):
@@ -79,4 +80,4 @@ class ChatMessageOut(BaseModel):
     campaign_id: str
     role: str
     content: str
-    created_at: datetime
+    created_at: UTCDatetime

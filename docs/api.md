@@ -177,3 +177,43 @@ Errors: `403` for creator/reviewer.
 | 409 | Schedule attempted on non-`approved` piece |
 | 422 | Schema validation (bad channels, short password, bad email, missing required field) |
 | 429 | Rate limit exceeded (`50/minute` on register/login) |
+
+## v2 additions
+
+### Access model
+| Action | Who |
+|---|---|
+| Read a campaign / piece | campaign owner, reviewers, admins (others get `404`) |
+| Edit, generate, submit, tweak, schedule | campaign owner or admin (`403` otherwise) |
+| Approve / reject / request changes | reviewer or admin who does **not** own the campaign (`403` "You cannot review your own content") |
+| Create teammates, change roles | admin only |
+
+Self-registration always creates a `creator` unless `OPEN_ROLE_SIGNUP=true` (demo/tests only).
+With `APP_ENV=production` the API refuses to start on a default `JWT_SECRET`, `CORS_ORIGINS=*`, or open role signup.
+All timestamps are returned as explicit UTC (`...Z`).
+
+### Generation
+- `POST /api/v1/campaigns/{id}/generate/jobs` → `202 {id, status, steps}` — runs in the background; channels are generated in parallel.
+- `GET /api/v1/jobs/{job_id}` → `{status: queued|running|done|failed, steps: {core, <channel>: queued|running|done|failed}, result, error}`.
+- The core message is structured: `{headline, key_points[], facts[], audience, cta, text}`.
+- Each channel returns 3 options in `versions[].grounding.options`; `grounding.flags` holds brand/channel checks
+  (`too_long`, `too_short`, `hashtags`, `banned_word`) each with a `fix` instruction.
+- Generating again archives the campaign's untouched drafts for those channels (`status=archived`, hidden from `GET /content` unless `status=archived`).
+- Channels: `blog`, `linkedin`, `facebook`, `instagram`, `x`, `email`.
+
+### Content
+- `GET /api/v1/content` items include `body_preview` and `flag_count`.
+- `POST /api/v1/content/{id}/select` `{index?, visual?: {gradient?, text?}, body?}` — pick an option, restyle the image, or hand-edit (draft / changes_requested / rejected only).
+- `POST /api/v1/content/{id}/tweak` `{instruction}` — new version with 3 fresh options ("shorter", a flag's `fix`, …).
+- `GET /api/v1/content/{id}/visual.png` — server-rendered gradient + text image at the channel's native size.
+
+### Scheduling
+- `POST /api/v1/schedule/{id}` also **reschedules** a `scheduled` piece and **retries** a `failed` one; past times return `400`.
+- `POST /api/v1/schedule/{id}/cancel` — `scheduled → approved`.
+
+### Team
+- `PATCH /api/v1/team/members/{id}` `{role}` (admin).
+
+### Insights
+- `GET /api/v1/notifications` — status changes on your campaigns by others; for reviewers, new `in_review` items.
+- `GET /api/v1/analytics/summary` — pipeline counts, approval rate, avg hours to approval, mock engagement for published posts, LLM usage (staff only).

@@ -1,6 +1,7 @@
 from datetime import datetime
 from typing import Literal
 
+from .types import UTCDatetime
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 Role = Literal["creator", "reviewer", "admin"]
@@ -24,7 +25,7 @@ class UserOut(BaseModel):
     id: str
     email: str
     role: str
-    created_at: datetime
+    created_at: UTCDatetime
 
 
 class TokenPair(BaseModel):

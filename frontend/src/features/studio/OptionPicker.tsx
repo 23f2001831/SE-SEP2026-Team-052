@@ -27,7 +27,7 @@ export function OptionPicker({ detail, queryKey }: { detail: PieceDetail; queryK
     onSuccess: (d) => {
       setError("");
       qc.setQueryData(queryKey, d);
-      qc.invalidateQueries({ queryKey: ["review-bodies"] });
+      qc.invalidateQueries({ queryKey: ["review-list"] });
     },
     onError: (e: unknown) => setError(errMsg(e)),
   });

@@ -26,6 +26,22 @@ class Settings(BaseSettings):
     )
     CORS_ORIGINS: str = "*"
 
+    # "production" turns on startup safety checks.
+    APP_ENV: str = "development"
+    # Let people pick their own role at sign-up (handy for demos/tests).
+    # Off by default: new accounts are creators; admins assign roles.
+    OPEN_ROLE_SIGNUP: bool = False
+
+    def unsafe_settings(self) -> list[str]:
+        problems = []
+        if self.JWT_SECRET in ("dev-secret-change-me", "change-me-to-a-long-random-secret") or len(self.JWT_SECRET) < 32:
+            problems.append("JWT_SECRET is a default or shorter than 32 chars")
+        if self.CORS_ORIGINS.strip() == "*":
+            problems.append("CORS_ORIGINS is '*'")
+        if self.OPEN_ROLE_SIGNUP:
+            problems.append("OPEN_ROLE_SIGNUP is enabled")
+        return problems
+
     def get_tiers(self) -> list[dict]:
         tiers: list[dict] = []
         for item in self.LLM_TIERS.split(","):

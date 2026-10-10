@@ -1,6 +1,7 @@
 from datetime import datetime
 from typing import Any
 
+from .types import UTCDatetime
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .campaign import ALLOWED_CHANNELS
@@ -28,6 +29,11 @@ class VisualIn(BaseModel):
 class SelectIn(BaseModel):
     index: int | None = None
     visual: VisualIn | None = None
+    body: str | None = Field(default=None, max_length=20000)
+
+
+class TweakIn(BaseModel):
+    instruction: str = Field(min_length=2, max_length=500)
 
 
 class RegenerateIn(BaseModel):
@@ -44,7 +50,7 @@ class VersionOut(BaseModel):
     core_message: dict[str, Any] | None = None
     grounding: dict[str, Any] | None = None
     created_by: str | None = None
-    created_at: datetime
+    created_at: UTCDatetime
 
 
 class PieceOut(BaseModel):
@@ -55,9 +61,11 @@ class PieceOut(BaseModel):
     channel: str
     status: str
     current_version_id: str | None = None
-    scheduled_at: datetime | None = None
-    created_at: datetime
-    updated_at: datetime
+    scheduled_at: UTCDatetime | None = None
+    created_at: UTCDatetime
+    updated_at: UTCDatetime
+    body_preview: str | None = None
+    flag_count: int = 0
 
 
 class CommentOut(BaseModel):
@@ -67,7 +75,7 @@ class CommentOut(BaseModel):
     piece_id: str
     author_id: str
     body: str
-    created_at: datetime
+    created_at: UTCDatetime
 
 
 class AuditOut(BaseModel):
@@ -80,7 +88,7 @@ class AuditOut(BaseModel):
     from_status: str | None = None
     to_status: str
     comment: str | None = None
-    created_at: datetime
+    created_at: UTCDatetime
 
 
 class PieceDetail(PieceOut):

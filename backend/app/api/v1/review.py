@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ...core.access import assert_can_rule, piece_for
 from ...core.deps import get_current_user, get_db, require_role
 from ...models.content import ContentPiece, ReviewComment
 from ...models.user import User
@@ -12,11 +13,6 @@ from ...services.workflow import IllegalTransition, transition
 router = APIRouter(prefix="/review", tags=["review"])
 
 
-async def _get_piece_or_404(db: AsyncSession, piece_id: str) -> ContentPiece:
-    piece = await db.get(ContentPiece, piece_id)
-    if piece is None:
-        raise HTTPException(status_code=404, detail="Content piece not found")
-    return piece
 
 
 async def _do_transition(
@@ -41,7 +37,7 @@ async def submit(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    piece = await _get_piece_or_404(db, piece_id)
+    piece = await piece_for(db, piece_id, user, write=True)
     return await _do_transition(db, piece, "in_review", user)
 
 
@@ -51,7 +47,8 @@ async def approve(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(require_role("reviewer", "admin")),
 ):
-    piece = await _get_piece_or_404(db, piece_id)
+    piece = await piece_for(db, piece_id, user)
+    await assert_can_rule(db, piece, user)
     return await _do_transition(db, piece, "approved", user)
 
 
@@ -61,7 +58,8 @@ async def reject(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(require_role("reviewer", "admin")),
 ):
-    piece = await _get_piece_or_404(db, piece_id)
+    piece = await piece_for(db, piece_id, user)
+    await assert_can_rule(db, piece, user)
     return await _do_transition(db, piece, "rejected", user)
 
 
@@ -72,7 +70,8 @@ async def request_changes(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(require_role("reviewer", "admin")),
 ):
-    piece = await _get_piece_or_404(db, piece_id)
+    piece = await piece_for(db, piece_id, user)
+    await assert_can_rule(db, piece, user)
     db.add(
         ReviewComment(
             piece_id=piece.id, author_id=user.id, body=payload.comment
@@ -91,7 +90,7 @@ async def add_comment(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    await _get_piece_or_404(db, piece_id)
+    await piece_for(db, piece_id, user)
     comment = ReviewComment(
         piece_id=piece_id, author_id=user.id, body=payload.body
     )
@@ -107,7 +106,7 @@ async def list_comments(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    await _get_piece_or_404(db, piece_id)
+    await piece_for(db, piece_id, user)
     result = await db.execute(
         select(ReviewComment)
         .where(ReviewComment.piece_id == piece_id)
