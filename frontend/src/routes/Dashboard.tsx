@@ -2,13 +2,13 @@ import { useQuery } from "@tanstack/react-query";
 import { motion } from "motion/react";
 import { LayoutGrid, Megaphone } from "lucide-react";
 import { Layout, PageHeader } from "../components/Layout";
-import { Card } from "../components/ui/card";
+import { TiltCard } from "../components/motion/TiltCard";
 import { Badge } from "../components/ui/badge";
 import { Empty } from "../components/ui/empty";
 import { Skeleton } from "../components/ui/skeleton";
 import { ErrorNote } from "../components/ui/error";
 import { errMsg, listCampaigns, listContent } from "../lib/api";
-import { stagger } from "../lib/motion";
+import { fadeUp, stagger } from "../lib/motion";
 
 export function Dashboard() {
   const campaigns = useQuery({ queryKey: ["campaigns"], queryFn: listCampaigns });
@@ -26,25 +26,33 @@ export function Dashboard() {
         {campaigns.data?.map((c) => {
           const own = pieces.data?.filter((p) => p.campaign_id === c.id) || [];
           return (
-            <Card key={c.id} hover className="p-5">
-              <h2 className="font-display text-xl font-bold">{c.title}</h2>
-              {c.brief && <p className="mt-1 text-sm text-muted">{c.brief}</p>}
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {c.channels.map((ch) => (
-                  <Badge key={ch} tone={ch} />
-                ))}
-              </div>
-              {own.length > 0 && (
-                <ul className="mt-4 space-y-2">
-                  {own.map((p) => (
-                    <li key={p.id} className="flex items-center justify-between gap-3 rounded-2xl border-2 border-line p-2 text-sm">
-                      <span className="truncate">{p.body_preview}</span>
-                      <Badge tone={p.status} />
-                    </li>
+            <motion.div key={c.id} variants={fadeUp}>
+              <TiltCard className="glass h-full rounded-3xl p-5">
+                <h2 className="font-display text-xl font-bold">{c.title}</h2>
+                {c.brief && <p className="mt-1 text-sm text-muted">{c.brief}</p>}
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {c.channels.map((ch) => (
+                    <Badge key={ch} tone={ch} />
                   ))}
-                </ul>
-              )}
-            </Card>
+                </div>
+                {own.length > 0 && (
+                  <ul className="mt-4 space-y-2">
+                    {own.map((p, i) => (
+                      <motion.li
+                        key={p.id}
+                        initial={{ opacity: 0, x: -12 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ delay: 0.3 + i * 0.07 }}
+                        className="glass-strong flex items-center justify-between gap-3 rounded-2xl p-2 text-sm"
+                      >
+                        <span className="truncate">{p.body_preview}</span>
+                        <Badge tone={p.status} />
+                      </motion.li>
+                    ))}
+                  </ul>
+                )}
+              </TiltCard>
+            </motion.div>
           );
         })}
       </motion.div>
