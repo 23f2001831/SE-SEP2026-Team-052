@@ -27,19 +27,19 @@ _SPARK = {
 
 _TOP = {
     "7d": [
-        {"piece_id": "p_2", "campaign_id": "c_1", "channel": "linkedin", "status": "in_review",
+        {"piece_id": "p_2", "campaign_id": "c_1", "channel": "linkedin", "status": "published",
          "title": "We're thrilled to unveil our spring line.", "impressions": 6240, "clicks": 418},
-        {"piece_id": "p_3", "campaign_id": "c_2", "channel": "email", "status": "approved",
+        {"piece_id": "p_3", "campaign_id": "c_2", "channel": "email", "status": "published",
          "title": "How Acme ships content 3x faster", "impressions": 4110, "clicks": 362},
-        {"piece_id": "p_1", "campaign_id": "c_1", "channel": "blog", "status": "draft",
+        {"piece_id": "p_1", "campaign_id": "c_1", "channel": "blog", "status": "published",
          "title": "Spring is here, and so is our freshest collection yet...", "impressions": 2980, "clicks": 171},
     ],
     "30d": [
-        {"piece_id": "p_3", "campaign_id": "c_2", "channel": "email", "status": "approved",
+        {"piece_id": "p_3", "campaign_id": "c_2", "channel": "email", "status": "published",
          "title": "How Acme ships content 3x faster", "impressions": 19870, "clicks": 1420},
-        {"piece_id": "p_2", "campaign_id": "c_1", "channel": "linkedin", "status": "in_review",
+        {"piece_id": "p_2", "campaign_id": "c_1", "channel": "linkedin", "status": "published",
          "title": "We're thrilled to unveil our spring line.", "impressions": 17340, "clicks": 1105},
-        {"piece_id": "p_1", "campaign_id": "c_1", "channel": "blog", "status": "draft",
+        {"piece_id": "p_1", "campaign_id": "c_1", "channel": "blog", "status": "published",
          "title": "Spring is here, and so is our freshest collection yet...", "impressions": 11260, "clicks": 640},
         {"piece_id": "p_4", "campaign_id": "c_1", "channel": "instagram", "status": "published",
          "title": "Spring drop, swipe for the fits", "impressions": 9480, "clicks": 512},

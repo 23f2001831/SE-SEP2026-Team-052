@@ -40,3 +40,10 @@ def test_daily_series_matches_range_and_kpi():
         body = client.get("/api/v1/insights/overview", params={"range": rng}, headers=h).json()
         assert len(body["impressions_daily"]) == days
         assert sum(body["impressions_daily"]) == body["kpis"]["impressions"]
+
+
+def test_top_posts_are_published():
+    h = auth()
+    for rng in ("7d", "30d"):
+        body = client.get("/api/v1/insights/overview", params={"range": rng}, headers=h).json()
+        assert all(p["status"] == "published" for p in body["top_posts"])
