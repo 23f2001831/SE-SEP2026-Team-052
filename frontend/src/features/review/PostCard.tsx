@@ -29,7 +29,7 @@ export function PostCard({ post, canReview, onDecide }: { post: ReviewPost; canR
         <UserRound className="h-3.5 w-3.5" /> {handle(post.author)} · submitted {parseDate(post.submitted_at).toLocaleDateString()}
       </p>
 
-      {canReview && (
+      {canReview && post.status === "in_review" && (
         <div className="mt-4 flex flex-wrap gap-2">
           {ACTIONS.map((a) => {
             const m = ACTION_META[a];
