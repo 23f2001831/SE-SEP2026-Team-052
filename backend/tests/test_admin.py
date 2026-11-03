@@ -59,3 +59,9 @@ def test_bad_approval_mode_rejected():
 def test_unknown_social_404():
     res = client.patch("/api/v1/admin/settings", json={"socials": [{"id": "myspace", "connected": True}]}, headers=auth("admin"))
     assert res.status_code == 404
+
+
+def test_failed_patch_changes_nothing():
+    body = {"workspace": {"name": "Half Saved"}, "socials": [{"id": "myspace", "connected": True}]}
+    assert client.patch("/api/v1/admin/settings", json=body, headers=auth("admin")).status_code == 404
+    assert client.get("/api/v1/admin/settings", headers=auth("admin")).json()["workspace"]["name"] == "Vibe Studio"

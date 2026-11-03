@@ -47,14 +47,15 @@ def get_settings(_: dict = Depends(current_user)):
 
 @router.patch("/settings")
 def patch_settings(body: SettingsPatch, _: dict = Depends(require_admin)):
+    # Validate everything first so a bad social id leaves settings untouched.
+    by_id = {s["id"]: s for s in mock.SETTINGS["socials"]}
+    for s in body.socials or []:
+        if s.id not in by_id:
+            raise HTTPException(404, f"Unknown social: {s.id}")
     if body.workspace:
         mock.SETTINGS["workspace"].update(body.workspace.model_dump(exclude_none=True))
     if body.brand:
         mock.SETTINGS["brand"].update(body.brand.model_dump(exclude_none=True))
-    if body.socials:
-        by_id = {s["id"]: s for s in mock.SETTINGS["socials"]}
-        for s in body.socials:
-            if s.id not in by_id:
-                raise HTTPException(404, f"Unknown social: {s.id}")
-            by_id[s.id]["connected"] = s.connected
+    for s in body.socials or []:
+        by_id[s.id]["connected"] = s.connected
     return mock.SETTINGS
