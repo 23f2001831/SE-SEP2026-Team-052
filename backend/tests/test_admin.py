@@ -65,3 +65,14 @@ def test_failed_patch_changes_nothing():
     body = {"workspace": {"name": "Half Saved"}, "socials": [{"id": "myspace", "connected": True}]}
     assert client.patch("/api/v1/admin/settings", json=body, headers=auth("admin")).status_code == 404
     assert client.get("/api/v1/admin/settings", headers=auth("admin")).json()["workspace"]["name"] == "Vibe Studio"
+
+
+def test_brand_palette_and_hashtags_validated():
+    h = auth("admin")
+    bad_colour = {"brand": {"palette": ["#6D4AFF", "purple"]}}
+    assert client.patch("/api/v1/admin/settings", json=bad_colour, headers=h).status_code == 422
+    bad_tag = {"brand": {"hashtags": ["two words"]}}
+    assert client.patch("/api/v1/admin/settings", json=bad_tag, headers=h).status_code == 422
+    res = client.patch("/api/v1/admin/settings", json={"brand": {"hashtags": ["shipit", "#shipit", " #genz "]}}, headers=h)
+    assert res.status_code == 200
+    assert res.json()["brand"]["hashtags"] == ["#shipit", "#genz"]

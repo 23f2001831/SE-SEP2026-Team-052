@@ -1,7 +1,7 @@
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.api.v1.router import current_user
 from app.mock import admin as mock
@@ -15,12 +15,29 @@ class WorkspacePatch(BaseModel):
     region: str | None = None
 
 
+HexColour = Annotated[str, Field(pattern=r"^#[0-9A-Fa-f]{6}$")]
+
+
 class BrandPatch(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=80)
     tone: str | None = None
     hashtags: list[str] | None = None
     banned_words: list[str] | None = None
-    palette: list[str] | None = None
+    palette: list[HexColour] | None = Field(default=None, max_length=8)
+
+    @field_validator("hashtags")
+    @classmethod
+    def normalise_hashtags(cls, tags: list[str] | None) -> list[str] | None:
+        if tags is None:
+            return tags
+        out = []
+        for tag in tags:
+            tag = "#" + tag.strip().lstrip("#")
+            if len(tag) < 2 or not tag[1:].replace("_", "").isalnum():
+                raise ValueError(f"Invalid hashtag: {tag!r}")
+            if tag not in out:
+                out.append(tag)
+        return out
 
 
 class SocialPatch(BaseModel):
