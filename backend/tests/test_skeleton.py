@@ -1,0 +1,38 @@
+from fastapi.testclient import TestClient
+
+from app.main import app
+
+client = TestClient(app)
+
+
+def login(email="rishav+creator@demo.dev", password="123456"):
+    return client.post("/api/v1/auth/login", json={"email": email, "password": password})
+
+
+def test_health():
+    assert client.get("/health").json() == {"status": "ok"}
+
+
+def test_login_and_me():
+    res = login()
+    assert res.status_code == 200
+    token = res.json()["access_token"]
+    me = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"})
+    assert me.json()["role"] == "creator"
+
+
+def test_bad_password_rejected():
+    assert login(password="wrong").status_code == 401
+
+
+def test_register_is_creator():
+    res = client.post("/api/v1/auth/register", json={"email": "new@demo.dev", "password": "abcdef"})
+    assert res.status_code == 201
+    assert res.json()["user"]["role"] == "creator"
+
+
+def test_campaigns_need_auth():
+    assert client.get("/api/v1/campaigns").status_code == 401
+    token = login().json()["access_token"]
+    res = client.get("/api/v1/campaigns", headers={"Authorization": f"Bearer {token}"})
+    assert len(res.json()) == 2
