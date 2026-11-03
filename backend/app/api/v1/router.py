@@ -39,7 +39,7 @@ def register(body: RegisterIn):
     if store.find_by_email(body.email):
         raise HTTPException(409, "Email already registered")
     # Self-registration is always creator; roles are granted by an admin later.
-    return store.issue_tokens(store.add_user(body.email, "creator", body.password))
+    return store.issue_tokens(store.add_user(body.email, "creator", password=body.password))
 
 
 @router.get("/auth/me")
