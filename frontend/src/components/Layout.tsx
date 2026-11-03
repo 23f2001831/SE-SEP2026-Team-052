@@ -3,6 +3,7 @@ import { motion } from "motion/react";
 import { BarChart3, CalendarDays, ClipboardCheck, LayoutGrid, LogOut, Settings2, Users, type LucideIcon } from "lucide-react";
 import { roleLabel } from "../lib/roles";
 import { useAuth } from "../lib/auth-context";
+import { Blobs } from "./Blobs";
 import { Logo } from "./Logo";
 import { ThemeToggle } from "./ThemeToggle";
 
@@ -25,13 +26,16 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const { user, logout } = useAuth();
   const nav = useNavigate();
   return (
-    <div className="min-h-full">
-      <header className="sticky top-0 z-40 border-b-2 border-line bg-haze/80 backdrop-blur-xl">
+    <div className="relative min-h-full">
+      <div className="fixed inset-0 -z-10 opacity-60">
+        <Blobs />
+      </div>
+      <header className="glass sticky top-0 z-40 border-x-0 border-t-0">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
           <Link to="/dashboard" aria-label="Home">
             <Logo />
           </Link>
-          <nav className="flex items-center gap-1 rounded-full border-2 border-line bg-card p-1">
+          <nav className="glass-strong flex items-center gap-1 rounded-full p-1">
             {NAV.map(({ to, label, icon: Icon, end }) => (
               <NavLink key={to} to={to} end={end} className="relative rounded-full px-3 py-1.5 text-sm font-semibold">
                 {({ isActive }) => (
@@ -78,8 +82,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
         </div>
       </header>
       <motion.main
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
+        initial={{ opacity: 0, y: 16, filter: "blur(6px)" }}
+        animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+        exit={{ opacity: 0, y: -12, filter: "blur(6px)" }}
         transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
         className="mx-auto max-w-6xl px-4 py-8"
       >
