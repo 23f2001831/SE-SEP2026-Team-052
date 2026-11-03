@@ -61,3 +61,9 @@ def test_cannot_schedule_in_the_past():
     res = client.post("/api/v1/calendar/schedule", json={"post_id": target["id"], "date": "2020-01-01"}, headers=h)
     assert res.status_code == 422
     assert target["id"] in [p["id"] for p in client.get("/api/v1/calendar/unscheduled", headers=h).json()]
+
+
+def test_upcoming_limit_bounds():
+    h = auth()
+    assert client.get("/api/v1/calendar/upcoming", params={"limit": 0}, headers=h).status_code == 422
+    assert len(client.get("/api/v1/calendar/upcoming", params={"limit": 1}, headers=h).json()) == 1

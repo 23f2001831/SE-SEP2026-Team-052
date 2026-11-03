@@ -31,7 +31,7 @@ def month(month: str | None = Query(default=None, pattern=r"^\d{4}-(0[1-9]|1[0-2
 
 
 @router.get("/upcoming")
-def upcoming(limit: int = 6, _: dict = Depends(current_user)):
+def upcoming(limit: int = Query(default=6, ge=1, le=50), _: dict = Depends(current_user)):
     now = datetime.now(timezone.utc).isoformat()
     future = sorted((p for p in mock.POSTS if p["scheduled_at"] and p["scheduled_at"] >= now),
                     key=lambda p: p["scheduled_at"])
