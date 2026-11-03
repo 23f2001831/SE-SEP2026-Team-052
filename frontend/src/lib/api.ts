@@ -32,6 +32,8 @@ export interface User {
   id: string;
   email: string;
   role: string;
+  workspace_id?: string | null;
+  is_platform_admin?: boolean;
   is_active?: boolean;
   created_at: string;
 }
