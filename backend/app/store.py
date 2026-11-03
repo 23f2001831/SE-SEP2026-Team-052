@@ -2,6 +2,10 @@
 
 Nothing here is persisted: the store resets on every restart. A real
 database, password hashing and JWTs replace this in a later milestone.
+
+Roles: inside a workspace a user is a manager, approver or creator. The
+platform admin operates the platform itself, belongs to no workspace and
+never touches content. (In M3 the workspace role moves to a Membership row.)
 """
 
 import secrets
@@ -14,16 +18,31 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+WORKSPACE_ROLES = ("manager", "approver", "creator")
+PLATFORM_ADMIN = "platform_admin"
+
+WORKSPACES: list[dict] = [{"id": "w_1", "name": "Vibe Studio", "status": "active", "created_at": _now()}]
+
+
+def add_workspace(name: str) -> dict:
+    workspace = {"id": f"w_{len(WORKSPACES) + 1}", "name": name, "status": "active", "created_at": _now()}
+    WORKSPACES.append(workspace)
+    return workspace
+
+
 USERS: dict[str, dict] = {}
 PASSWORDS: dict[str, str] = {}
-TOKENS: dict[str, str] = {}  # access/refresh token -> user id
+TOKENS: dict[str, str] = {}  # access token -> user id
+REFRESH_TOKENS: dict[str, str] = {}  # refresh token -> user id (never valid as access)
 
 
-def add_user(email: str, role: str, password: str = DEMO_PASSWORD) -> dict:
+def add_user(email: str, role: str, workspace_id: str | None = "w_1", password: str = DEMO_PASSWORD) -> dict:
     user = {
         "id": f"u_{len(USERS) + 1}",
         "email": email,
         "role": role,
+        "workspace_id": workspace_id,
+        "is_platform_admin": role == PLATFORM_ADMIN,
         "is_active": True,
         "created_at": _now(),
     }
@@ -39,16 +58,17 @@ def find_by_email(email: str) -> dict | None:
 def issue_tokens(user: dict) -> dict:
     access, refresh = secrets.token_urlsafe(24), secrets.token_urlsafe(24)
     TOKENS[access] = user["id"]
-    TOKENS[refresh] = user["id"]
+    REFRESH_TOKENS[refresh] = user["id"]
     return {"access_token": access, "refresh_token": refresh, "token_type": "bearer", "user": user}
 
 
 for _email, _role in [
     ("rishav+creator@demo.dev", "creator"),
-    ("rishav+reviewer@demo.dev", "reviewer"),
-    ("rishav+admin@demo.dev", "admin"),
+    ("rishav+approver@demo.dev", "approver"),
+    ("rishav+manager@demo.dev", "manager"),
 ]:
     add_user(_email, _role)
+add_user("rishav+platform@demo.dev", PLATFORM_ADMIN, workspace_id=None)
 
 CAMPAIGNS: list[dict] = [
     {
@@ -57,6 +77,7 @@ CAMPAIGNS: list[dict] = [
         "brief": "Announce the new spring collection across every channel.",
         "channels": ["blog", "linkedin", "instagram"],
         "owner_id": "u_1",
+        "workspace_id": "w_1",
         "created_at": _now(),
     },
     {
@@ -65,6 +86,7 @@ CAMPAIGNS: list[dict] = [
         "brief": "Monthly spotlight on how teams use the studio.",
         "channels": ["linkedin", "email"],
         "owner_id": "u_1",
+        "workspace_id": "w_1",
         "created_at": _now(),
     },
 ]
