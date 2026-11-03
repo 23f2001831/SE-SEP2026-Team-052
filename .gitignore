@@ -1,0 +1,20 @@
+# env
+.env
+!.env.example
+backend/.env
+# python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+*.db
+# node
+node_modules/
+frontend/dist/
+frontend/dist-ssr/
+# OS
+.DS_Store
+# docker
+pgdata/
+backend/media/
