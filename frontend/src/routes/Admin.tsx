@@ -8,6 +8,7 @@ import { Skeleton } from "../components/ui/skeleton";
 import { ErrorNote } from "../components/ui/error";
 import { errMsg } from "../lib/api";
 import { useAuth } from "../lib/auth-context";
+import { roleLabel } from "../lib/roles";
 import { spring } from "../lib/motion";
 import { getSettings, patchSettings, SETTINGS_KEY, type Settings, type SettingsPatch } from "../features/admin/api";
 import { BrandSection, SocialsSection, WorkspaceSection } from "../features/admin/Sections";
@@ -21,7 +22,7 @@ type TabId = (typeof TABS)[number]["id"];
 
 export function Admin() {
   const { user } = useAuth();
-  const isAdmin = user?.role === "admin";
+  const isManager = user?.role === "manager";
   const qc = useQueryClient();
   const settings = useQuery({ queryKey: SETTINGS_KEY, queryFn: getSettings });
   const [tab, setTab] = useState<TabId>("workspace");
@@ -57,15 +58,15 @@ export function Admin() {
 
   return (
     <Layout>
-      <PageHeader eyebrow="Admin" title="Workspace settings" icon={Settings2}>
-        {isAdmin && tab !== "socials" && (
+      <PageHeader eyebrow="Settings" title="Workspace settings" icon={Settings2}>
+        {isManager && tab !== "socials" && (
           <Button onClick={onSave} loading={save.isPending} disabled={!dirty} aria-label="save settings">
             <Save className="h-4 w-4" /> save changes
           </Button>
         )}
       </PageHeader>
 
-      {!isAdmin && (
+      {!isManager && (
         <motion.div
           initial={{ opacity: 0, y: -8, rotate: -1 }}
           animate={{ opacity: 1, y: 0, rotate: 0 }}
@@ -75,7 +76,7 @@ export function Admin() {
         >
           <Eye className="h-5 w-5 text-tang" />
           <span>
-            look, don't touch 👀 you're a <b>{user?.role}</b>, so this page is read-only. ping an admin to change stuff.
+            look, don't touch 👀 you're a <b>{roleLabel(user?.role)}</b>, so this page is read-only. ping your Manager to change stuff.
           </span>
         </motion.div>
       )}
@@ -119,13 +120,13 @@ export function Admin() {
               transition={spring}
             >
               {tab === "workspace" && (
-                <WorkspaceSection value={draft.workspace} readOnly={!isAdmin} onChange={(workspace) => setDraft({ ...draft, workspace })} />
+                <WorkspaceSection value={draft.workspace} readOnly={!isManager} onChange={(workspace) => setDraft({ ...draft, workspace })} />
               )}
-              {tab === "brand" && <BrandSection value={draft.brand} readOnly={!isAdmin} onChange={(brand) => setDraft({ ...draft, brand })} />}
+              {tab === "brand" && <BrandSection value={draft.brand} readOnly={!isManager} onChange={(brand) => setDraft({ ...draft, brand })} />}
               {tab === "socials" && (
                 <SocialsSection
                   value={draft.socials}
-                  readOnly={!isAdmin}
+                  readOnly={!isManager}
                   busyId={save.isPending ? save.variables?.socials?.[0]?.id : undefined}
                   onToggle={(id, connected) => {
                     setDraft({ ...draft, socials: draft.socials.map((s) => (s.id === id ? { ...s, connected } : s)) });
