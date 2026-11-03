@@ -24,9 +24,9 @@ export function TiltCard({ children, className = "" }: { children: ReactNode; cl
         px.set(0.5);
         py.set(0.5);
       }}
-      className={`relative ${className}`}
+      className={`group relative ${className}`}
     >
-      <motion.div style={{ background: glare }} className="pointer-events-none absolute inset-0 rounded-[inherit]" />
+      <motion.div style={{ background: glare }} className="pointer-events-none absolute inset-0 rounded-[inherit] opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
       <div className="relative">{children}</div>
     </motion.div>
   );
