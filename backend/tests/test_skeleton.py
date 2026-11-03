@@ -48,3 +48,8 @@ def test_inactive_user_blocked():
         assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"}).status_code == 401
     finally:
         user["is_active"] = True
+
+
+def test_refresh_token_is_not_an_access_token():
+    refresh = login().json()["refresh_token"]
+    assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {refresh}"}).status_code == 401

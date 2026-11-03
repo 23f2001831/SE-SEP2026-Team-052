@@ -16,7 +16,8 @@ def _now() -> str:
 
 USERS: dict[str, dict] = {}
 PASSWORDS: dict[str, str] = {}
-TOKENS: dict[str, str] = {}  # access/refresh token -> user id
+TOKENS: dict[str, str] = {}  # access token -> user id
+REFRESH_TOKENS: dict[str, str] = {}  # refresh token -> user id (never valid as access)
 
 
 def add_user(email: str, role: str, password: str = DEMO_PASSWORD) -> dict:
@@ -39,7 +40,7 @@ def find_by_email(email: str) -> dict | None:
 def issue_tokens(user: dict) -> dict:
     access, refresh = secrets.token_urlsafe(24), secrets.token_urlsafe(24)
     TOKENS[access] = user["id"]
-    TOKENS[refresh] = user["id"]
+    REFRESH_TOKENS[refresh] = user["id"]
     return {"access_token": access, "refresh_token": refresh, "token_type": "bearer", "user": user}
 
 
