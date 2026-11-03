@@ -1,6 +1,7 @@
 """Team tab stub: members, overview, pending invites and activity (in-memory)."""
 
 from datetime import datetime, timedelta, timezone
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, EmailStr
@@ -43,9 +44,12 @@ ACTIVITY: list[dict] = [
 INVITES: list[dict] = []
 
 
+Role = Literal["creator", "reviewer", "admin"]
+
+
 class InviteIn(BaseModel):
     email: EmailStr
-    role: str
+    role: Role
 
 
 @router.get("/members")

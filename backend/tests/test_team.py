@@ -38,3 +38,8 @@ def test_invite_permissions():
     assert client.post("/api/v1/team/invites", json=body("admin", "d@x.dev"), headers=auth("admin")).status_code == 201
     assert client.post("/api/v1/team/invites", json=body("creator", "c@x.dev"), headers=auth("admin")).status_code == 409
     assert len(client.get("/api/v1/team/invites", headers=auth("creator")).json()) == 2
+
+
+def test_unknown_invite_role_is_422():
+    res = client.post("/api/v1/team/invites", json={"email": "z@x.dev", "role": "owner"}, headers=auth("admin"))
+    assert res.status_code == 422
