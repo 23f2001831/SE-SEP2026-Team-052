@@ -4,14 +4,14 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from app.api.v1.router import current_user
+from app.api.v1.router import require_member
 from app.mock.review import POSTS
 
 router = APIRouter(prefix="/api/v1/review")
 
 STATUSES = {"in_review", "changes_requested", "approved", "rejected"}
 ACTIONS = {"approve": "approved", "request_changes": "changes_requested", "reject": "rejected"}
-REVIEWER_ROLES = {"reviewer", "admin"}
+REVIEWER_ROLES = {"approver", "manager"}
 
 
 class DecisionIn(BaseModel):
@@ -27,21 +27,21 @@ def _find(post_id: str) -> dict:
 
 
 @router.get("/posts")
-def list_posts(status: str | None = None, _: dict = Depends(current_user)):
+def list_posts(status: str | None = None, _: dict = Depends(require_member)):
     if status is not None and status not in STATUSES:
         raise HTTPException(422, "Unknown status")
     return [p for p in POSTS if status is None or p["status"] == status]
 
 
 @router.get("/posts/{post_id}")
-def get_post(post_id: str, _: dict = Depends(current_user)):
+def get_post(post_id: str, _: dict = Depends(require_member)):
     return _find(post_id)
 
 
 @router.post("/posts/{post_id}/decision")
-def decide(post_id: str, body: DecisionIn, user: dict = Depends(current_user)):
+def decide(post_id: str, body: DecisionIn, user: dict = Depends(require_member)):
     if user["role"] not in REVIEWER_ROLES:
-        raise HTTPException(403, "Only a Managing Director or admin can review posts")
+        raise HTTPException(403, "Only an Approver or Manager can review posts")
     reason = body.reason.strip()
     if len(reason) < 3:
         raise HTTPException(422, "A reason is required")

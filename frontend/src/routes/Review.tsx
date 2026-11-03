@@ -9,6 +9,7 @@ import { Skeleton } from "../components/ui/skeleton";
 import { ErrorNote } from "../components/ui/error";
 import { errMsg } from "../lib/api";
 import { useAuth } from "../lib/auth-context";
+import { REVIEWER_ROLES } from "../lib/roles";
 import { spring } from "../lib/motion";
 import { listReviewPosts, REVIEW_STATUSES, type ReviewAction, type ReviewPost, type ReviewStatus } from "../features/review/api";
 import { PostCard } from "../features/review/PostCard";
@@ -18,7 +19,7 @@ type Filter = ReviewStatus | "all";
 
 export function Review() {
   const { user } = useAuth();
-  const canReview = user?.role !== "creator";
+  const canReview = REVIEWER_ROLES.includes(user?.role || "");
   const [filter, setFilter] = useState<Filter>("in_review");
   const [pending, setPending] = useState<{ post: ReviewPost; action: ReviewAction } | null>(null);
   const posts = useQuery({ queryKey: ["review", "posts"], queryFn: () => listReviewPosts() });
