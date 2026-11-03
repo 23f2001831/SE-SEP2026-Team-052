@@ -1,0 +1,122 @@
+import { Link, NavLink, useNavigate } from "react-router-dom";
+import { motion } from "motion/react";
+import { BarChart3, CalendarDays, ClipboardCheck, LayoutGrid, LogOut, Settings2, Users, type LucideIcon } from "lucide-react";
+import { roleLabel } from "../lib/roles";
+import { useAuth } from "../lib/auth-context";
+import { Logo } from "./Logo";
+import { ThemeToggle } from "./ThemeToggle";
+
+const NAV: { to: string; label: string; icon: LucideIcon; end?: boolean }[] = [
+  { to: "/", label: "Home", icon: LayoutGrid, end: true },
+  { to: "/review", label: "Review", icon: ClipboardCheck },
+  { to: "/calendar", label: "Calendar", icon: CalendarDays },
+  { to: "/insights", label: "Insights", icon: BarChart3 },
+  { to: "/team", label: "Team", icon: Users },
+  { to: "/admin", label: "Admin", icon: Settings2 },
+];
+
+const roleColor: Record<string, string> = {
+  creator: "bg-tang",
+  reviewer: "bg-sky",
+  admin: "bg-grape",
+};
+
+export function Layout({ children }: { children: React.ReactNode }) {
+  const { user, logout } = useAuth();
+  const nav = useNavigate();
+  return (
+    <div className="min-h-full">
+      <header className="sticky top-0 z-40 border-b-2 border-line bg-haze/80 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
+          <Link to="/" aria-label="Home">
+            <Logo />
+          </Link>
+          <nav className="flex items-center gap-1 rounded-full border-2 border-line bg-card p-1">
+            {NAV.map(({ to, label, icon: Icon, end }) => (
+              <NavLink key={to} to={to} end={end} className="relative rounded-full px-3 py-1.5 text-sm font-semibold">
+                {({ isActive }) => (
+                  <>
+                    {isActive && (
+                      <motion.span
+                        layoutId="nav-pill"
+                        className="absolute inset-0 rounded-full bg-ink"
+                        transition={{ type: "spring", stiffness: 500, damping: 35 }}
+                      />
+                    )}
+                    <span className={`relative flex items-center gap-1.5 ${isActive ? "text-lime" : "text-muted hover:text-fg"}`}>
+                      <Icon className="h-4 w-4" />
+                      <span className="hidden lg:inline">{label}</span>
+                    </span>
+                  </>
+                )}
+              </NavLink>
+            ))}
+          </nav>
+          <div className="flex items-center gap-2 text-sm">
+            <ThemeToggle />
+            <span className="hidden items-center gap-2 rounded-full border-2 border-line bg-card py-1 pl-1 pr-3 xl:flex">
+              <span className={`flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold uppercase text-white ${roleColor[user?.role || ""] || "bg-muted"}`}>
+                {user?.email?.[0]}
+              </span>
+              <span className="max-w-[140px] truncate font-medium">{user?.email}</span>
+              <span className="text-xs font-bold uppercase text-muted">{roleLabel(user?.role)}</span>
+            </span>
+            <motion.button
+              whileHover={{ scale: 1.08 }}
+              whileTap={{ scale: 0.92 }}
+              className="rounded-full border-2 border-line bg-card p-2 text-muted hover:border-bubble hover:text-bubble"
+              title="Sign out"
+              aria-label="Sign out"
+              onClick={() => {
+                logout();
+                nav("/login");
+              }}
+            >
+              <LogOut className="h-4 w-4" />
+            </motion.button>
+          </div>
+        </div>
+      </header>
+      <motion.main
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+        className="mx-auto max-w-6xl px-4 py-8"
+      >
+        {children}
+      </motion.main>
+    </div>
+  );
+}
+
+export function PageHeader({
+  eyebrow,
+  title,
+  icon: Icon,
+  children,
+}: {
+  eyebrow: string;
+  title: React.ReactNode;
+  icon: LucideIcon;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+      <div className="flex items-center gap-3">
+        <motion.span
+          initial={{ rotate: -20, scale: 0.6, opacity: 0 }}
+          animate={{ rotate: 0, scale: 1, opacity: 1 }}
+          transition={{ type: "spring", stiffness: 300, damping: 15 }}
+          className="flex h-12 w-12 items-center justify-center rounded-2xl border-2 border-fg bg-lime shadow-pop-sm"
+        >
+          <Icon className="h-6 w-6" />
+        </motion.span>
+        <div>
+          <p className="eyebrow">{eyebrow}</p>
+          <h1 className="font-display text-3xl font-bold tracking-tight">{title}</h1>
+        </div>
+      </div>
+      {children}
+    </div>
+  );
+}
