@@ -24,6 +24,22 @@ def current_user(authorization: str = Header(default="")) -> dict:
     return store.USERS[user_id]
 
 
+def require_member(user: dict = Depends(current_user)) -> dict:
+    """Workspace content is for workspace members only; the platform admin gets 403."""
+    if not user["workspace_id"]:
+        raise HTTPException(403, "Only workspace members can access workspace content")
+    return user
+
+
+def require_roles(*roles: str):
+    """Dependency factory: a workspace member holding one of ``roles``."""
+    def checker(user: dict = Depends(require_member)) -> dict:
+        if user["role"] not in roles:
+            raise HTTPException(403, "Your role can't do this")
+        return user
+    return checker
+
+
 @router.post("/auth/login")
 def login(body: LoginIn):
     user = store.find_by_email(body.email)
@@ -47,14 +63,20 @@ def me(user: dict = Depends(current_user)):
     return user
 
 
+def _workspace_campaigns(user: dict) -> list[dict]:
+    return [c for c in store.CAMPAIGNS if c["workspace_id"] == user["workspace_id"]]
+
+
 @router.get("/campaigns")
-def list_campaigns(_: dict = Depends(current_user)):
-    return store.CAMPAIGNS
+def list_campaigns(user: dict = Depends(require_member)):
+    return _workspace_campaigns(user)
 
 
 @router.get("/content")
-def list_content(campaign_id: str | None = None, status: str | None = None, _: dict = Depends(current_user)):
+def list_content(campaign_id: str | None = None, status: str | None = None, user: dict = Depends(require_member)):
+    visible = {c["id"] for c in _workspace_campaigns(user)}
     return [
         p for p in store.PIECES
-        if (campaign_id is None or p["campaign_id"] == campaign_id) and (status is None or p["status"] == status)
+        if p["campaign_id"] in visible
+        and (campaign_id is None or p["campaign_id"] == campaign_id) and (status is None or p["status"] == status)
     ]

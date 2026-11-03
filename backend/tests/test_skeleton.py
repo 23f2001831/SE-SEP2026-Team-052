@@ -53,3 +53,11 @@ def test_inactive_user_blocked():
 def test_refresh_token_is_not_an_access_token():
     refresh = login().json()["refresh_token"]
     assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {refresh}"}).status_code == 401
+
+
+def test_platform_admin_cannot_read_workspace_content():
+    token = login("rishav+platform@demo.dev").json()["access_token"]
+    h = {"Authorization": f"Bearer {token}"}
+    assert client.get("/api/v1/auth/me", headers=h).json()["is_platform_admin"] is True
+    assert client.get("/api/v1/campaigns", headers=h).status_code == 403
+    assert client.get("/api/v1/content", headers=h).status_code == 403
