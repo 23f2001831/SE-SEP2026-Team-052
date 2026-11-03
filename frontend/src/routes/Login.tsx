@@ -1,0 +1,104 @@
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { motion } from "motion/react";
+import { ArrowRight, Crown, Eye, Lock, Mail, PenTool } from "lucide-react";
+import { useAuth } from "../lib/auth-context";
+import { errMsg } from "../lib/api";
+import { Button } from "../components/ui/button";
+import { Input } from "../components/ui/input";
+import { ErrorNote } from "../components/ui/error";
+import { AuthShell } from "../features/auth/AuthShell";
+
+// Matches the in-memory demo users in backend/app/store.py — only shown in dev builds.
+const DEMO = [
+  { email: "rishav+creator@demo.dev", role: "Creator", label: "rishav+creator", icon: PenTool, cls: "bg-tang" },
+  { email: "rishav+reviewer@demo.dev", role: "Managing Director", label: "rishav+reviewer", icon: Eye, cls: "bg-sky" },
+  { email: "rishav+admin@demo.dev", role: "Admin", label: "rishav+admin", icon: Crown, cls: "bg-grape" },
+];
+const DEMO_PASSWORD = "123456";
+
+export function Login() {
+  const { login } = useAuth();
+  const nav = useNavigate();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function doLogin(e: string, p: string) {
+    setBusy(true);
+    setError("");
+    try {
+      await login(e, p);
+      nav("/", { replace: true });
+    } catch (err) {
+      setError(errMsg(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <AuthShell
+      title={<>hey, welcome <span className="grad-text">back</span> 👋</>}
+      subtitle="Draft once, remix everywhere. Your campaigns are waiting."
+    >
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void doLogin(email, password);
+        }}
+        className="space-y-3"
+      >
+        <div className="relative">
+          <Mail className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+          <Input type="email" required placeholder="you@studio.com" value={email} onChange={(e) => setEmail(e.target.value)} className="pl-10" />
+        </div>
+        <div className="relative">
+          <Lock className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+          <Input type="password" required placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} className="pl-10" />
+        </div>
+        <ErrorNote message={error} />
+        <Button type="submit" loading={busy} size="lg" className="w-full">
+          Let's go <ArrowRight className="h-4 w-4" />
+        </Button>
+        <p className="text-center text-sm text-muted">
+          New here?{" "}
+          <Link to="/register" className="font-bold text-grape hover:underline">
+            Create an account
+          </Link>
+        </p>
+      </form>
+
+      {import.meta.env.DEV && (
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.25 }}
+          className="mt-8 rounded-3xl border-2 border-dashed border-grape/30 bg-card/70 p-4"
+        >
+          <p className="eyebrow mb-3">Quick demo login</p>
+          <div className="grid grid-cols-3 gap-2">
+            {DEMO.map(({ email: e, role, icon: Icon, cls }) => (
+              <motion.button
+                key={e}
+                type="button"
+                disabled={busy}
+                whileHover={{ y: -3 }}
+                whileTap={{ scale: 0.95 }}
+                onClick={() => void doLogin(e, DEMO_PASSWORD)}
+                className="flex flex-col items-center gap-1.5 rounded-2xl border-2 border-line bg-card p-3 text-xs font-bold hover:border-fg disabled:opacity-50"
+              >
+                <span className={`flex h-8 w-8 items-center justify-center rounded-xl text-white ${cls}`}>
+                  <Icon className="h-4 w-4" />
+                </span>
+                <span className="font-bold">{role}</span>
+                <span className="text-[10px] text-muted">{e.split("@")[0]}</span>
+              </motion.button>
+            ))}
+          </div>
+        </motion.div>
+      )}
+    </AuthShell>
+  );
+}
