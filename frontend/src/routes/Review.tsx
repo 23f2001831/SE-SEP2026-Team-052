@@ -75,7 +75,7 @@ export function Review() {
               animate={{ opacity: 1, y: 0, scale: 1, transition: { ...spring, delay: i * 0.05 } }}
               exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.18 } }}
             >
-              <PostCard post={p} canReview={canReview} onDecide={(action) => setPending({ post: p, action })} />
+              <PostCard post={p} canReview={canReview && p.author !== user?.email} onDecide={(action) => setPending({ post: p, action })} />
             </motion.div>
           ))}
         </AnimatePresence>
