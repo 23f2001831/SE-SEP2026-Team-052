@@ -33,13 +33,20 @@ def test_invite_permissions():
     team.INVITES.clear()
     body = lambda r, e: {"email": e, "role": r}  # noqa: E731
     assert client.post("/api/v1/team/invites", json=body("creator", "a@x.dev"), headers=auth("creator")).status_code == 403
-    assert client.post("/api/v1/team/invites", json=body("admin", "b@x.dev"), headers=auth("reviewer")).status_code == 403
-    assert client.post("/api/v1/team/invites", json=body("creator", "c@x.dev"), headers=auth("reviewer")).status_code == 201
-    assert client.post("/api/v1/team/invites", json=body("admin", "d@x.dev"), headers=auth("admin")).status_code == 201
-    assert client.post("/api/v1/team/invites", json=body("creator", "c@x.dev"), headers=auth("admin")).status_code == 409
+    assert client.post("/api/v1/team/invites", json=body("creator", "b@x.dev"), headers=auth("approver")).status_code == 403
+    assert client.post("/api/v1/team/invites", json=body("creator", "c@x.dev"), headers=auth("manager")).status_code == 201
+    assert client.post("/api/v1/team/invites", json=body("approver", "d@x.dev"), headers=auth("manager")).status_code == 201
+    assert client.post("/api/v1/team/invites", json=body("creator", "c@x.dev"), headers=auth("manager")).status_code == 409
     assert len(client.get("/api/v1/team/invites", headers=auth("creator")).json()) == 2
 
 
 def test_unknown_invite_role_is_422():
-    res = client.post("/api/v1/team/invites", json={"email": "z@x.dev", "role": "owner"}, headers=auth("admin"))
+    res = client.post("/api/v1/team/invites", json={"email": "z@x.dev", "role": "owner"}, headers=auth("manager"))
     assert res.status_code == 422
+
+
+def test_members_are_this_workspace_only():
+    emails = {m["email"] for m in client.get("/api/v1/team/members", headers=auth("manager")).json()}
+    assert "rishav+platform@demo.dev" not in emails
+    assert {"rishav+creator@demo.dev", "rishav+approver@demo.dev", "rishav+manager@demo.dev"} <= emails
+    assert client.get("/api/v1/team/members", headers=auth("platform")).status_code == 403
