@@ -3,8 +3,8 @@ import { roleLabel } from "../../lib/roles";
 import type { Member } from "./api";
 
 const avatarTone: Record<string, string> = {
-  admin: "bg-grape text-white",
-  reviewer: "bg-sky text-ink",
+  manager: "bg-grape text-white",
+  approver: "bg-sky text-ink",
   creator: "bg-lime text-ink",
 };
 
