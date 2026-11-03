@@ -1,5 +1,6 @@
 from fastapi.testclient import TestClient
 
+from app import store
 from app.main import app
 
 client = TestClient(app)
@@ -36,3 +37,14 @@ def test_campaigns_need_auth():
     token = login().json()["access_token"]
     res = client.get("/api/v1/campaigns", headers={"Authorization": f"Bearer {token}"})
     assert len(res.json()) == 2
+
+
+def test_inactive_user_blocked():
+    token = login().json()["access_token"]
+    user = store.find_by_email("rishav+creator@demo.dev")
+    user["is_active"] = False
+    try:
+        assert login().status_code == 403
+        assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"}).status_code == 401
+    finally:
+        user["is_active"] = True

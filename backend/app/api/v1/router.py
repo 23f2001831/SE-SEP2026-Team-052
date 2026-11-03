@@ -19,7 +19,7 @@ class RegisterIn(BaseModel):
 def current_user(authorization: str = Header(default="")) -> dict:
     token = authorization.removeprefix("Bearer ").strip()
     user_id = store.TOKENS.get(token)
-    if not user_id:
+    if not user_id or not store.USERS[user_id]["is_active"]:
         raise HTTPException(401, "Not authenticated")
     return store.USERS[user_id]
 
@@ -29,6 +29,8 @@ def login(body: LoginIn):
     user = store.find_by_email(body.email)
     if not user or store.PASSWORDS.get(body.email.lower()) != body.password:
         raise HTTPException(401, "Invalid email or password")
+    if not user["is_active"]:
+        raise HTTPException(403, "This account is deactivated")
     return store.issue_tokens(user)
 
 
