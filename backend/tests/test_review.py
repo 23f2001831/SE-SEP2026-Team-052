@@ -1,0 +1,48 @@
+from fastapi.testclient import TestClient
+
+from app.main import app
+
+client = TestClient(app)
+
+
+def auth(email="rishav+reviewer@demo.dev"):
+    token = client.post("/api/v1/auth/login", json={"email": email, "password": "123456"}).json()["access_token"]
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_posts_need_auth():
+    assert client.get("/api/v1/review/posts").status_code == 401
+
+
+def test_list_and_filter():
+    h = auth()
+    all_posts = client.get("/api/v1/review/posts", headers=h).json()
+    assert len(all_posts) >= 5
+    approved = client.get("/api/v1/review/posts", params={"status": "approved"}, headers=h).json()
+    assert approved and all(p["status"] == "approved" for p in approved)
+    assert client.get("/api/v1/review/posts", params={"status": "nope"}, headers=h).status_code == 422
+
+
+def test_decision_requires_reason():
+    h = auth()
+    res = client.post("/api/v1/review/posts/p_5/decision", json={"action": "approve", "reason": "  "}, headers=h)
+    assert res.status_code == 422
+    res = client.post("/api/v1/review/posts/p_5/decision", json={"action": "approve"}, headers=h)
+    assert res.status_code == 422
+
+
+def test_decision_updates_status_and_history():
+    h = auth()
+    before = len(client.get("/api/v1/review/posts/p_2", headers=h).json()["history"])
+    res = client.post("/api/v1/review/posts/p_2/decision",
+                      json={"action": "request_changes", "reason": "Tighten the hook."}, headers=h)
+    assert res.status_code == 200
+    body = res.json()
+    assert body["status"] == "changes_requested"
+    assert len(body["history"]) == before + 1
+    assert body["history"][-1]["by"] == "rishav+reviewer@demo.dev"
+
+
+def test_unknown_post_404():
+    res = client.post("/api/v1/review/posts/zzz/decision", json={"action": "reject", "reason": "nope nope"}, headers=auth())
+    assert res.status_code == 404
