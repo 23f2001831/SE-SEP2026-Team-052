@@ -50,6 +50,9 @@ def schedule(body: ScheduleIn, _: dict = Depends(current_user)):
         raise HTTPException(404, "Post not found")
     if post["status"] != "approved" or post["scheduled_at"]:
         raise HTTPException(409, "Only approved, unscheduled posts can be scheduled")
-    post["scheduled_at"] = datetime.combine(body.date, time(body.hour), tzinfo=timezone.utc).isoformat()
+    when = datetime.combine(body.date, time(body.hour), tzinfo=timezone.utc)
+    if when <= datetime.now(timezone.utc):
+        raise HTTPException(422, "Pick a time in the future")
+    post["scheduled_at"] = when.isoformat()
     post["status"] = "scheduled"
     return post

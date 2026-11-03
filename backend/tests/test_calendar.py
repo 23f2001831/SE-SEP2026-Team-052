@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 
 from fastapi.testclient import TestClient
 
@@ -31,7 +31,7 @@ def test_upcoming_sorted():
 def test_schedule_moves_approved_post():
     h = auth()
     target = client.get("/api/v1/calendar/unscheduled", headers=h).json()[0]
-    day = date.today().isoformat()
+    day = (date.today() + timedelta(days=1)).isoformat()
     res = client.post("/api/v1/calendar/schedule", json={"post_id": target["id"], "date": day}, headers=h)
     assert res.status_code == 200
     assert res.json()["status"] == "scheduled"
@@ -53,3 +53,11 @@ def test_bad_month_and_hour_rejected():
     assert client.get("/api/v1/calendar", params={"month": "soon"}, headers=h).status_code == 422
     res = client.post("/api/v1/calendar/schedule", json={"post_id": "cp_10", "date": "2030-01-01", "hour": 24}, headers=h)
     assert res.status_code == 422
+
+
+def test_cannot_schedule_in_the_past():
+    h = auth()
+    target = client.get("/api/v1/calendar/unscheduled", headers=h).json()[0]
+    res = client.post("/api/v1/calendar/schedule", json={"post_id": target["id"], "date": "2020-01-01"}, headers=h)
+    assert res.status_code == 422
+    assert target["id"] in [p["id"] for p in client.get("/api/v1/calendar/unscheduled", headers=h).json()]
