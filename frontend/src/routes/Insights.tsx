@@ -50,7 +50,7 @@ export function Insights() {
       </PageHeader>
 
       <p className="mb-4 text-xs font-semibold text-muted">
-        sample data, vibes only. real numbers land once publishing goes live.
+        {d?.scope === "own" ? "your posts only. " : "whole workspace. "}sample data, vibes only. real numbers land once publishing goes live.
       </p>
 
       {q.isLoading && <Skeleton className="h-40 w-full" />}

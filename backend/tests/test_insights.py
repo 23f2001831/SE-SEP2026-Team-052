@@ -5,8 +5,8 @@ from app.main import app
 client = TestClient(app)
 
 
-def auth():
-    res = client.post("/api/v1/auth/login", json={"email": "rishav+creator@demo.dev", "password": "123456"})
+def auth(role="creator"):
+    res = client.post("/api/v1/auth/login", json={"email": f"rishav+{role}@demo.dev", "password": "123456"})
     return {"Authorization": f"Bearer {res.json()['access_token']}"}
 
 
@@ -47,3 +47,10 @@ def test_top_posts_are_published():
     for rng in ("7d", "30d"):
         body = client.get("/api/v1/insights/overview", params={"range": rng}, headers=h).json()
         assert all(p["status"] == "published" for p in body["top_posts"])
+
+
+def test_scope_follows_role():
+    assert client.get("/api/v1/insights/overview", headers=auth()).json()["scope"] == "own"
+    for role in ("approver", "manager"):
+        assert client.get("/api/v1/insights/overview", headers=auth(role)).json()["scope"] == "workspace"
+    assert client.get("/api/v1/insights/overview", headers=auth("platform")).status_code == 403

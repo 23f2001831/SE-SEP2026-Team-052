@@ -25,6 +25,7 @@ export interface TopPost {
 export interface InsightsOverview {
   range: InsightsRange;
   sample: boolean;
+  scope: "own" | "workspace";
   kpis: InsightsKpis;
   by_status: CountRow[];
   by_channel: CountRow[];
