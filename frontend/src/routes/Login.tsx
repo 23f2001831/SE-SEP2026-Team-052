@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion } from "motion/react";
-import { ArrowRight, Crown, Eye, Lock, Mail, PenTool } from "lucide-react";
+import { ArrowRight, Crown, Eye, Lock, Mail, PenTool, ShieldCheck } from "lucide-react";
 import { useAuth } from "../lib/auth-context";
 import { errMsg } from "../lib/api";
 import { Button } from "../components/ui/button";
@@ -12,8 +12,9 @@ import { AuthShell } from "../features/auth/AuthShell";
 // Matches the in-memory demo users in backend/app/store.py — only shown in dev builds.
 const DEMO = [
   { email: "rishav+creator@demo.dev", role: "Creator", label: "rishav+creator", icon: PenTool, cls: "bg-tang" },
-  { email: "rishav+reviewer@demo.dev", role: "Managing Director", label: "rishav+reviewer", icon: Eye, cls: "bg-sky" },
-  { email: "rishav+admin@demo.dev", role: "Admin", label: "rishav+admin", icon: Crown, cls: "bg-grape" },
+  { email: "rishav+approver@demo.dev", role: "Approver", label: "rishav+approver", icon: Eye, cls: "bg-sky" },
+  { email: "rishav+manager@demo.dev", role: "Manager", label: "rishav+manager", icon: Crown, cls: "bg-grape" },
+  { email: "rishav+platform@demo.dev", role: "Platform Admin", label: "rishav+platform", icon: ShieldCheck, cls: "bg-ink" },
 ];
 const DEMO_PASSWORD = "123456";
 
@@ -78,7 +79,7 @@ export function Login() {
           className="mt-8 rounded-3xl border-2 border-dashed border-grape/30 bg-card/70 p-4"
         >
           <p className="eyebrow mb-3">Quick demo login</p>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 gap-2">
             {DEMO.map(({ email: e, role, icon: Icon, cls }) => (
               <motion.button
                 key={e}
