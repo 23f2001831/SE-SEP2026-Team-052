@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowRight, Lock, Mail, PenTool, ShieldCheck } from "lucide-react";
+import { ArrowRight, Crown, Lock, Mail, ShieldCheck } from "lucide-react";
 import { useAuth } from "../lib/auth-context";
 import { errMsg } from "../lib/api";
 import { Button } from "../components/ui/button";
@@ -42,10 +42,10 @@ export function Register() {
           <Input type="password" required minLength={6} placeholder="Password (min 6 chars)" value={password} onChange={(e) => setPassword(e.target.value)} className="pl-10" />
         </div>
         <div className="flex gap-3 rounded-2xl border-2 border-line bg-card p-3 text-xs text-muted">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-tang text-white"><PenTool className="h-4 w-4" /></span>
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-grape text-white"><Crown className="h-4 w-4" /></span>
           <p>
-            You'll start as a <b className="text-fg">Creator</b>. An admin can promote you to Managing Director or Admin from the
-            <b className="text-fg"> Team</b> page <ShieldCheck className="inline h-3.5 w-3.5" /> — so nobody can approve their own way in.
+            Signing up creates your own workspace with you as its <b className="text-fg">Manager</b>. Joining a team? Ask its
+            Manager for an invite from the <b className="text-fg">Team</b> page <ShieldCheck className="inline h-3.5 w-3.5" /> — nobody approves their own posts.
           </p>
         </div>
         <ErrorNote message={error} />
