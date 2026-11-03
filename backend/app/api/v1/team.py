@@ -37,7 +37,7 @@ ACTIVITY: list[dict] = [
      "piece_id": "p_2", "campaign_id": "c_1", "channel": "linkedin", "at": _ago(47)},
     {"id": "a_3", "actor": "rishav+reviewer@demo.dev", "verb": "approved", "target": "How Acme ships content 3x faster",
      "piece_id": "p_3", "campaign_id": "c_2", "channel": "email", "at": _ago(180)},
-    {"id": "a_4", "actor": "rishav+admin@demo.dev", "verb": "created campaign", "target": "Customer stories",
+    {"id": "a_4", "actor": "rishav+creator@demo.dev", "verb": "created campaign", "target": "Customer stories",
      "piece_id": None, "campaign_id": "c_2", "channel": None, "at": _ago(60 * 26)},
 ]
 
