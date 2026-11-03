@@ -52,3 +52,9 @@ def test_creator_cannot_decide():
     res = client.post("/api/v1/review/posts/p_5/decision",
                       json={"action": "approve", "reason": "Looks good to me."}, headers=auth("rishav+creator@demo.dev"))
     assert res.status_code == 403
+
+
+def test_decided_post_cannot_be_decided_again():
+    res = client.post("/api/v1/review/posts/p_3/decision",
+                      json={"action": "reject", "reason": "Changed my mind."}, headers=auth())
+    assert res.status_code == 409

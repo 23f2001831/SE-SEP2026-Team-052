@@ -46,6 +46,8 @@ def decide(post_id: str, body: DecisionIn, user: dict = Depends(current_user)):
     if len(reason) < 3:
         raise HTTPException(422, "A reason is required")
     post = _find(post_id)
+    if post["status"] != "in_review":
+        raise HTTPException(409, f"Only posts in review can be decided (status={post['status']})")
     post["status"] = ACTIONS[body.action]
     post["history"].append({
         "action": body.action, "status": post["status"], "reason": reason,
