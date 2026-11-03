@@ -26,10 +26,14 @@ def test_bad_password_rejected():
     assert login(password="wrong").status_code == 401
 
 
-def test_register_is_creator():
+def test_register_creates_workspace_as_manager():
     res = client.post("/api/v1/auth/register", json={"email": "new@demo.dev", "password": "abcdef"})
     assert res.status_code == 201
-    assert res.json()["user"]["role"] == "creator"
+    user = res.json()["user"]
+    assert user["role"] == "manager"
+    assert user["workspace_id"] not in (None, "w_1")
+    h = {"Authorization": f"Bearer {res.json()['access_token']}"}
+    assert client.get("/api/v1/campaigns", headers=h).json() == []
 
 
 def test_campaigns_need_auth():

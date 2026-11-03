@@ -14,6 +14,7 @@ class LoginIn(BaseModel):
 class RegisterIn(BaseModel):
     email: EmailStr
     password: str = Field(min_length=6)
+    workspace_name: str | None = Field(default=None, min_length=1, max_length=80)
 
 
 def current_user(authorization: str = Header(default="")) -> dict:
@@ -54,8 +55,10 @@ def login(body: LoginIn):
 def register(body: RegisterIn):
     if store.find_by_email(body.email):
         raise HTTPException(409, "Email already registered")
-    # Self-registration is always creator; roles are granted by an admin later.
-    return store.issue_tokens(store.add_user(body.email, "creator", password=body.password))
+    # Signing up creates a new workspace and makes you its Manager.
+    # Approvers and creators join an existing workspace through a Manager's invite.
+    workspace = store.add_workspace(body.workspace_name or f"{body.email.split('@')[0]}'s workspace")
+    return store.issue_tokens(store.add_user(body.email, "manager", workspace["id"], body.password))
 
 
 @router.get("/auth/me")

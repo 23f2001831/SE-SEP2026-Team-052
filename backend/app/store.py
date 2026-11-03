@@ -23,6 +23,13 @@ PLATFORM_ADMIN = "platform_admin"
 
 WORKSPACES: list[dict] = [{"id": "w_1", "name": "Vibe Studio", "status": "active", "created_at": _now()}]
 
+
+def add_workspace(name: str) -> dict:
+    workspace = {"id": f"w_{len(WORKSPACES) + 1}", "name": name, "status": "active", "created_at": _now()}
+    WORKSPACES.append(workspace)
+    return workspace
+
+
 USERS: dict[str, dict] = {}
 PASSWORDS: dict[str, str] = {}
 TOKENS: dict[str, str] = {}  # access token -> user id
