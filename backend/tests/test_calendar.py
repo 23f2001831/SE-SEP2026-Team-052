@@ -45,3 +45,11 @@ def test_schedule_moves_approved_post():
 def test_schedule_unknown_post():
     res = client.post("/api/v1/calendar/schedule", json={"post_id": "nope", "date": "2026-01-01"}, headers=auth())
     assert res.status_code == 404
+
+
+def test_bad_month_and_hour_rejected():
+    h = auth()
+    assert client.get("/api/v1/calendar", params={"month": "2026-13"}, headers=h).status_code == 422
+    assert client.get("/api/v1/calendar", params={"month": "soon"}, headers=h).status_code == 422
+    res = client.post("/api/v1/calendar/schedule", json={"post_id": "cp_10", "date": "2030-01-01", "hour": 24}, headers=h)
+    assert res.status_code == 422
