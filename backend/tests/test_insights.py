@@ -1,0 +1,34 @@
+from fastapi.testclient import TestClient
+
+from app.main import app
+
+client = TestClient(app)
+
+
+def auth():
+    res = client.post("/api/v1/auth/login", json={"email": "rishav+creator@demo.dev", "password": "123456"})
+    return {"Authorization": f"Bearer {res.json()['access_token']}"}
+
+
+def test_overview_needs_auth():
+    assert client.get("/api/v1/insights/overview").status_code == 401
+
+
+def test_overview_default_7d():
+    body = client.get("/api/v1/insights/overview", headers=auth()).json()
+    assert body["range"] == "7d" and body["sample"] is True
+    assert len(body["impressions_daily"]) == 14
+    assert {"posts", "approval_rate", "avg_hours_to_approval", "impressions", "clicks"} <= body["kpis"].keys()
+    assert sum(s["count"] for s in body["by_status"]) == body["kpis"]["posts"]
+
+
+def test_range_changes_response():
+    h = auth()
+    a = client.get("/api/v1/insights/overview?range=7d", headers=h).json()
+    b = client.get("/api/v1/insights/overview?range=30d", headers=h).json()
+    assert b["kpis"]["posts"] > a["kpis"]["posts"]
+    assert b["top_posts"][0]["piece_id"] in {"p_1", "p_2", "p_3"}
+
+
+def test_bad_range_rejected():
+    assert client.get("/api/v1/insights/overview?range=1y", headers=auth()).status_code == 422
