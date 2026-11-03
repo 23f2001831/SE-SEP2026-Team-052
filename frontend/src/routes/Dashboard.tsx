@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "motion/react";
-import { LayoutGrid, Megaphone } from "lucide-react";
+import { LayoutGrid, Megaphone, ShieldCheck } from "lucide-react";
 import { Layout, PageHeader } from "../components/Layout";
 import { TiltCard } from "../components/motion/TiltCard";
 import { Badge } from "../components/ui/badge";
@@ -8,11 +8,25 @@ import { Empty } from "../components/ui/empty";
 import { Skeleton } from "../components/ui/skeleton";
 import { ErrorNote } from "../components/ui/error";
 import { errMsg, listCampaigns, listContent } from "../lib/api";
+import { useAuth } from "../lib/auth-context";
 import { fadeUp, stagger } from "../lib/motion";
 
 export function Dashboard() {
-  const campaigns = useQuery({ queryKey: ["campaigns"], queryFn: listCampaigns });
-  const pieces = useQuery({ queryKey: ["content"], queryFn: () => listContent() });
+  const { user } = useAuth();
+  const member = !user?.is_platform_admin;
+  const campaigns = useQuery({ queryKey: ["campaigns"], queryFn: listCampaigns, enabled: member });
+  const pieces = useQuery({ queryKey: ["content"], queryFn: () => listContent(), enabled: member });
+
+  if (!member) {
+    return (
+      <Layout>
+        <PageHeader eyebrow="Home" title="Platform" icon={ShieldCheck} />
+        <Empty icon={ShieldCheck} title="Platform admins don't see workspace content">
+          Users, workspaces, reports and system health live in the platform console, coming in a later milestone.
+        </Empty>
+      </Layout>
+    );
+  }
 
   return (
     <Layout>
