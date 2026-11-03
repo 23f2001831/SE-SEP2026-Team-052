@@ -3,6 +3,7 @@ import { BarChart3, CalendarDays, ClipboardCheck, Settings2, Users } from "lucid
 import { Login } from "./routes/Login";
 import { Register } from "./routes/Register";
 import { Dashboard } from "./routes/Dashboard";
+import { Landing } from "./routes/Landing";
 import { Placeholder } from "./routes/Placeholder";
 import { RequireAuth } from "./routes/guards";
 
@@ -12,7 +13,8 @@ export function App() {
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
-        <Route path="/" element={<RequireAuth><Dashboard /></RequireAuth>} />
+        <Route path="/" element={<Landing />} />
+        <Route path="/dashboard" element={<RequireAuth><Dashboard /></RequireAuth>} />
         <Route path="/review" element={<RequireAuth><Placeholder eyebrow="Review" title="Review board" icon={ClipboardCheck} /></RequireAuth>} />
         <Route path="/calendar" element={<RequireAuth><Placeholder eyebrow="Calendar" title="Content calendar" icon={CalendarDays} /></RequireAuth>} />
         <Route path="/insights" element={<RequireAuth><Placeholder eyebrow="Insights" title="Analytics" icon={BarChart3} /></RequireAuth>} />

@@ -7,7 +7,7 @@ import { Logo } from "./Logo";
 import { ThemeToggle } from "./ThemeToggle";
 
 const NAV: { to: string; label: string; icon: LucideIcon; end?: boolean }[] = [
-  { to: "/", label: "Home", icon: LayoutGrid, end: true },
+  { to: "/dashboard", label: "Home", icon: LayoutGrid, end: true },
   { to: "/review", label: "Review", icon: ClipboardCheck },
   { to: "/calendar", label: "Calendar", icon: CalendarDays },
   { to: "/insights", label: "Insights", icon: BarChart3 },
@@ -28,7 +28,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
     <div className="min-h-full">
       <header className="sticky top-0 z-40 border-b-2 border-line bg-haze/80 backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
-          <Link to="/" aria-label="Home">
+          <Link to="/dashboard" aria-label="Home">
             <Logo />
           </Link>
           <nav className="flex items-center gap-1 rounded-full border-2 border-line bg-card p-1">

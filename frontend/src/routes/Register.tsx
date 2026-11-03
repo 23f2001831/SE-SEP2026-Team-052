@@ -22,7 +22,7 @@ export function Register() {
     setError("");
     try {
       await register(email, password);
-      nav("/", { replace: true });
+      nav("/dashboard", { replace: true });
     } catch (err) {
       setError(errMsg(err));
     } finally {
