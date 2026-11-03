@@ -7,8 +7,8 @@ from app.main import app
 client = TestClient(app)
 
 
-def auth():
-    res = client.post("/api/v1/auth/login", json={"email": "rishav+creator@demo.dev", "password": "123456"})
+def auth(role="creator"):
+    res = client.post("/api/v1/auth/login", json={"email": f"rishav+{role}@demo.dev", "password": "123456"})
     return {"Authorization": f"Bearer {res.json()['access_token']}"}
 
 
@@ -67,3 +67,16 @@ def test_upcoming_limit_bounds():
     h = auth()
     assert client.get("/api/v1/calendar/upcoming", params={"limit": 0}, headers=h).status_code == 422
     assert len(client.get("/api/v1/calendar/upcoming", params={"limit": 1}, headers=h).json()) == 1
+
+
+def test_schedule_roles():
+    tomorrow = (date.today() + timedelta(days=1)).isoformat()
+    target = client.get("/api/v1/calendar/unscheduled", headers=auth()).json()[0]
+    res = client.post("/api/v1/calendar/schedule", json={"post_id": target["id"], "date": tomorrow}, headers=auth("approver"))
+    assert res.status_code == 403
+    res = client.post("/api/v1/calendar/schedule", json={"post_id": target["id"], "date": tomorrow}, headers=auth("manager"))
+    assert res.status_code == 200
+
+
+def test_platform_admin_cannot_read_calendar():
+    assert client.get("/api/v1/calendar", headers=auth("platform")).status_code == 403
