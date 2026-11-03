@@ -1,11 +1,12 @@
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AnimatePresence } from "motion/react";
-import { BarChart3, CalendarDays, ClipboardCheck, Settings2, Users } from "lucide-react";
+import { CalendarDays, ClipboardCheck, Settings2, Users } from "lucide-react";
 import { Login } from "./routes/Login";
 import { Register } from "./routes/Register";
 import { Dashboard } from "./routes/Dashboard";
 import { Landing } from "./routes/Landing";
 import { Placeholder } from "./routes/Placeholder";
+import { Insights } from "./routes/Insights";
 import { RequireAuth } from "./routes/guards";
 
 export function App() {
@@ -28,7 +29,7 @@ function AnimatedRoutes() {
         <Route path="/dashboard" element={<RequireAuth><Dashboard /></RequireAuth>} />
         <Route path="/review" element={<RequireAuth><Placeholder eyebrow="Review" title="Review board" icon={ClipboardCheck} /></RequireAuth>} />
         <Route path="/calendar" element={<RequireAuth><Placeholder eyebrow="Calendar" title="Content calendar" icon={CalendarDays} /></RequireAuth>} />
-        <Route path="/insights" element={<RequireAuth><Placeholder eyebrow="Insights" title="Analytics" icon={BarChart3} /></RequireAuth>} />
+        <Route path="/insights" element={<RequireAuth><Insights /></RequireAuth>} />
         <Route path="/team" element={<RequireAuth><Placeholder eyebrow="Team" title="Your team" icon={Users} /></RequireAuth>} />
         <Route path="/admin" element={<RequireAuth><Placeholder eyebrow="Admin" title="Workspace settings" icon={Settings2} /></RequireAuth>} />
         <Route path="*" element={<Navigate to="/" replace />} />
