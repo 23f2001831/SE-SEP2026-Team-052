@@ -33,10 +33,12 @@ export default {
           "66%": { transform: "translate(-20px,20px) scale(0.95)" },
         },
         shimmer: { "100%": { transform: "translateX(100%)" } },
+        marquee: { "100%": { transform: "translateX(-50%)" } },
       },
       animation: {
         blob: "blob 14s ease-in-out infinite",
         shimmer: "shimmer 1.6s infinite",
+        marquee: "marquee 28s linear infinite",
       },
     },
   },

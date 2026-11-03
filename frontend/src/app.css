@@ -59,6 +59,12 @@ body {
   .field {
     @apply w-full rounded-2xl border-2 border-line bg-card px-4 py-2.5 text-sm text-fg placeholder:text-muted/70 transition focus:border-grape focus:outline-none focus:ring-4 focus:ring-grape/15;
   }
+  .glass {
+    @apply border border-white/50 bg-white/40 shadow-[0_8px_32px_-12px_rgba(76,52,200,0.35)] backdrop-blur-2xl dark:border-white/10 dark:bg-white/[0.06];
+  }
+  .glass-strong {
+    @apply border border-white/60 bg-white/60 backdrop-blur-3xl dark:border-white/15 dark:bg-white/10;
+  }
   .scroll-slim {
     scrollbar-width: thin;
     scrollbar-color: rgb(var(--line)) transparent;
