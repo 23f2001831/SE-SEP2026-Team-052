@@ -30,7 +30,7 @@ const VIBES = ["✨ on-brand every time", "🔥 4 channels, 1 brief", "💅 revi
 const FEATURES: { icon: LucideIcon; title: string; body: string; cls: string }[] = [
   { icon: MessageCircleHeart, title: "chat the idea", body: "drop a messy brief. we turn it into a clean core message.", cls: "bg-bubble" },
   { icon: Wand2, title: "remix per channel", body: "native copy for blog, linkedin, insta and email. not copy-paste.", cls: "bg-grape" },
-  { icon: Users, title: "review together", body: "your MD votes, leaves a reason, you fix it. zero email threads.", cls: "bg-sky" },
+  { icon: Users, title: "review together", body: "your approver signs off with a reason, you fix it. zero email threads.", cls: "bg-sky" },
   { icon: CalendarHeart, title: "drop it on the calendar", body: "schedule around holidays, drops and trends your audience cares about.", cls: "bg-tang" },
 ];
 
@@ -44,7 +44,7 @@ const FLOATERS: { Icon: LucideIcon; label: string; cls: string; pos: string; dep
   { Icon: FileText, label: "blog draft ready", cls: "bg-tang", pos: "left-[4%] top-[18%]", depth: 40 },
   { Icon: Linkedin, label: "+312 impressions", cls: "bg-sky", pos: "right-[6%] top-[12%]", depth: 70 },
   { Icon: Instagram, label: "carousel slay", cls: "bg-bubble", pos: "left-[10%] bottom-[8%]", depth: 90 },
-  { Icon: Facebook, label: "approved by MD", cls: "bg-grape", pos: "right-[10%] bottom-[14%]", depth: 55 },
+  { Icon: Facebook, label: "signed off by approver", cls: "bg-grape", pos: "right-[10%] bottom-[14%]", depth: 55 },
 ];
 
 export function Landing() {
