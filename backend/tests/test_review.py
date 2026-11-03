@@ -46,3 +46,9 @@ def test_decision_updates_status_and_history():
 def test_unknown_post_404():
     res = client.post("/api/v1/review/posts/zzz/decision", json={"action": "reject", "reason": "nope nope"}, headers=auth())
     assert res.status_code == 404
+
+
+def test_creator_cannot_decide():
+    res = client.post("/api/v1/review/posts/p_5/decision",
+                      json={"action": "approve", "reason": "Looks good to me."}, headers=auth("rishav+creator@demo.dev"))
+    assert res.status_code == 403

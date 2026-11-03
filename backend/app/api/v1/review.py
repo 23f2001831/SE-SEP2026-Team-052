@@ -11,6 +11,7 @@ router = APIRouter(prefix="/api/v1/review")
 
 STATUSES = {"in_review", "changes_requested", "approved", "rejected"}
 ACTIONS = {"approve": "approved", "request_changes": "changes_requested", "reject": "rejected"}
+REVIEWER_ROLES = {"reviewer", "admin"}
 
 
 class DecisionIn(BaseModel):
@@ -39,6 +40,8 @@ def get_post(post_id: str, _: dict = Depends(current_user)):
 
 @router.post("/posts/{post_id}/decision")
 def decide(post_id: str, body: DecisionIn, user: dict = Depends(current_user)):
+    if user["role"] not in REVIEWER_ROLES:
+        raise HTTPException(403, "Only a Managing Director or admin can review posts")
     reason = body.reason.strip()
     if len(reason) < 3:
         raise HTTPException(422, "A reason is required")
