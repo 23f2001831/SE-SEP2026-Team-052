@@ -13,13 +13,14 @@ const NAV: { to: string; label: string; icon: LucideIcon; end?: boolean }[] = [
   { to: "/calendar", label: "Calendar", icon: CalendarDays },
   { to: "/insights", label: "Insights", icon: BarChart3 },
   { to: "/team", label: "Team", icon: Users },
-  { to: "/admin", label: "Admin", icon: Settings2 },
+  { to: "/admin", label: "Settings", icon: Settings2 },
 ];
 
 const roleColor: Record<string, string> = {
   creator: "bg-tang",
-  reviewer: "bg-sky",
-  admin: "bg-grape",
+  approver: "bg-sky",
+  manager: "bg-grape",
+  platform_admin: "bg-ink",
 };
 
 export function Layout({ children }: { children: React.ReactNode }) {
@@ -36,7 +37,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             <Logo />
           </Link>
           <nav className="glass-strong flex items-center gap-1 rounded-full p-1">
-            {NAV.map(({ to, label, icon: Icon, end }) => (
+            {NAV.filter((item) => !user?.is_platform_admin || item.end).map(({ to, label, icon: Icon, end }) => (
               <NavLink key={to} to={to} end={end} className="relative rounded-full px-3 py-1.5 text-sm font-semibold">
                 {({ isActive }) => (
                   <>
