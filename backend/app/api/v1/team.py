@@ -1,0 +1,93 @@
+"""Team tab stub: members, overview, pending invites and activity (in-memory)."""
+
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, EmailStr
+
+from app import store
+from app.api.v1.router import current_user
+
+router = APIRouter(prefix="/api/v1/team")
+
+# Mirrors frontend lib/roles MANAGEABLE.
+MANAGEABLE: dict[str, list[str]] = {
+    "admin": ["creator", "reviewer", "admin"],
+    "reviewer": ["creator"],
+    "creator": [],
+}
+
+# Per-user activity counts, keyed by seed email.
+_STATS = {
+    "rishav+creator@demo.dev": {"campaigns": 2, "pieces": 3, "reviews": 0},
+    "rishav+reviewer@demo.dev": {"campaigns": 0, "pieces": 0, "reviews": 4},
+    "rishav+admin@demo.dev": {"campaigns": 0, "pieces": 0, "reviews": 1},
+}
+
+
+def _ago(minutes: int) -> str:
+    return (datetime.now(timezone.utc) - timedelta(minutes=minutes)).isoformat()
+
+
+ACTIVITY: list[dict] = [
+    {"id": "a_1", "actor": "rishav+creator@demo.dev", "verb": "drafted", "target": "Spring is here, and so is our freshest collection yet...",
+     "piece_id": "p_1", "campaign_id": "c_1", "channel": "blog", "at": _ago(12)},
+    {"id": "a_2", "actor": "rishav+creator@demo.dev", "verb": "sent for review", "target": "We're thrilled to unveil our spring line.",
+     "piece_id": "p_2", "campaign_id": "c_1", "channel": "linkedin", "at": _ago(47)},
+    {"id": "a_3", "actor": "rishav+reviewer@demo.dev", "verb": "approved", "target": "How Acme ships content 3x faster",
+     "piece_id": "p_3", "campaign_id": "c_2", "channel": "email", "at": _ago(180)},
+    {"id": "a_4", "actor": "rishav+admin@demo.dev", "verb": "created campaign", "target": "Customer stories",
+     "piece_id": None, "campaign_id": "c_2", "channel": None, "at": _ago(60 * 26)},
+]
+
+INVITES: list[dict] = []
+
+
+class InviteIn(BaseModel):
+    email: EmailStr
+    role: str
+
+
+@router.get("/members")
+def members(_: dict = Depends(current_user)):
+    return [
+        {**u, **_STATS.get(u["email"], {"campaigns": 0, "pieces": 0, "reviews": 0})}
+        for u in store.USERS.values()
+    ]
+
+
+@router.get("/overview")
+def overview(_: dict = Depends(current_user)):
+    roles: dict[str, int] = {}
+    for u in store.USERS.values():
+        roles[u["role"]] = roles.get(u["role"], 0) + 1
+    count = lambda s: sum(1 for p in store.PIECES if p["status"] == s)  # noqa: E731
+    return {
+        "members": len(store.USERS),
+        "roles": roles,
+        "pending_invites": len(INVITES),
+        "posts": {"in_review": count("in_review"), "approved": count("approved"), "scheduled": count("scheduled")},
+    }
+
+
+@router.get("/activity")
+def activity(_: dict = Depends(current_user)):
+    return sorted(ACTIVITY, key=lambda a: a["at"], reverse=True)
+
+
+@router.get("/invites")
+def list_invites(_: dict = Depends(current_user)):
+    return INVITES
+
+
+@router.post("/invites", status_code=201)
+def invite(body: InviteIn, user: dict = Depends(current_user)):
+    if body.role not in MANAGEABLE.get(user["role"], []):
+        raise HTTPException(403, "You can't invite that role")
+    email = body.email.lower()
+    if store.find_by_email(email) or any(i["email"] == email for i in INVITES):
+        raise HTTPException(409, "Already on the team or invited")
+    inv = {"id": f"i_{len(INVITES) + 1}", "email": email, "role": body.role,
+           "invited_by": user["email"], "status": "pending", "created_at": _ago(0)}
+    INVITES.append(inv)
+    return inv
