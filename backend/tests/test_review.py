@@ -1,6 +1,7 @@
 from fastapi.testclient import TestClient
 
 from app.main import app
+from app.mock.review import POSTS
 
 client = TestClient(app)
 
@@ -58,3 +59,16 @@ def test_decided_post_cannot_be_decided_again():
     res = client.post("/api/v1/review/posts/p_3/decision",
                       json={"action": "reject", "reason": "Changed my mind."}, headers=auth())
     assert res.status_code == 409
+
+
+def test_no_self_review():
+    post = next(p for p in POSTS if p["id"] == "p_5")
+    original = post["author"]
+    post["author"] = "rishav+reviewer@demo.dev"
+    try:
+        res = client.post("/api/v1/review/posts/p_5/decision",
+                          json={"action": "approve", "reason": "Ship it."}, headers=auth())
+        assert res.status_code == 403
+        assert post["status"] == "in_review"
+    finally:
+        post["author"] = original

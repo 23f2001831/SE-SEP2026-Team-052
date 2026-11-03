@@ -48,6 +48,8 @@ def decide(post_id: str, body: DecisionIn, user: dict = Depends(current_user)):
     post = _find(post_id)
     if post["status"] != "in_review":
         raise HTTPException(409, f"Only posts in review can be decided (status={post['status']})")
+    if post["author"].lower() == user["email"].lower():
+        raise HTTPException(403, "You cannot review your own post")
     post["status"] = ACTIONS[body.action]
     post["history"].append({
         "action": body.action, "status": post["status"], "reason": reason,
