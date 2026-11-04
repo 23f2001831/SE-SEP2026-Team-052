@@ -35,6 +35,9 @@ Updated at each submission, after the tag is pushed.
 
 | Commit | Branch | Author | Co-authors | PR | Message |
 |---|---|---|---|---|---|
+| `5615e93` | `chore/m2/neutral-demo-accounts` | Raunak Dey | — | #11 | docs(m2): list the neutral demo accounts in the README |
+| `eec0713` | `chore/m2/neutral-demo-accounts` | Raunak Dey | — | #11 | chore(m2): demo login buttons and member avatars for the neutral demo accounts |
+| `6f5fcaa` | `chore/m2/neutral-demo-accounts` | Raunak Dey | — | #11 | chore(m2): neutral demo accounts creator@, approver@, manager@ and platform@demo.dev |
 | `2544900` | `chore/m2/ci` | Raunak Dey | — | — | ci(m2): guard branch names and commit messages; run backend tests and frontend build |
 | `16f0c05` | `docs/m2/contribution-guide` | Raunak Dey | — | — | docs(m2): pull request template with test and ledger checklist |
 | `41e9bb0` | `docs/m2/contribution-guide` | Raunak Dey | — | — | chore(m2): changelog ledger script with add and sort commands |
