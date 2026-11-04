@@ -6,7 +6,7 @@ from app.main import app
 client = TestClient(app)
 
 
-def login(email="rishav+creator@demo.dev", password="123456"):
+def login(email="creator@demo.dev", password="123456"):
     return client.post("/api/v1/auth/login", json={"email": email, "password": password})
 
 
@@ -45,7 +45,7 @@ def test_campaigns_need_auth():
 
 def test_inactive_user_blocked():
     token = login().json()["access_token"]
-    user = store.find_by_email("rishav+creator@demo.dev")
+    user = store.find_by_email("creator@demo.dev")
     user["is_active"] = False
     try:
         assert login().status_code == 403
@@ -60,7 +60,7 @@ def test_refresh_token_is_not_an_access_token():
 
 
 def test_platform_admin_cannot_read_workspace_content():
-    token = login("rishav+platform@demo.dev").json()["access_token"]
+    token = login("platform@demo.dev").json()["access_token"]
     h = {"Authorization": f"Bearer {token}"}
     assert client.get("/api/v1/auth/me", headers=h).json()["is_platform_admin"] is True
     assert client.get("/api/v1/campaigns", headers=h).status_code == 403

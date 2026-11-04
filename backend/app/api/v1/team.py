@@ -21,9 +21,9 @@ MANAGEABLE: dict[str, list[str]] = {
 
 # Per-user activity counts, keyed by seed email.
 _STATS = {
-    "rishav+creator@demo.dev": {"campaigns": 2, "pieces": 3, "reviews": 0},
-    "rishav+approver@demo.dev": {"campaigns": 0, "pieces": 0, "reviews": 4},
-    "rishav+manager@demo.dev": {"campaigns": 0, "pieces": 0, "reviews": 1},
+    "creator@demo.dev": {"campaigns": 2, "pieces": 3, "reviews": 0},
+    "approver@demo.dev": {"campaigns": 0, "pieces": 0, "reviews": 4},
+    "manager@demo.dev": {"campaigns": 0, "pieces": 0, "reviews": 1},
 }
 
 
@@ -32,13 +32,13 @@ def _ago(minutes: int) -> str:
 
 
 ACTIVITY: list[dict] = [
-    {"id": "a_1", "actor": "rishav+creator@demo.dev", "verb": "drafted", "target": "Spring is here, and so is our freshest collection yet...",
+    {"id": "a_1", "actor": "creator@demo.dev", "verb": "drafted", "target": "Spring is here, and so is our freshest collection yet...",
      "piece_id": "p_1", "campaign_id": "c_1", "channel": "blog", "at": _ago(12)},
-    {"id": "a_2", "actor": "rishav+creator@demo.dev", "verb": "sent for review", "target": "We're thrilled to unveil our spring line.",
+    {"id": "a_2", "actor": "creator@demo.dev", "verb": "sent for review", "target": "We're thrilled to unveil our spring line.",
      "piece_id": "p_2", "campaign_id": "c_1", "channel": "linkedin", "at": _ago(47)},
-    {"id": "a_3", "actor": "rishav+approver@demo.dev", "verb": "approved", "target": "How Acme ships content 3x faster",
+    {"id": "a_3", "actor": "approver@demo.dev", "verb": "approved", "target": "How Acme ships content 3x faster",
      "piece_id": "p_3", "campaign_id": "c_2", "channel": "email", "at": _ago(180)},
-    {"id": "a_4", "actor": "rishav+creator@demo.dev", "verb": "created campaign", "target": "Customer stories",
+    {"id": "a_4", "actor": "creator@demo.dev", "verb": "created campaign", "target": "Customer stories",
      "piece_id": None, "campaign_id": "c_2", "channel": None, "at": _ago(60 * 26)},
 ]
 

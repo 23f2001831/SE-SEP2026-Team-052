@@ -6,7 +6,7 @@ client = TestClient(app)
 
 
 def auth(role="creator"):
-    res = client.post("/api/v1/auth/login", json={"email": f"rishav+{role}@demo.dev", "password": "123456"})
+    res = client.post("/api/v1/auth/login", json={"email": f"{role}@demo.dev", "password": "123456"})
     return {"Authorization": f"Bearer {res.json()['access_token']}"}
 
 
