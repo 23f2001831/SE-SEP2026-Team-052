@@ -14,7 +14,7 @@ Data resets on every API restart. There is no database yet.
 
 ## Run locally
 
-Backend (port 8000):
+Backend (port 8000, needs Python 3.11 or newer):
 
 ```bash
 cd backend
