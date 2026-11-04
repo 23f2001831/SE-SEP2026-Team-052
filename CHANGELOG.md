@@ -1,0 +1,133 @@
+# Changelog
+
+The ledger of every change to this repository: on which branch, by whom, with whom, in which pull request, and what it did. Rows are grouped by date (IST), newest first.
+
+**How it's maintained** (full rules in [CONTRIBUTING.md](CONTRIBUTING.md#the-changelog-ledger)):
+
+- Before asking for review, run `python scripts/changelog.py add --pr <n>` and commit `CHANGELOG.md` on its own. Don't type rows by hand.
+- Commits that only update this file aren't listed, because they can't contain their own id. Merge commits aren't listed either; the PR column shows where each change was merged.
+- The ledger is append-only. Don't rewrite or delete other people's rows.
+
+## Branches
+
+| Branch | Status |
+|---|---|
+| `develop` | Base branch. Every pull request targets it |
+| `main` | Frozen. Nothing is merged into it |
+| `test-demo` | Frozen reference implementation from before M2 (the October rows below are from it) |
+
+## Milestones
+
+Updated at each submission, after the tag is pushed.
+
+| Milestone | Focus | Deadline | Tag | Pull requests |
+|---|---|---|---|---|
+| M1 | Identify user requirements | 2026-10-25 | — | — |
+| M2 | Scheduling and design | 2026-11-08 | `m2` (pending) | #1–#6 and the process PRs |
+| M3 (Sprint 1) | API endpoints, test cases, user testing | 2026-11-22 | | |
+| M4 (Sprint 2) | API endpoints, test cases, user testing | 2026-12-06 | | |
+| M5 | Final report and working product | 2026-12-20 | | |
+
+## Ledger
+
+<!-- ledger:start -->
+### 2026-11-04
+
+| Commit | Branch | Author | Co-authors | PR | Message |
+|---|---|---|---|---|---|
+| `16f0c05` | `docs/m2/contribution-guide` | Raunak Dey | — | — | docs(m2): pull request template with test and ledger checklist |
+| `41e9bb0` | `docs/m2/contribution-guide` | Raunak Dey | — | — | chore(m2): changelog ledger script with add and sort commands |
+| `815a9a4` | `docs/m2/contribution-guide` | Raunak Dey | — | — | docs(m2): contribution guide with branch, commit, co-author, review and ledger rules |
+| `1865332` | `feat/m2/app-skeleton` | Raunak Dey | — | #1 | docs(m2): point the README to CONTRIBUTING and the CHANGELOG ledger |
+
+### 2026-11-03
+
+| Commit | Branch | Author | Co-authors | PR | Message |
+|---|---|---|---|---|---|
+| `8d3c5c5` | `feat/m2/app-skeleton` | Raunak Dey | — | #1 | fix(m2): sign-up and landing copy use the Manager and Approver role names |
+| `91f3e7a` | `feat/m2/admin` | Raunak Dey | — | #6 | feat(m2): workspace settings editable by Managers, readable by members, closed to the platform admin |
+| `d4e0fb4` | `feat/m2/team` | Raunak Dey | — | #5 | fix(m2): member avatar colours for the Manager and Approver roles |
+| `94264fc` | `feat/m2/team` | Raunak Dey | — | #5 | feat(m2): only Managers invite; team members, invites and overview are per workspace |
+| `2c11809` | `feat/m2/insights` | Raunak Dey | — | #4 | feat(m2): insights for workspace members, scoped to own work for Creators |
+| `afa9d7b` | `feat/m2/calendar` | Raunak Dey | — | #3 | feat(m2): scheduling for Creators (own campaigns) and Managers; calendar is members only |
+| `bf4f0c2` | `feat/m2/review-board` | Raunak Dey | — | #2 | fix(m2): hide review actions on your own posts |
+| `1e85fde` | `feat/m2/review-board` | Raunak Dey | — | #2 | feat(m2): review decisions for Approvers and Managers only; platform admin gets 403 |
+| `d495e62` | `feat/m2/app-skeleton` | Raunak Dey | — | #1 | feat(m2): platform admin home explains that workspace content is off limits |
+| `9f5da89` | `feat/m2/app-skeleton` | Raunak Dey | — | #1 | feat(m2): demo logins and README for the four roles |
+| `16fb0d8` | `feat/m2/app-skeleton` | Raunak Dey | — | #1 | feat(m2): rename the Admin tab to Settings and hide workspace tabs from the platform admin |
+| `a49924e` | `feat/m2/app-skeleton` | Raunak Dey | — | #1 | feat(m2): frontend role keys and labels for Manager, Approver, Creator and Platform Admin |
+| `49be4c9` | `feat/m2/app-skeleton` | Raunak Dey | — | #1 | feat(m2): sign-up creates a new workspace with the new user as its Manager |
+| `e3b35bd` | `feat/m2/app-skeleton` | Raunak Dey | — | #1 | feat(m2): scope campaigns and content to the caller's workspace; platform admin gets 403 |
+| `d9a7e73` | `feat/m2/app-skeleton` | Raunak Dey | — | #1 | feat(m2): workspace roles manager/approver/creator and a separate platform admin in the mock store |
+| `db9394b` | `feat/m2/admin` | Raunak Dey | — | #6 | fix(m2): validate brand palette hex colours and normalise hashtags |
+| `3fe95b3` | `feat/m2/admin` | Raunak Dey | — | #6 | fix(m2): apply admin settings patch only after every social id is valid |
+| `50f18aa` | `feat/m2/team` | Raunak Dey | — | #5 | fix(m2): credit the Customer stories campaign to its owner in team activity |
+| `6b58047` | `feat/m2/team` | Raunak Dey | — | #5 | fix(m2): type invite role so unknown roles return 422 instead of 403 |
+| `5b37017` | `feat/m2/insights` | Raunak Dey | — | #4 | refactor(m2): stop shadowing the range builtin in the insights route |
+| `8ae9ddf` | `feat/m2/insights` | Raunak Dey | — | #4 | fix(m2): only published posts can appear in top posts by impressions |
+| `1598400` | `feat/m2/insights` | Raunak Dey | — | #4 | fix(m2): one impressions point per day of the range, summing to the KPI |
+| `58b99d8` | `feat/m2/calendar` | Raunak Dey | — | #3 | fix(m2): bound the upcoming posts limit to 1-50 |
+| `60fa58b` | `feat/m2/calendar` | Raunak Dey | — | #3 | fix(m2): reject scheduling a post at a time that has already passed |
+| `d568f54` | `feat/m2/calendar` | Raunak Dey | — | #3 | fix(m2): validate calendar month and schedule hour with pydantic |
+| `209d55f` | `feat/m2/review-board` | Raunak Dey | — | #2 | fix(m2): show review actions only on posts that are in review |
+| `b4993c5` | `feat/m2/review-board` | Raunak Dey | — | #2 | fix(m2): block reviewers from deciding on their own posts |
+| `a4ff673` | `feat/m2/review-board` | Raunak Dey | — | #2 | fix(m2): reject decisions on posts that are no longer in review (409) |
+| `0a42bda` | `feat/m2/review-board` | Raunak Dey | — | #2 | fix(m2): only Managing Directors and admins can decide on review posts |
+| `c433722` | `feat/m2/app-skeleton` | Raunak Dey | — | #1 | fix(m2): read CORS origins from CORS_ORIGINS and allow 127.0.0.1 by default |
+| `d2e4667` | `feat/m2/app-skeleton` | Raunak Dey | — | #1 | fix(m2): keep refresh tokens out of the access-token lookup |
+| `6d6a890` | `feat/m2/app-skeleton` | Raunak Dey | — | #1 | fix(m2): block deactivated users at login and on authenticated requests |
+| `1e5b426` | `feat/m2/calendar` | Rishav Bairagya | — | #3 | feat(m2): wire calendar page with month navigation and legend |
+| `8271b2d` | `feat/m2/admin` | Rishav Bairagya | — | #6 | feat(m2): admin settings page with tabbed glass panel, wired to /admin |
+| `ae38e15` | `feat/m2/admin` | Rishav Bairagya | — | #6 | feat(m2): admin settings UI components (chips, toggle, sections) |
+| `b3e8d6a` | `feat/m2/calendar` | Rishav Bairagya | — | #3 | feat(m2): calendar month grid, day dialog and upcoming list |
+| `d99d48a` | `feat/m2/insights` | Rishav Bairagya | — | #4 | feat(m2): insights page with 7d/30d range toggle wired into /insights |
+| `e7b60c8` | `feat/m2/team` | Rishav Bairagya | — | #5 | feat(m2): team page wired to /team |
+| `63127fe` | `feat/m2/review-board` | Rishav Bairagya | — | #2 | feat(m2): wire review board page with status filters and layout animations |
+| `17dfc47` | `feat/m2/review-board` | Rishav Bairagya | — | #2 | feat(m2): review post card and reasoned decision dialog |
+| `63c4228` | `feat/m2/review-board` | Rishav Bairagya | — | #2 | feat(m2): review board frontend api client |
+| `1ec5180` | `feat/m2/insights` | Rishav Bairagya | — | #4 | feat(m2): insights components (kpi count-up tiles, motion bars, sparkline, top posts) |
+| `6a1eaf7` | `feat/m2/team` | Rishav Bairagya | — | #5 | feat(m2): team member card, invite dialog, activity feed |
+| `3f7fdb0` | `feat/m2/calendar` | Rishav Bairagya | — | #3 | feat(m2): calendar api client and date helpers |
+| `9c8483d` | `feat/m2/admin` | Rishav Bairagya | — | #6 | feat(m2): admin settings api client |
+| `3988901` | `feat/m2/calendar` | Rishav Bairagya | — | #3 | test(m2): cover calendar month, upcoming and schedule endpoints |
+| `d6a73d4` | `feat/m2/review-board` | Rishav Bairagya | — | #2 | test(m2): review board list, filter and decision tests |
+| `df99a1e` | `feat/m2/review-board` | Rishav Bairagya | — | #2 | feat(m2): review board endpoints with reasoned decisions and history |
+| `dbf245b` | `feat/m2/team` | Rishav Bairagya | — | #5 | feat(m2): team api client |
+| `51e5cc3` | `feat/m2/admin` | Rishav Bairagya | — | #6 | test(m2): admin settings read, 403 for non-admins, patch |
+| `8dc88cc` | `feat/m2/admin` | Rishav Bairagya | — | #6 | feat(m2): admin workspace settings GET/PATCH stub endpoints |
+| `e892aa8` | `feat/m2/insights` | Rishav Bairagya | — | #4 | feat(m2): insights api client and types |
+| `d25559e` | `feat/m2/calendar` | Rishav Bairagya | — | #3 | feat(m2): calendar stub endpoints with mock posts and events |
+| `1dea18a` | `feat/m2/team` | Rishav Bairagya | — | #5 | test(m2): team endpoints and invite role checks |
+| `35a8c01` | `feat/m2/team` | Rishav Bairagya | — | #5 | feat(m2): team stub endpoints (members, overview, activity, invites) |
+| `387d387` | `feat/m2/insights` | Rishav Bairagya | — | #4 | test(m2): insights overview endpoint |
+| `f028683` | `feat/m2/insights` | Rishav Bairagya | — | #4 | feat(m2): insights overview stub endpoint with 7d/30d sample data |
+| `6f4cde1` | `feat/m2/app-skeleton` | Rishav Bairagya | — | #1 | docs(m2): mention landing page in README |
+| `1219691` | `feat/m2/app-skeleton` | Rishav Bairagya | — | #1 | fix(m2): show tilt card glare only on hover |
+| `c27c7c5` | `feat/m2/app-skeleton` | Rishav Bairagya | — | #1 | feat(m2): glass tilt cards and staggered posts on the dashboard |
+| `c3d7991` | `feat/m2/app-skeleton` | Rishav Bairagya | — | #1 | feat(m2): glass app shell with ambient blobs and blur page transitions |
+| `6872b8d` | `feat/m2/app-skeleton` | Rishav Bairagya | — | #1 | feat(m2): animated route transitions with AnimatePresence |
+| `cce8e53` | `feat/m2/app-skeleton` | Rishav Bairagya | — | #1 | feat(m2): serve landing at / and move the dashboard to /dashboard |
+| `f664476` | `feat/m2/app-skeleton` | Rishav Bairagya | — | #1 | feat(m2): glassmorphism Gen Z landing page with parallax hero, marquee and scroll reveals |
+| `2d7fdc1` | `feat/m2/app-skeleton` | Rishav Bairagya | — | #1 | feat(m2): magnetic button and tilt card motion primitives |
+| `fb7d024` | `feat/m2/app-skeleton` | Rishav Bairagya | — | #1 | feat(m2): glassmorphism utilities and marquee keyframes |
+| `99aca0c` | `feat/m2/app-skeleton` | Rishav Bairagya | — | #1 | docs(m2): README with skeleton scope and run steps |
+| `cc4c275` | `feat/m2/app-skeleton` | Rishav Bairagya | — | #1 | feat(m2): app layout, mock dashboard and placeholder screens |
+| `076ea30` | `feat/m2/app-skeleton` | Rishav Bairagya | — | #1 | feat(m2): login and register screens with demo logins |
+| `482deb4` | `feat/m2/app-skeleton` | Rishav Bairagya | — | #1 | feat(m2): frontend API client and auth context |
+| `fef0d3b` | `feat/m2/app-skeleton` | Rishav Bairagya | — | #1 | test(m2): cover health, login, register and auth-guarded campaigns |
+| `901f61d` | `feat/m2/app-skeleton` | Rishav Bairagya | — | #1 | feat(m2): stub auth, campaigns and content endpoints |
+| `61e742e` | `feat/m2/app-skeleton` | Rishav Bairagya | — | #1 | feat(m2): FastAPI app with health check and in-memory mock store |
+| `4a0b917` | `feat/m2/app-skeleton` | Rishav Bairagya | — | #1 | feat(m2): design tokens, theme toggle and UI primitives |
+| `b2d5406` | `feat/m2/app-skeleton` | Rishav Bairagya | — | #1 | chore(m2): frontend tooling with Vite, React, Tailwind and TypeScript |
+
+### 2026-10-10
+
+| Commit | Branch | Author | Co-authors | PR | Message |
+|---|---|---|---|---|---|
+| `026ce32` | `test-demo` | Rishav Bairagya | — | — | docs: README with install, configuration, usage and troubleshooting |
+| `2edb024` | `test-demo` | Rishav Bairagya | — | — | feat: secure access model, parallel background generation, brand checks, studio tools, insights |
+| `aaef976` | `test-demo` | Rishav Bairagya | — | — | feat: dark mode, selectable copy options, gradient text visuals |
+| `3f43576` | `test-demo` | Rishav Bairagya | — | — | feat: real LLM integration, month calendar view, team hub, and test user seeding |
+| `459b4f7` | `test-demo` | Rishav Bairagya | — | — | M3-M5: scaffold FastAPI+React studio — auth/RBAC, campaigns, 2-stage generation, review state machine, scheduler+MockPublisher, LLM waterfall, pytest(15), Postman, CI, docs |
+| `2e154ad` | `main` | Rishav Bairagya | — | — | Add blank README |
+<!-- ledger:end -->
