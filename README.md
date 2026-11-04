@@ -33,10 +33,10 @@ npm run dev
 
 Open http://localhost:5173 for the landing page, or go to `/login` and use a quick demo login. Demo accounts (password `123456`):
 
-- `rishav+creator@demo.dev` (Creator): writes, edits and submits posts, schedules their own approved posts
-- `rishav+approver@demo.dev` (Approver): approves, rejects or requests changes, always with a reason
-- `rishav+manager@demo.dev` (Manager): runs the workspace (members, invites, brand and settings) and can also create and approve
-- `rishav+platform@demo.dev` (Platform Admin): operates the platform; belongs to no workspace and never sees or edits content
+- `creator@demo.dev` (Creator): writes, edits and submits posts, schedules their own approved posts
+- `approver@demo.dev` (Approver): approves, rejects or requests changes, always with a reason
+- `manager@demo.dev` (Manager): runs the workspace (members, invites, brand and settings) and can also create and approve
+- `platform@demo.dev` (Platform Admin): operates the platform; belongs to no workspace and never sees or edits content
 
 Nobody approves their own post. Signing up creates a new workspace with you as its Manager.
 
