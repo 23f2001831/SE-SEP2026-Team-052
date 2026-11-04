@@ -19,9 +19,11 @@ Backend (port 8000):
 ```bash
 cd backend
 python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-.venv/bin/uvicorn app.main:app --port 8000
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m uvicorn app.main:app --port 8000
 ```
+
+There's no seed step: the demo accounts and sample data below are created in memory (`app/store.py`) every time the API starts, and restarting the API resets them. If `python3 -m venv` fails with `ensurepip is not available` (some Ubuntu and Debian installs), install the venv module first with `sudo apt install python3-venv`.
 
 Frontend (port 5173):
 
@@ -44,7 +46,7 @@ Nobody approves their own post. Signing up creates a new workspace with you as i
 
 ```bash
 cd backend
-.venv/bin/pytest
+.venv/bin/python -m pytest
 ```
 
 ## Contributing
