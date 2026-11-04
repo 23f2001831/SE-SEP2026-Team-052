@@ -46,3 +46,7 @@ Nobody approves their own post. Signing up creates a new workspace with you as i
 cd backend
 .venv/bin/pytest
 ```
+
+## Contributing
+
+`develop` is the base branch; nothing is merged into `main`. Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a branch: it covers branch names, commit messages, co-authoring, reviews and the [CHANGELOG.md](CHANGELOG.md) ledger.

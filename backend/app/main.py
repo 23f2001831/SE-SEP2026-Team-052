@@ -4,6 +4,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.router import router
+from app.api.v1.review import router as review_router
+from app.api.v1.calendar import router as calendar_router
 from app.api.v1.insights import router as insights_router
 
 app = FastAPI(title="Vibe Studio API (skeleton)")
@@ -17,6 +19,8 @@ app.add_middleware(
 )
 
 app.include_router(router)
+app.include_router(review_router)
+app.include_router(calendar_router)
 app.include_router(insights_router)
 
 
