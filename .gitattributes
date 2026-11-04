@@ -1,0 +1,2 @@
+# Keep both sides when two branches add ledger rows; then run `python scripts/changelog.py sort`.
+CHANGELOG.md merge=union
