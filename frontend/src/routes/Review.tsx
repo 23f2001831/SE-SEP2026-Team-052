@@ -1,0 +1,87 @@
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { AnimatePresence, LayoutGroup, motion } from "motion/react";
+import { ClipboardCheck, Inbox } from "lucide-react";
+import { Layout, PageHeader } from "../components/Layout";
+import { Badge } from "../components/ui/badge";
+import { Empty } from "../components/ui/empty";
+import { Skeleton } from "../components/ui/skeleton";
+import { ErrorNote } from "../components/ui/error";
+import { errMsg } from "../lib/api";
+import { useAuth } from "../lib/auth-context";
+import { REVIEWER_ROLES } from "../lib/roles";
+import { spring } from "../lib/motion";
+import { listReviewPosts, REVIEW_STATUSES, type ReviewAction, type ReviewPost, type ReviewStatus } from "../features/review/api";
+import { PostCard } from "../features/review/PostCard";
+import { DecisionDialog } from "../features/review/DecisionDialog";
+
+type Filter = ReviewStatus | "all";
+
+export function Review() {
+  const { user } = useAuth();
+  const canReview = REVIEWER_ROLES.includes(user?.role || "");
+  const [filter, setFilter] = useState<Filter>("in_review");
+  const [pending, setPending] = useState<{ post: ReviewPost; action: ReviewAction } | null>(null);
+  const posts = useQuery({ queryKey: ["review", "posts"], queryFn: () => listReviewPosts() });
+
+  const counts = Object.fromEntries(REVIEW_STATUSES.map((s) => [s, posts.data?.filter((p) => p.status === s).length ?? 0]));
+  const shown = posts.data?.filter((p) => filter === "all" || p.status === filter) ?? [];
+  const tabs: Filter[] = ["all", ...REVIEW_STATUSES];
+
+  return (
+    <Layout>
+      <PageHeader eyebrow="Review" title="Review board" icon={ClipboardCheck} />
+
+      <LayoutGroup>
+        <div role="tablist" aria-label="filter by status" className="glass mb-6 inline-flex flex-wrap gap-1 rounded-full p-1">
+          {tabs.map((t) => {
+            const active = filter === t;
+            return (
+              <button
+                key={t}
+                role="tab"
+                aria-selected={active}
+                onClick={() => setFilter(t)}
+                className="relative rounded-full px-3 py-1.5 text-xs font-semibold"
+              >
+                {active && <motion.span layoutId="review-tab" transition={spring} className="absolute inset-0 rounded-full bg-card shadow-soft" />}
+                <span className="relative flex items-center gap-1.5">
+                  {t === "all" ? "everything" : <Badge tone={t} />}
+                  <span className="text-muted">{t === "all" ? posts.data?.length ?? 0 : counts[t]}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </LayoutGroup>
+
+      {posts.isLoading && (
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {[0, 1, 2].map((i) => <Skeleton key={i} className="h-48 w-full" />)}
+        </div>
+      )}
+      {posts.error && <ErrorNote message={errMsg(posts.error)} />}
+      {posts.data && shown.length === 0 && (
+        <Empty icon={Inbox} title="inbox zero, bestie">nothing here right now. touch grass ☀️</Empty>
+      )}
+
+      <motion.div layout className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <AnimatePresence mode="popLayout">
+          {shown.map((p, i) => (
+            <motion.div
+              key={p.id}
+              layout
+              initial={{ opacity: 0, y: 14, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, scale: 1, transition: { ...spring, delay: i * 0.05 } }}
+              exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.18 } }}
+            >
+              <PostCard post={p} canReview={canReview && p.author !== user?.email} onDecide={(action) => setPending({ post: p, action })} />
+            </motion.div>
+          ))}
+        </AnimatePresence>
+      </motion.div>
+
+      <DecisionDialog post={pending?.post ?? null} action={pending?.action ?? null} onClose={() => setPending(null)} />
+    </Layout>
+  );
+}

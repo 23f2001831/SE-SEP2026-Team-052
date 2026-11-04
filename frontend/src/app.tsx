@@ -1,11 +1,13 @@
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AnimatePresence } from "motion/react";
-import { BarChart3, CalendarDays, ClipboardCheck, Users } from "lucide-react";
 import { Login } from "./routes/Login";
 import { Register } from "./routes/Register";
 import { Dashboard } from "./routes/Dashboard";
 import { Landing } from "./routes/Landing";
-import { Placeholder } from "./routes/Placeholder";
+import { Review } from "./routes/Review";
+import { Calendar } from "./routes/Calendar";
+import { Insights } from "./routes/Insights";
+import { Team } from "./routes/Team";
 import { Admin } from "./routes/Admin";
 import { RequireAuth } from "./routes/guards";
 
@@ -27,10 +29,10 @@ function AnimatedRoutes() {
         <Route path="/register" element={<Register />} />
         <Route path="/" element={<Landing />} />
         <Route path="/dashboard" element={<RequireAuth><Dashboard /></RequireAuth>} />
-        <Route path="/review" element={<RequireAuth><Placeholder eyebrow="Review" title="Review board" icon={ClipboardCheck} /></RequireAuth>} />
-        <Route path="/calendar" element={<RequireAuth><Placeholder eyebrow="Calendar" title="Content calendar" icon={CalendarDays} /></RequireAuth>} />
-        <Route path="/insights" element={<RequireAuth><Placeholder eyebrow="Insights" title="Analytics" icon={BarChart3} /></RequireAuth>} />
-        <Route path="/team" element={<RequireAuth><Placeholder eyebrow="Team" title="Your team" icon={Users} /></RequireAuth>} />
+        <Route path="/review" element={<RequireAuth><Review /></RequireAuth>} />
+        <Route path="/calendar" element={<RequireAuth><Calendar /></RequireAuth>} />
+        <Route path="/insights" element={<RequireAuth><Insights /></RequireAuth>} />
+        <Route path="/team" element={<RequireAuth><Team /></RequireAuth>} />
         <Route path="/admin" element={<RequireAuth><Admin /></RequireAuth>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
