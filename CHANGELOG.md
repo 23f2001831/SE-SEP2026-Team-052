@@ -35,6 +35,7 @@ Updated at each submission, after the tag is pushed.
 
 | Commit | Branch | Author | Co-authors | PR | Message |
 |---|---|---|---|---|---|
+| `2544900` | `chore/m2/ci` | Raunak Dey | — | — | ci(m2): guard branch names and commit messages; run backend tests and frontend build |
 | `16f0c05` | `docs/m2/contribution-guide` | Raunak Dey | — | — | docs(m2): pull request template with test and ledger checklist |
 | `41e9bb0` | `docs/m2/contribution-guide` | Raunak Dey | — | — | chore(m2): changelog ledger script with add and sort commands |
 | `815a9a4` | `docs/m2/contribution-guide` | Raunak Dey | — | — | docs(m2): contribution guide with branch, commit, co-author, review and ledger rules |

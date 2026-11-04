@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop]
+
+jobs:
+  guard:
+    name: guard
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: No pull requests into main
+        if: github.base_ref == 'main'
+        run: |
+          echo "::error::main is frozen. Change this PR's base branch to develop."
+          exit 1
+
+      - name: Branch name is type/mN/slug
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          if [[ ! "$HEAD_REF" =~ ^(feat|fix|chore|docs|test|refactor)/m[1-5]/[a-z0-9][a-z0-9-]*$ ]]; then
+            echo "::error::Branch '$HEAD_REF' must look like feat/m3/campaign-api (see CONTRIBUTING.md)."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Commit messages are type(scope) summary
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          bad=$(git log --no-merges --format='%h %s' "$BASE..$HEAD" \
+            | grep -Ev '^[0-9a-f]+ (feat|fix|chore|docs|test|refactor|ci|build|perf|style|revert)(\([a-z0-9./-]+\))?!?: .+' || true)
+          if [[ -n "$bad" ]]; then
+            echo "::error::These commits don't follow 'type(mN): what changed' (see CONTRIBUTING.md):"
+            echo "$bad"
+            exit 1
+          fi
+
+  backend:
+    name: backend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        if: hashFiles('backend/requirements.txt') != ''
+        with:
+          python-version: "3.12"
+      - name: Install and test
+        if: hashFiles('backend/requirements.txt') != ''
+        working-directory: backend
+        run: |
+          pip install -r requirements.txt
+          python -m pytest -q
+      - name: No backend yet
+        if: hashFiles('backend/requirements.txt') == ''
+        run: echo "No backend on this branch; skipping."
+
+  frontend:
+    name: frontend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        if: hashFiles('frontend/package-lock.json') != ''
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install, type-check and build
+        if: hashFiles('frontend/package-lock.json') != ''
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+      - name: No frontend yet
+        if: hashFiles('frontend/package-lock.json') == ''
+        run: echo "No frontend on this branch; skipping."
