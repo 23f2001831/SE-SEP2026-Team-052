@@ -17,7 +17,7 @@ export function MemberCard({ m, isYou }: { m: Member; isYou: boolean }) {
           aria-hidden
           className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border-2 border-fg font-display text-xl font-bold uppercase shadow-pop-sm ${avatarTone[m.role] || "bg-haze"}`}
         >
-          {handle.replace(/^rishav\+/, "").charAt(0) || handle.charAt(0)}
+          {handle.charAt(0)}
         </span>
         <div className="min-w-0">
           <p className="truncate font-semibold">
