@@ -1,15 +1,14 @@
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AnimatePresence } from "motion/react";
-import { Settings2 } from "lucide-react";
 import { Login } from "./routes/Login";
 import { Register } from "./routes/Register";
 import { Dashboard } from "./routes/Dashboard";
 import { Landing } from "./routes/Landing";
-import { Placeholder } from "./routes/Placeholder";
 import { Review } from "./routes/Review";
 import { Calendar } from "./routes/Calendar";
 import { Insights } from "./routes/Insights";
 import { Team } from "./routes/Team";
+import { Admin } from "./routes/Admin";
 import { RequireAuth } from "./routes/guards";
 
 export function App() {
@@ -34,7 +33,7 @@ function AnimatedRoutes() {
         <Route path="/calendar" element={<RequireAuth><Calendar /></RequireAuth>} />
         <Route path="/insights" element={<RequireAuth><Insights /></RequireAuth>} />
         <Route path="/team" element={<RequireAuth><Team /></RequireAuth>} />
-        <Route path="/admin" element={<RequireAuth><Placeholder eyebrow="Admin" title="Workspace settings" icon={Settings2} /></RequireAuth>} />
+        <Route path="/admin" element={<RequireAuth><Admin /></RequireAuth>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </AnimatePresence>
