@@ -7,7 +7,7 @@ client = TestClient(app)
 
 
 def auth(role):
-    res = client.post("/api/v1/auth/login", json={"email": f"rishav+{role}@demo.dev", "password": "123456"})
+    res = client.post("/api/v1/auth/login", json={"email": f"{role}@demo.dev", "password": "123456"})
     return {"Authorization": f"Bearer {res.json()['access_token']}"}
 
 
@@ -47,6 +47,6 @@ def test_unknown_invite_role_is_422():
 
 def test_members_are_this_workspace_only():
     emails = {m["email"] for m in client.get("/api/v1/team/members", headers=auth("manager")).json()}
-    assert "rishav+platform@demo.dev" not in emails
-    assert {"rishav+creator@demo.dev", "rishav+approver@demo.dev", "rishav+manager@demo.dev"} <= emails
+    assert "platform@demo.dev" not in emails
+    assert {"creator@demo.dev", "approver@demo.dev", "manager@demo.dev"} <= emails
     assert client.get("/api/v1/team/members", headers=auth("platform")).status_code == 403

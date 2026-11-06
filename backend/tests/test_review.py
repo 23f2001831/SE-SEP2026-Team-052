@@ -6,7 +6,7 @@ from app.mock.review import POSTS
 client = TestClient(app)
 
 
-def auth(email="rishav+approver@demo.dev"):
+def auth(email="approver@demo.dev"):
     token = client.post("/api/v1/auth/login", json={"email": email, "password": "123456"}).json()["access_token"]
     return {"Authorization": f"Bearer {token}"}
 
@@ -41,7 +41,7 @@ def test_decision_updates_status_and_history():
     body = res.json()
     assert body["status"] == "changes_requested"
     assert len(body["history"]) == before + 1
-    assert body["history"][-1]["by"] == "rishav+approver@demo.dev"
+    assert body["history"][-1]["by"] == "approver@demo.dev"
 
 
 def test_unknown_post_404():
@@ -51,7 +51,7 @@ def test_unknown_post_404():
 
 def test_creator_cannot_decide():
     res = client.post("/api/v1/review/posts/p_5/decision",
-                      json={"action": "approve", "reason": "Looks good to me."}, headers=auth("rishav+creator@demo.dev"))
+                      json={"action": "approve", "reason": "Looks good to me."}, headers=auth("creator@demo.dev"))
     assert res.status_code == 403
 
 
@@ -64,7 +64,7 @@ def test_decided_post_cannot_be_decided_again():
 def test_no_self_review():
     post = next(p for p in POSTS if p["id"] == "p_5")
     original = post["author"]
-    post["author"] = "rishav+approver@demo.dev"
+    post["author"] = "approver@demo.dev"
     try:
         res = client.post("/api/v1/review/posts/p_5/decision",
                           json={"action": "approve", "reason": "Ship it."}, headers=auth())
@@ -76,10 +76,10 @@ def test_no_self_review():
 
 def test_manager_can_decide():
     res = client.post("/api/v1/review/posts/p_5/decision",
-                      json={"action": "approve", "reason": "Good to go."}, headers=auth("rishav+manager@demo.dev"))
+                      json={"action": "approve", "reason": "Good to go."}, headers=auth("manager@demo.dev"))
     assert res.status_code == 200
-    assert res.json()["history"][-1]["by"] == "rishav+manager@demo.dev"
+    assert res.json()["history"][-1]["by"] == "manager@demo.dev"
 
 
 def test_platform_admin_cannot_see_review_board():
-    assert client.get("/api/v1/review/posts", headers=auth("rishav+platform@demo.dev")).status_code == 403
+    assert client.get("/api/v1/review/posts", headers=auth("platform@demo.dev")).status_code == 403

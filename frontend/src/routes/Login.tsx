@@ -11,10 +11,10 @@ import { AuthShell } from "../features/auth/AuthShell";
 
 // Matches the in-memory demo users in backend/app/store.py — only shown in dev builds.
 const DEMO = [
-  { email: "rishav+creator@demo.dev", role: "Creator", label: "rishav+creator", icon: PenTool, cls: "bg-tang" },
-  { email: "rishav+approver@demo.dev", role: "Approver", label: "rishav+approver", icon: Eye, cls: "bg-sky" },
-  { email: "rishav+manager@demo.dev", role: "Manager", label: "rishav+manager", icon: Crown, cls: "bg-grape" },
-  { email: "rishav+platform@demo.dev", role: "Platform Admin", label: "rishav+platform", icon: ShieldCheck, cls: "bg-ink" },
+  { email: "creator@demo.dev", role: "Creator", label: "creator", icon: PenTool, cls: "bg-tang" },
+  { email: "approver@demo.dev", role: "Approver", label: "approver", icon: Eye, cls: "bg-sky" },
+  { email: "manager@demo.dev", role: "Manager", label: "manager", icon: Crown, cls: "bg-grape" },
+  { email: "platform@demo.dev", role: "Platform Admin", label: "platform", icon: ShieldCheck, cls: "bg-ink" },
 ];
 const DEMO_PASSWORD = "123456";
 

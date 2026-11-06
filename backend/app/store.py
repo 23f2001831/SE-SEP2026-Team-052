@@ -63,12 +63,12 @@ def issue_tokens(user: dict) -> dict:
 
 
 for _email, _role in [
-    ("rishav+creator@demo.dev", "creator"),
-    ("rishav+approver@demo.dev", "approver"),
-    ("rishav+manager@demo.dev", "manager"),
+    ("creator@demo.dev", "creator"),
+    ("approver@demo.dev", "approver"),
+    ("manager@demo.dev", "manager"),
 ]:
     add_user(_email, _role)
-add_user("rishav+platform@demo.dev", PLATFORM_ADMIN, workspace_id=None)
+add_user("platform@demo.dev", PLATFORM_ADMIN, workspace_id=None)
 
 CAMPAIGNS: list[dict] = [
     {
