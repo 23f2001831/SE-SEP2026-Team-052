@@ -35,6 +35,8 @@ Updated at each submission, after the tag is pushed.
 
 | Commit | Branch | Author | Co-authors | PR | Message |
 |---|---|---|---|---|---|
+| `232f173` | `chore/m2/httpx2-test-client` | Raunak Dey | — | #10 | docs(m2): note the Python 3.11+ requirement for the backend |
+| `16ae6f3` | `chore/m2/httpx2-test-client` | Raunak Dey | — | #10 | build(m2): use httpx2 for the test client instead of deprecated httpx |
 | `2544900` | `chore/m2/ci` | Raunak Dey | — | — | ci(m2): guard branch names and commit messages; run backend tests and frontend build |
 | `16f0c05` | `docs/m2/contribution-guide` | Raunak Dey | — | — | docs(m2): pull request template with test and ledger checklist |
 | `41e9bb0` | `docs/m2/contribution-guide` | Raunak Dey | — | — | chore(m2): changelog ledger script with add and sort commands |
