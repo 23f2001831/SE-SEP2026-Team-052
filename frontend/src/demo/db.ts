@@ -1,0 +1,512 @@
+/**
+ * In-browser demo data. One shared world for every page, shaped like the
+ * class diagram: workspaces, users (with a workspace role), brand kits,
+ * campaigns, content pieces with immutable versions, review comments,
+ * decisions and an append-only audit log.
+ *
+ * Everything lives in memory and resets when the page reloads.
+ */
+
+export type Role = "creator" | "approver" | "manager" | "platform_admin";
+export type Channel = "blog" | "linkedin" | "facebook" | "instagram";
+export type PieceStatus =
+  | "draft"
+  | "in_review"
+  | "changes_requested"
+  | "rejected"
+  | "approved"
+  | "scheduled"
+  | "published"
+  | "failed";
+
+export interface DUser {
+  id: string;
+  email: string;
+  name: string;
+  role: Role;
+  workspace_id: string | null;
+  is_platform_admin: boolean;
+  is_active: boolean;
+  status: "active" | "suspended";
+  created_at: string;
+}
+export interface Workspace {
+  id: string;
+  name: string;
+  status: "active" | "suspended";
+  plan: string;
+  generation_quota: number;
+  generations_used: number;
+  created_at: string;
+}
+export interface BrandKit {
+  id: string;
+  workspace_id: string;
+  name: string;
+  tone: string;
+  hashtags: string[];
+  banned_words: string[];
+  palette: string[];
+  cta_style: string;
+}
+export interface CoreMessage {
+  headline: string;
+  key_points: string[];
+  audience: string;
+  cta: string;
+}
+export interface ChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  at: string;
+}
+export interface Campaign {
+  id: string;
+  workspace_id: string;
+  owner_id: string;
+  brand_kit_id: string | null;
+  title: string;
+  brief: string;
+  objectives: string;
+  audience: string;
+  cta: string;
+  channels: Channel[];
+  core_message: CoreMessage | null;
+  chat: ChatMessage[];
+  pinned: string[];
+  created_at: string;
+}
+export interface Version {
+  number: number;
+  body: string;
+  note: string;
+  created_by: string;
+  created_at: string;
+}
+export interface Comment {
+  id: string;
+  version: number;
+  author: string;
+  body: string;
+  at: string;
+}
+export interface Decision {
+  action: "approve" | "request_changes" | "reject";
+  status: "approved" | "changes_requested" | "rejected";
+  reason: string;
+  by: string;
+  at: string;
+  version: number;
+}
+export interface Piece {
+  id: string;
+  campaign_id: string;
+  channel: Channel;
+  status: PieceStatus;
+  options: string[];
+  selected_option: number | null;
+  versions: Version[];
+  comments: Comment[];
+  history: Decision[];
+  submitted_at: string | null;
+  scheduled_at: string | null;
+  impressions: number;
+  clicks: number;
+  created_at: string;
+}
+export interface AuditEntry {
+  id: string;
+  workspace_id: string | null;
+  actor: string;
+  verb: string;
+  target: string;
+  piece_id: string | null;
+  campaign_id: string | null;
+  channel: string | null;
+  from_status: string | null;
+  to_status: string | null;
+  version: number | null;
+  at: string;
+}
+export interface Notification {
+  id: string;
+  user_id: string;
+  text: string;
+  link: string;
+  read: boolean;
+  at: string;
+}
+export interface CalEvent {
+  id: string;
+  date: string;
+  title: string;
+  kind: "holiday" | "festival" | "product_drop" | "internal";
+}
+export interface Invite {
+  id: string;
+  workspace_id: string;
+  email: string;
+  role: string;
+  invited_by: string;
+  status: string;
+  created_at: string;
+}
+export interface Social {
+  id: string;
+  handle: string;
+  connected: boolean;
+}
+export interface WorkspaceSettings {
+  name: string;
+  approval_mode: "single" | "vote";
+  region: string;
+  plan: string;
+}
+
+/* ---------- time helpers ---------- */
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+export const iso = (ms: number) => new Date(ms).toISOString();
+const ago = (hours: number) => iso(Date.now() - hours * HOUR);
+/** A day offset from today at a local wall-clock time, so the calendar lines up. */
+function onDay(days: number, hour: number, minute = 0) {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  d.setHours(hour, minute, 0, 0);
+  return d.toISOString();
+}
+function dayIso(days: number) {
+  const d = new Date(Date.now() + days * DAY);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+let seq = 1000;
+export const nextId = (prefix: string) => `${prefix}_${++seq}`;
+
+/* ---------- seed ---------- */
+function build() {
+  const users: DUser[] = [
+    ["u_1", "creator@demo.dev", "Creator", "creator"],
+    ["u_2", "approver@demo.dev", "Approver", "approver"],
+    ["u_3", "manager@demo.dev", "Manager", "manager"],
+    ["u_4", "platform@demo.dev", "Platform Admin", "platform_admin"],
+    ["u_5", "maya@demo.dev", "Maya", "creator"],
+    ["u_6", "dev@demo.dev", "Dev", "approver"],
+    ["u_7", "lena@harbor.dev", "Lena", "manager"],
+    ["u_8", "omar@harbor.dev", "Omar", "creator"],
+  ].map(([id, email, name, role], i) => ({
+    id,
+    email,
+    name,
+    role: role as Role,
+    workspace_id: role === "platform_admin" ? null : id === "u_7" || id === "u_8" ? "w_2" : "w_1",
+    is_platform_admin: role === "platform_admin",
+    is_active: true,
+    status: "active" as const,
+    created_at: ago(24 * (40 - i * 3)),
+  }));
+
+  const workspaces: Workspace[] = [
+    { id: "w_1", name: "Vibe Studio", status: "active", plan: "pro", generation_quota: 500, generations_used: 184, created_at: ago(24 * 40) },
+    { id: "w_2", name: "Harbor Coffee", status: "active", plan: "starter", generation_quota: 150, generations_used: 61, created_at: ago(24 * 21) },
+    { id: "w_3", name: "Northwind Outdoors", status: "suspended", plan: "starter", generation_quota: 150, generations_used: 150, created_at: ago(24 * 33) },
+  ];
+
+  const brandKits: BrandKit[] = [
+    {
+      id: "bk_1",
+      workspace_id: "w_1",
+      name: "Vibe Studio",
+      tone: "playful, confident, no corporate speak",
+      hashtags: ["#vibestudio", "#shipit", "#genz"],
+      banned_words: ["synergy", "leverage"],
+      palette: ["#6D4AFF", "#C6FF3D", "#FF4FA3", "#4FC3FF", "#FF8A3D"],
+      cta_style: "One punchy imperative",
+    },
+    {
+      id: "bk_2",
+      workspace_id: "w_1",
+      name: "Partner co-marketing",
+      tone: "warm, credible, lightly technical",
+      hashtags: ["#customerstories", "#builtwithvibe"],
+      banned_words: ["disrupt", "game-changer"],
+      palette: ["#16122B", "#3EC5FF", "#F6F4FF"],
+      cta_style: "Soft invitation",
+    },
+  ];
+
+  const campaigns: Campaign[] = [
+    {
+      id: "c_1",
+      workspace_id: "w_1",
+      owner_id: "u_1",
+      brand_kit_id: "bk_1",
+      title: "Spring launch",
+      brief: "Announce the new spring collection across every channel.",
+      objectives: "Drive pre-orders in launch week and grow the newsletter list.",
+      audience: "Existing customers and 20–30 year-old first-time buyers",
+      cta: "Pre-order the spring drop",
+      channels: ["blog", "linkedin", "instagram", "facebook"],
+      core_message: {
+        headline: "The spring collection is here",
+        key_points: ["Lighter fabrics, bolder colours", "Made in small batches", "Pre-orders ship first"],
+        audience: "Existing customers and first-time buyers",
+        cta: "Pre-order the spring drop",
+      },
+      chat: [
+        { id: "m_1", role: "user", content: "Keep it fun but mention the small-batch angle.", at: ago(30) },
+        { id: "m_2", role: "assistant", content: "Got it. I'll lead with the colours and close every variant on small batches. Pinned it so later drafts keep it.", at: ago(30) },
+      ],
+      pinned: ["Every piece mentions small-batch production"],
+      created_at: ago(72),
+    },
+    {
+      id: "c_2",
+      workspace_id: "w_1",
+      owner_id: "u_1",
+      brand_kit_id: "bk_2",
+      title: "Customer stories",
+      brief: "Monthly spotlight on how teams use the studio.",
+      objectives: "Show real outcomes from customers to build trust with prospects.",
+      audience: "Marketing leads at small and mid-size teams",
+      cta: "Read the full story",
+      channels: ["linkedin", "blog"],
+      core_message: {
+        headline: "How Acme ships content 3x faster",
+        key_points: ["One brief, every channel", "Reviews in hours, not days", "Brand rules checked automatically"],
+        audience: "Marketing leads",
+        cta: "Read the full story",
+      },
+      chat: [],
+      pinned: [],
+      created_at: ago(240),
+    },
+    {
+      id: "c_3",
+      workspace_id: "w_1",
+      owner_id: "u_5",
+      brand_kit_id: "bk_1",
+      title: "Back-to-campus",
+      brief: "Student discount week with a creator collab.",
+      objectives: "Sign up 500 students for the discount.",
+      audience: "University students",
+      cta: "Grab your student code",
+      channels: ["instagram", "facebook"],
+      core_message: null,
+      chat: [],
+      pinned: [],
+      created_at: ago(20),
+    },
+    {
+      id: "c_4",
+      workspace_id: "w_2",
+      owner_id: "u_8",
+      brand_kit_id: null,
+      title: "Winter blend",
+      brief: "Seasonal coffee blend launch.",
+      objectives: "Sell out the first roast.",
+      audience: "Regulars",
+      cta: "Order a bag",
+      channels: ["instagram"],
+      core_message: null,
+      chat: [],
+      pinned: [],
+      created_at: ago(50),
+    },
+  ];
+
+  const v = (number: number, body: string, note: string, by: string, hoursAgo: number): Version => ({
+    number,
+    body,
+    note,
+    created_by: by,
+    created_at: ago(hoursAgo),
+  });
+  const piece = (p: Partial<Piece> & Pick<Piece, "id" | "campaign_id" | "channel" | "status" | "versions">): Piece => ({
+    options: [],
+    selected_option: null,
+    comments: [],
+    history: [],
+    submitted_at: null,
+    scheduled_at: null,
+    impressions: 0,
+    clicks: 0,
+    created_at: p.versions[0]?.created_at ?? ago(48),
+    ...p,
+  });
+
+  const C = "creator@demo.dev";
+  const pieces: Piece[] = [
+    piece({
+      id: "p_1",
+      campaign_id: "c_1",
+      channel: "blog",
+      status: "draft",
+      options: [
+        "# The spring collection is here\n\nLighter fabrics, bolder colours, and every piece made in small batches. Here's what's new and why pre-orders ship first.",
+        "# Spring, but make it bold\n\nWe went brighter this year. Small-batch runs mean fewer pieces and more care. Pre-order now to get yours first.",
+        "# 6 things we changed for spring\n\nFrom fabric weight to dye process, a look at what's new. Spoiler: everything is still made in small batches.",
+      ],
+      selected_option: 0,
+      versions: [
+        v(1, "# The spring collection is here\n\nLighter fabrics, bolder colours, and every piece made in small batches. Here's what's new and why pre-orders ship first.", "option 1", C, 26),
+      ],
+    }),
+    piece({
+      id: "p_2",
+      campaign_id: "c_1",
+      channel: "linkedin",
+      status: "in_review",
+      options: [],
+      versions: [
+        v(1, "We're thrilled to unveil our spring line. Lighter fabrics, bolder colours, small batches. #vibestudio #shipit", "option 1", C, 28),
+        v(2, "Our spring line is live. Lighter fabrics, bolder colours, and every piece made in small batches so nothing goes to waste.\n\nPre-order the spring drop: link in comments. #vibestudio #shipit", "edited", C, 6),
+      ],
+      submitted_at: ago(5),
+      comments: [{ id: "cm_1", version: 2, author: "approver@demo.dev", body: "Love the waste angle. Can we name one fabric?", at: ago(3) }],
+    }),
+    piece({
+      id: "p_3",
+      campaign_id: "c_1",
+      channel: "instagram",
+      status: "changes_requested",
+      versions: [
+        v(1, "Spring drop incoming 🌸 Lighter fits, louder colours. Small batches only, so don't sleep on it. Link in bio. #vibestudio #genz #shipit #spring #fashion #newdrop", "option 2", C, 40),
+      ],
+      submitted_at: ago(36),
+      history: [{ action: "request_changes", status: "changes_requested", reason: "Too many hashtags for our brand rules; keep it to three.", by: "approver@demo.dev", at: ago(30), version: 1 }],
+    }),
+    piece({
+      id: "p_4",
+      campaign_id: "c_1",
+      channel: "facebook",
+      status: "scheduled",
+      versions: [v(1, "Our spring collection drops this week. Lighter fabrics, bolder colours, made in small batches. Pre-order the spring drop today.", "option 1", C, 60)],
+      submitted_at: ago(55),
+      history: [{ action: "approve", status: "approved", reason: "Clear and on-brand.", by: "manager@demo.dev", at: ago(50), version: 1 }],
+      scheduled_at: onDay(3, 17),
+    }),
+    piece({
+      id: "p_5",
+      campaign_id: "c_2",
+      channel: "linkedin",
+      status: "approved",
+      versions: [v(1, "How Acme ships content 3x faster: one brief, every channel, reviews in hours instead of days. Read the full story.", "option 3", C, 90)],
+      submitted_at: ago(80),
+      history: [{ action: "approve", status: "approved", reason: "Strong proof point, ship it.", by: "approver@demo.dev", at: ago(70), version: 1 }],
+    }),
+    piece({
+      id: "p_6",
+      campaign_id: "c_2",
+      channel: "blog",
+      status: "published",
+      versions: [v(1, "# How Acme ships content 3x faster\n\nAcme's four-person team used to spend a week per campaign. Here's how they cut that to two days.", "option 1", C, 200)],
+      submitted_at: ago(190),
+      history: [{ action: "approve", status: "approved", reason: "Great story.", by: "approver@demo.dev", at: ago(180), version: 1 }],
+      scheduled_at: onDay(-4, 9),
+      impressions: 11260,
+      clicks: 640,
+    }),
+    piece({
+      id: "p_7",
+      campaign_id: "c_2",
+      channel: "linkedin",
+      status: "published",
+      versions: [v(1, "Spotlight: how Nimbus plans a quarter of content in one afternoon.", "option 2", C, 150)],
+      submitted_at: ago(140),
+      history: [{ action: "approve", status: "approved", reason: "On brand.", by: "manager@demo.dev", at: ago(130), version: 1 }],
+      scheduled_at: onDay(-2, 11),
+      impressions: 17340,
+      clicks: 1105,
+    }),
+    piece({
+      id: "p_8",
+      campaign_id: "c_3",
+      channel: "instagram",
+      status: "in_review",
+      versions: [v(1, "Students, this one's for you: 20% off all week with your student code. Collab drop with @campusclub. #vibestudio #shipit", "option 1", "maya@demo.dev", 9)],
+      submitted_at: ago(8),
+    }),
+    piece({
+      id: "p_9",
+      campaign_id: "c_3",
+      channel: "facebook",
+      status: "rejected",
+      versions: [v(1, "Leverage our synergy with campus clubs for maximum student engagement.", "option 3", "maya@demo.dev", 30)],
+      submitted_at: ago(29),
+      history: [{ action: "reject", status: "rejected", reason: "Uses two banned words and reads like a press release.", by: "approver@demo.dev", at: ago(26), version: 1 }],
+    }),
+    piece({
+      id: "p_10",
+      campaign_id: "c_1",
+      channel: "linkedin",
+      status: "scheduled",
+      versions: [v(1, "Launch day is close. Here's a first look at the spring palette.", "option 2", C, 80)],
+      submitted_at: ago(75),
+      history: [{ action: "approve", status: "approved", reason: "Nice teaser.", by: "approver@demo.dev", at: ago(70), version: 1 }],
+      scheduled_at: onDay(6, 10, 30),
+    }),
+  ];
+
+  const events: CalEvent[] = [
+    { id: "ev_1", date: dayIso(1), title: "Spring drop teaser", kind: "product_drop" },
+    { id: "ev_2", date: dayIso(5), title: "Community meetup", kind: "festival" },
+    { id: "ev_3", date: dayIso(9), title: "Spring collection launch", kind: "product_drop" },
+    { id: "ev_4", date: dayIso(-6), title: "Team offsite", kind: "internal" },
+    { id: "ev_5", date: dayIso(16), title: "Founders' day", kind: "holiday" },
+  ];
+
+  const audit: AuditEntry[] = [];
+  const log = (e: Omit<AuditEntry, "id">) => audit.push({ id: nextId("a"), ...e });
+  for (const p of pieces) {
+    const camp = campaigns.find((c) => c.id === p.campaign_id)!;
+    const title = p.versions[0].body.replace(/^#\s*/, "").split("\n")[0].slice(0, 60);
+    const author = p.versions[0].created_by;
+    log({ workspace_id: camp.workspace_id, actor: author, verb: "drafted", target: title, piece_id: p.id, campaign_id: camp.id, channel: p.channel, from_status: null, to_status: "draft", version: 1, at: p.versions[0].created_at });
+    if (p.submitted_at)
+      log({ workspace_id: camp.workspace_id, actor: author, verb: "sent for review", target: title, piece_id: p.id, campaign_id: camp.id, channel: p.channel, from_status: "draft", to_status: "in_review", version: p.versions.length, at: p.submitted_at });
+    for (const h of p.history)
+      log({ workspace_id: camp.workspace_id, actor: h.by, verb: h.action === "approve" ? "approved" : h.action === "reject" ? "rejected" : "requested changes on", target: title, piece_id: p.id, campaign_id: camp.id, channel: p.channel, from_status: "in_review", to_status: h.status, version: h.version, at: h.at });
+  }
+  log({ workspace_id: null, actor: "platform@demo.dev", verb: "suspended workspace", target: "Northwind Outdoors", piece_id: null, campaign_id: null, channel: null, from_status: "active", to_status: "suspended", version: null, at: ago(100) });
+  audit.sort((a, b) => b.at.localeCompare(a.at));
+
+  const notifications: Notification[] = [
+    { id: "n_1", user_id: "u_1", text: "Approver requested changes on your Instagram post in Spring launch", link: "/campaigns/c_1", read: false, at: ago(30) },
+    { id: "n_2", user_id: "u_1", text: "Approver commented on your LinkedIn post in Spring launch", link: "/review", read: false, at: ago(3) },
+    { id: "n_3", user_id: "u_2", text: "2 posts are waiting for your review", link: "/review", read: false, at: ago(5) },
+    { id: "n_4", user_id: "u_3", text: "2 posts are waiting for review", link: "/review", read: false, at: ago(5) },
+    { id: "n_5", user_id: "u_3", text: "maya@demo.dev started the Back-to-campus campaign", link: "/campaigns/c_3", read: true, at: ago(20) },
+    { id: "n_6", user_id: "u_4", text: "Northwind Outdoors reached its generation quota", link: "/platform", read: false, at: ago(100) },
+  ];
+
+  const invites: Invite[] = [
+    { id: "i_1", workspace_id: "w_1", email: "sam@demo.dev", role: "creator", invited_by: "manager@demo.dev", status: "pending", created_at: ago(12) },
+  ];
+
+  const settings: Record<string, { workspace: WorkspaceSettings; socials: Social[] }> = {
+    w_1: {
+      workspace: { name: "Vibe Studio", approval_mode: "single", region: "eu-west", plan: "pro" },
+      socials: [
+        { id: "linkedin", handle: "@vibestudio", connected: true },
+        { id: "instagram", handle: "@vibe.studio", connected: true },
+        { id: "facebook", handle: "Vibe Studio", connected: false },
+      ],
+    },
+  };
+
+  return { users, workspaces, brandKits, campaigns, pieces, events, audit, notifications, invites, settings };
+}
+
+export type DemoDb = ReturnType<typeof build>;
+export const db: DemoDb = build();
+
+/* ---------- small shared helpers ---------- */
+export const current = (p: Piece) => p.versions[p.versions.length - 1];
+export const pieceTitle = (p: Piece) =>
+  current(p).body.replace(/^#\s*/, "").split("\n")[0].slice(0, 80);
+export const campaignOf = (p: Piece) => db.campaigns.find((c) => c.id === p.campaign_id)!;
+export const userByEmail = (email: string) => db.users.find((u) => u.email.toLowerCase() === email.toLowerCase());
+export const userById = (id: string) => db.users.find((u) => u.id === id);

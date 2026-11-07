@@ -1,11 +1,15 @@
 import axios from "axios";
+import { DEMO_MODE } from "../demo/config";
+import { demoAdapter } from "../demo/adapter";
 
 const BASE = (import.meta.env.VITE_API_BASE as string) || "http://localhost:8000";
 export const API_PREFIX = "/api/v1";
 
 export const api = axios.create({
-  baseURL: `${BASE}${API_PREFIX}`,
+  baseURL: DEMO_MODE ? API_PREFIX : `${BASE}${API_PREFIX}`,
   headers: { "Content-Type": "application/json" },
+  // Demo mode answers every call in the browser; no backend needed.
+  ...(DEMO_MODE ? { adapter: demoAdapter } : {}),
 });
 
 function getAccess() {
