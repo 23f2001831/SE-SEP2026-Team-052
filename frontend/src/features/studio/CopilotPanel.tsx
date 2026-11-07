@@ -12,17 +12,18 @@ import { chat, pin, type CampaignDetail } from "./api";
 export function CopilotPanel({ campaign }: { campaign: CampaignDetail }) {
   const qc = useQueryClient();
   const [text, setText] = useState("");
-  const end = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null);
   const put = (c: CampaignDetail) => qc.setQueryData(["campaign", campaign.id], c);
   const send = useMutation({ mutationFn: (m: string) => chat(campaign.id, m), onSuccess: put });
   const pinIt = useMutation({ mutationFn: (b: { text?: string; remove?: string }) => pin(campaign.id, b), onSuccess: put });
 
   useEffect(() => {
-    end.current?.scrollIntoView({ block: "nearest" });
+    // Scroll the chat box only, never the page.
+    if (box.current) box.current.scrollTop = box.current.scrollHeight;
   }, [campaign.chat.length]);
 
   return (
-    <aside className="glass flex flex-col self-start rounded-3xl p-5 lg:sticky lg:top-24" aria-label="Campaign copilot">
+    <aside className="glass flex min-w-0 flex-col self-start rounded-3xl p-5 lg:sticky lg:top-24" aria-label="Campaign copilot">
       <h2 className="flex items-center gap-2 font-display text-lg font-bold">
         <Bot className="h-5 w-5" /> Copilot
       </h2>
@@ -52,7 +53,7 @@ export function CopilotPanel({ campaign }: { campaign: CampaignDetail }) {
         </ul>
       </div>
 
-      <div className="scroll-slim mt-4 max-h-80 min-h-[8rem] space-y-2 overflow-y-auto pr-1">
+      <div ref={box} className="scroll-slim mt-4 max-h-80 min-h-[8rem] space-y-2 overflow-y-auto pr-1">
         {campaign.chat.length === 0 && <p className="text-xs text-muted">Ask about the audience, the CTA or hashtags.</p>}
         {campaign.chat.map((m) => (
           <div key={m.id} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
@@ -74,7 +75,6 @@ export function CopilotPanel({ campaign }: { campaign: CampaignDetail }) {
             </div>
           </div>
         ))}
-        <div ref={end} />
       </div>
 
       <form
