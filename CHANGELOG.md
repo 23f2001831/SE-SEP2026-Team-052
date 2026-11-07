@@ -40,6 +40,25 @@ Updated at each submission, after the tag is pushed.
 | `f84fa38` | `fix/m2/clean-ui-copy` | Raunak Dey | — | #15 | fix(m2): review cards fold history and comments into one toggle |
 | `d60c07a` | `fix/m2/clean-ui-copy` | Raunak Dey | — | #15 | fix(m2): simpler landing page without floating chips or marquee |
 | `7121624` | `fix/m2/clean-ui-copy` | Raunak Dey | — | #15 | fix(m2): plain wording instead of slang and emoji in the app |
+| `8fc3e20` | `feat/m2/demo-frontend` | Raunak Dey | — | #13 | fix(m2): no blank page when leaving the studio after a role switch |
+| `3679af0` | `feat/m2/demo-frontend` | Raunak Dey | — | #13 | docs(m2): README covers demo mode and what the M2 frontend includes |
+| `8581406` | `feat/m2/demo-frontend` | Raunak Dey | — | #13 | style(m2): purple accent turns cobalt in dark mode; light mode unchanged |
+| `9691486` | `feat/m2/demo-frontend` | Raunak Dey | — | #13 | fix(m2): switching role keeps you on campaign pages |
+| `8fa78bb` | `feat/m2/demo-frontend` | Raunak Dey | — | #13 | fix(m2): copilot scrolls its own chat box, not the page |
+| `28cf4d7` | `feat/m2/demo-frontend` | Raunak Dey | — | #13 | fix(m2): no sideways scrolling on phones |
+| `0d346c7` | `feat/m2/demo-frontend` | Raunak Dey | — | #13 | feat(m2): notifications bell in the header |
+| `0a9ff9c` | `feat/m2/demo-frontend` | Raunak Dey | — | #13 | feat(m2): review cards show flags, diffs, versions and comments |
+| `d3ec5af` | `feat/m2/demo-frontend` | Raunak Dey | — | #13 | feat(m2): role-specific home pages for Creator, Approver and Manager |
+| `d7d19f2` | `feat/m2/demo-frontend` | Raunak Dey | — | #13 | feat(m2): platform console with reports, users, workspaces and audit |
+| `e5106db` | `feat/m2/demo-frontend` | Raunak Dey | — | #13 | style(m2): keep status badges on one line |
+| `0e27386` | `feat/m2/demo-frontend` | Raunak Dey | — | #13 | refactor(m2): share the relative-time helper |
+| `3511c8d` | `feat/m2/demo-frontend` | Raunak Dey | — | #13 | feat(m2): campaign studio with two-stage generation and copilot |
+| `911c411` | `feat/m2/demo-frontend` | Raunak Dey | — | #13 | feat(m2): new campaign page with the full brief form |
+| `61ea7a0` | `feat/m2/demo-frontend` | Raunak Dey | — | #13 | fix(m2): shorter keeps hashtags and whole list items |
+| `6b13c6f` | `feat/m2/demo-frontend` | Raunak Dey | — | #13 | fix(m2): cut long activity titles at a word boundary |
+| `2cf7a7c` | `feat/m2/demo-frontend` | Raunak Dey | — | #13 | style(m2): neutral charcoal dark theme instead of purple |
+| `ca2fb2a` | `feat/m2/demo-frontend` | Raunak Dey | — | #13 | feat(m2): demo mode signs in automatically and adds a role switcher |
+| `70d6f42` | `feat/m2/demo-frontend` | Raunak Dey | — | #13 | feat(m2): demo mode answers API calls in the browser from mock data |
 
 ### 2026-11-04
 
