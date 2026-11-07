@@ -44,7 +44,7 @@ export function RoleSwitcher() {
       const u = await switchTo(email);
       setOpen(false);
       // The platform admin has no workspace pages; workspace roles have no console.
-      if (u.is_platform_admin || !["/dashboard", "/review", "/calendar", "/insights", "/team", "/admin"].some((p) => loc.pathname.startsWith(p))) nav("/dashboard");
+      if (u.is_platform_admin || !["/dashboard", "/campaigns", "/review", "/calendar", "/insights", "/team", "/admin"].some((p) => loc.pathname.startsWith(p))) nav("/dashboard");
     } catch (e) {
       setError(errMsg(e));
     }
