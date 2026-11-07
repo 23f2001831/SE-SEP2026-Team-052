@@ -5,11 +5,18 @@ export default {
   theme: {
     extend: {
       colors: {
-        ink: "#16122B",
+        ink: "rgb(var(--ink) / <alpha-value>)",
         haze: "rgb(var(--haze) / <alpha-value>)",
         card: "rgb(var(--card) / <alpha-value>)",
         fg: "rgb(var(--fg) / <alpha-value>)",
-        grape: { DEFAULT: "#6D4AFF", 50: "rgb(var(--grape-50) / <alpha-value>)", 100: "#E3DBFF", 600: "#5A35F0", 700: "#4A26D6" },
+        // Purple in light mode; cobalt blue in dark mode (see app.css).
+        grape: {
+          DEFAULT: "rgb(var(--grape) / <alpha-value>)",
+          50: "rgb(var(--grape-50) / <alpha-value>)",
+          100: "rgb(var(--grape-100) / <alpha-value>)",
+          600: "rgb(var(--grape-600) / <alpha-value>)",
+          700: "rgb(var(--grape-700) / <alpha-value>)",
+        },
         lime: { DEFAULT: "#C8F23A", 50: "rgb(var(--lime-50) / <alpha-value>)" },
         bubble: { DEFAULT: "#FF5FA2", 50: "rgb(var(--bubble-50) / <alpha-value>)" },
         sky: { DEFAULT: "#3EC5FF", 50: "rgb(var(--sky-50) / <alpha-value>)" },

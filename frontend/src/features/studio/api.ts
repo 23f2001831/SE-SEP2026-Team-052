@@ -1,0 +1,116 @@
+import { api } from "../../lib/api";
+
+export type Channel = "blog" | "linkedin" | "facebook" | "instagram";
+export const CHANNELS: Channel[] = ["blog", "linkedin", "facebook", "instagram"];
+
+export interface BrandKit {
+  id: string;
+  name: string;
+  tone: string;
+  hashtags: string[];
+  banned_words: string[];
+  palette: string[];
+  cta_style: string;
+}
+export interface CoreMessage {
+  headline: string;
+  key_points: string[];
+  audience: string;
+  cta: string;
+}
+export interface Version {
+  number: number;
+  body: string;
+  note: string;
+  created_by: string;
+  created_at: string;
+}
+export interface Comment {
+  id: string;
+  version: number;
+  author: string;
+  body: string;
+  at: string;
+}
+export interface Decision {
+  action: "approve" | "request_changes" | "reject";
+  status: string;
+  reason: string;
+  by: string;
+  at: string;
+  version: number;
+}
+export interface BrandFlag {
+  kind: string;
+  message: string;
+}
+export interface PieceDetail {
+  id: string;
+  campaign_id: string;
+  campaign_title: string;
+  channel: Channel;
+  status: string;
+  author: string;
+  body: string;
+  current_version: number;
+  options: string[];
+  selected_option: number | null;
+  versions: Version[];
+  comments: Comment[];
+  history: Decision[];
+  flags: BrandFlag[];
+  submitted_at: string;
+  scheduled_at: string | null;
+}
+export interface ChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  at: string;
+}
+export interface CampaignDetail {
+  id: string;
+  title: string;
+  brief: string;
+  objectives: string;
+  audience: string;
+  cta: string;
+  channels: Channel[];
+  owner_id: string;
+  owner_email: string;
+  brand_kit: BrandKit | null;
+  core_message: CoreMessage | null;
+  chat: ChatMessage[];
+  pinned: string[];
+  can_edit: boolean;
+  pieces: PieceDetail[];
+  created_at: string;
+}
+export interface NewCampaign {
+  title: string;
+  brief: string;
+  objectives: string;
+  audience: string;
+  cta: string;
+  channels: Channel[];
+  brand_kit_id: string | null;
+}
+
+export const listBrandKits = async () => (await api.get<BrandKit[]>("/brand-kits")).data;
+export const createCampaign = async (body: NewCampaign) => (await api.post<CampaignDetail>("/campaigns", body)).data;
+export const getCampaign = async (id: string) => (await api.get<CampaignDetail>(`/campaigns/${id}`)).data;
+export const generate = async (id: string) => (await api.post<CampaignDetail>(`/campaigns/${id}/generate`)).data;
+export const chat = async (id: string, message: string) => (await api.post<CampaignDetail>(`/campaigns/${id}/chat`, { message })).data;
+export const pin = async (id: string, body: { text?: string; remove?: string }) =>
+  (await api.post<CampaignDetail>(`/campaigns/${id}/pin`, body)).data;
+
+export const selectOption = async (id: string, option: number) => (await api.post<PieceDetail>(`/pieces/${id}/select`, { option })).data;
+export const editPiece = async (id: string, body: string) => (await api.post<PieceDetail>(`/pieces/${id}/edit`, { body })).data;
+export const refinePiece = async (id: string, kind: string) => (await api.post<PieceDetail>(`/pieces/${id}/refine`, { kind })).data;
+export const regeneratePiece = async (id: string, feedback: string) =>
+  (await api.post<PieceDetail>(`/pieces/${id}/regenerate`, { feedback })).data;
+export const submitPiece = async (id: string) => (await api.post<PieceDetail>(`/pieces/${id}/submit`)).data;
+export const addComment = async (id: string, body: string) =>
+  (await api.post<PieceDetail>(`/review/posts/${id}/comments`, { body })).data;
+
+export const EDITABLE = ["draft", "changes_requested", "rejected"];

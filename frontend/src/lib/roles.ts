@@ -19,3 +19,6 @@ export const MANAGEABLE: Record<string, string[]> = {
 
 /** Roles that can approve, reject or request changes (never on their own posts). */
 export const REVIEWER_ROLES = ["approver", "manager"];
+
+/** Roles that can create campaigns and edit drafts. */
+export const CAN_CREATE = ["creator", "manager"];

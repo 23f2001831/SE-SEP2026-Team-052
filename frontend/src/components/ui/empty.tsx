@@ -7,7 +7,7 @@ export function Empty({ icon: Icon, title, children }: { icon: LucideIcon; title
     <motion.div
       initial={{ opacity: 0, scale: 0.97 }}
       animate={{ opacity: 1, scale: 1 }}
-      className="flex flex-col items-center rounded-3xl border-2 border-dashed border-grape/25 bg-card/60 px-6 py-10 text-center"
+      className="flex flex-col items-center rounded-3xl border-2 border-dashed border-grape/25 bg-card/60 dark:border-line px-6 py-10 text-center"
     >
       <motion.div
         animate={{ y: [0, -6, 0], rotate: [0, -6, 0] }}

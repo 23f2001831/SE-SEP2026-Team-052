@@ -46,7 +46,7 @@ export function Badge({ tone, children }: { tone: string; children?: ReactNode }
   const t = tones[tone] || { cls: "bg-haze text-muted border-line" };
   const Icon = t.icon;
   return (
-    <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold capitalize ${t.cls}`}>
+    <span className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-bold capitalize ${t.cls}`}>
       {Icon && <Icon className="h-3 w-3" strokeWidth={2.5} />}
       {children ?? t.label ?? tone.replace(/_/g, " ")}
     </span>

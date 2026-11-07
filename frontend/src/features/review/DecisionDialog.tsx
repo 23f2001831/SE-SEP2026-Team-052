@@ -22,7 +22,7 @@ export function DecisionDialog({ post, action, onClose }: { post: ReviewPost | n
   const m = useMutation({
     mutationFn: () => decideReviewPost(post!.id, action!, reason.trim()),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["review"] });
+      for (const key of ["review", "content", "campaign", "notifications"]) qc.invalidateQueries({ queryKey: [key] });
       onClose();
     },
   });

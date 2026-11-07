@@ -1,0 +1,708 @@
+/**
+ * Demo-mode API: answers the same /api/v1 routes as the stub backend, plus the
+ * routes the M3–M5 backend will add (campaigns, generation, versions, comments,
+ * notifications, platform console). Role rules match the report's permission
+ * matrix, so switching roles shows what each role can and can't do.
+ */
+import {
+  type AuditEntry,
+  type Campaign,
+  type Channel,
+  type DUser,
+  type Piece,
+  type PieceStatus,
+  campaignOf,
+  current,
+  db,
+  iso,
+  nextId,
+  pieceTitle,
+  userByEmail,
+  userById,
+} from "./db";
+import { brandCheck, copilotReply, coreMessage, options, refine, type Refinement } from "./generate";
+
+export class HttpError extends Error {
+  constructor(public status: number, public detail: string) {
+    super(detail);
+  }
+}
+
+interface Ctx {
+  user: DUser | null;
+  params: Record<string, string>;
+  query: Record<string, string>;
+  body: any; // eslint-disable-line @typescript-eslint/no-explicit-any
+}
+type Handler = (ctx: Ctx) => unknown;
+const routes: { method: string; re: RegExp; keys: string[]; handler: Handler }[] = [];
+
+function route(method: string, path: string, handler: Handler) {
+  const keys: string[] = [];
+  const re = new RegExp(
+    "^" + path.replace(/:(\w+)/g, (_, k) => (keys.push(k), "([^/]+)")) + "$"
+  );
+  routes.push({ method, re, keys, handler });
+}
+
+export function handle(method: string, path: string, query: Record<string, string>, body: unknown, token: string) {
+  const uid = token.startsWith("demo:") ? token.slice(5) : "";
+  const user = userById(uid) ?? null;
+  for (const r of routes) {
+    if (r.method !== method) continue;
+    const m = path.match(r.re);
+    if (!m) continue;
+    const params = Object.fromEntries(r.keys.map((k, i) => [k, decodeURIComponent(m[i + 1])]));
+    return r.handler({ user, params, query, body: body ?? {} });
+  }
+  throw new HttpError(404, `No demo route for ${method} ${path}`);
+}
+
+/* ---------- guards ---------- */
+function authed(ctx: Ctx): DUser {
+  if (!ctx.user) throw new HttpError(401, "Not authenticated");
+  if (ctx.user.status === "suspended") throw new HttpError(403, "This account is suspended");
+  return ctx.user;
+}
+function member(ctx: Ctx): DUser {
+  const u = authed(ctx);
+  if (!u.workspace_id) throw new HttpError(403, "Only workspace members can access workspace content");
+  return u;
+}
+function roles(ctx: Ctx, ...allowed: string[]): DUser {
+  const u = member(ctx);
+  if (!allowed.includes(u.role)) throw new HttpError(403, "Your role can't do this");
+  return u;
+}
+function platform(ctx: Ctx): DUser {
+  const u = authed(ctx);
+  if (!u.is_platform_admin) throw new HttpError(403, "Only the platform admin can see this");
+  return u;
+}
+const ws = (u: DUser) => db.workspaces.find((w) => w.id === u.workspace_id)!;
+const wsCampaigns = (u: DUser) => db.campaigns.filter((c) => c.workspace_id === u.workspace_id);
+const wsPieces = (u: DUser) => {
+  const ids = new Set(wsCampaigns(u).map((c) => c.id));
+  return db.pieces.filter((p) => ids.has(p.campaign_id));
+};
+function findCampaign(u: DUser, id: string): Campaign {
+  const c = db.campaigns.find((x) => x.id === id && x.workspace_id === u.workspace_id);
+  if (!c) throw new HttpError(404, "Campaign not found");
+  return c;
+}
+function findPiece(u: DUser, id: string): Piece {
+  const p = wsPieces(u).find((x) => x.id === id);
+  if (!p) throw new HttpError(404, "Post not found");
+  return p;
+}
+const canEdit = (u: DUser, c: Campaign) => u.role === "manager" || (u.role === "creator" && c.owner_id === u.id);
+const EDITABLE: PieceStatus[] = ["draft", "changes_requested", "rejected"];
+function editable(u: DUser, p: Piece) {
+  if (!canEdit(u, campaignOf(p))) throw new HttpError(403, "Only the campaign's creator or a Manager can edit this post");
+  if (!EDITABLE.includes(p.status))
+    throw new HttpError(409, `Posts that are ${p.status.replace("_", " ")} can't be edited; any change needs a new review`);
+}
+const author = (p: Piece) => p.versions[0].created_by;
+const kitOf = (c: Campaign) => db.brandKits.find((k) => k.id === c.brand_kit_id);
+
+/* ---------- side effects ---------- */
+function audit(u: DUser, verb: string, p: Piece | null, extra: Partial<AuditEntry> = {}) {
+  const c = p ? campaignOf(p) : null;
+  db.audit.unshift({
+    id: nextId("a"),
+    workspace_id: c?.workspace_id ?? u.workspace_id,
+    actor: u.email,
+    verb,
+    target: p ? pieceTitle(p) : "",
+    piece_id: p?.id ?? null,
+    campaign_id: c?.id ?? null,
+    channel: p?.channel ?? null,
+    from_status: null,
+    to_status: p?.status ?? null,
+    version: p ? current(p).number : null,
+    at: iso(Date.now()),
+    ...extra,
+  });
+}
+function notify(userIds: string[], text: string, link: string) {
+  for (const id of new Set(userIds)) {
+    db.notifications.unshift({ id: nextId("n"), user_id: id, text, link, read: false, at: iso(Date.now()) });
+  }
+}
+function addVersion(u: DUser, p: Piece, body: string, note: string) {
+  p.versions.push({ number: current(p).number + 1, body, note, created_by: u.email, created_at: iso(Date.now()) });
+}
+function useGeneration(u: DUser) {
+  const w = ws(u);
+  if (w.status === "suspended") throw new HttpError(403, "This workspace is suspended");
+  if (w.generations_used >= w.generation_quota) throw new HttpError(429, "This workspace has used its monthly generation quota");
+  w.generations_used += 1;
+}
+
+/* ---------- serializers ---------- */
+export const userOut = (u: DUser) => ({
+  id: u.id,
+  email: u.email,
+  name: u.name,
+  role: u.role,
+  workspace_id: u.workspace_id,
+  is_platform_admin: u.is_platform_admin,
+  is_active: u.status === "active",
+  status: u.status,
+  created_at: u.created_at,
+});
+const historyOut = (p: Piece) => p.history.map(({ action, status, reason, by, at, version }) => ({ action, status, reason, by, at, version }));
+const pieceOut = (p: Piece) => {
+  const c = campaignOf(p);
+  return {
+    id: p.id,
+    campaign_id: p.campaign_id,
+    campaign_title: c.title,
+    channel: p.channel,
+    status: p.status,
+    author: author(p),
+    body: current(p).body,
+    current_version: current(p).number,
+    options: p.options,
+    selected_option: p.selected_option,
+    versions: p.versions,
+    comments: p.comments,
+    history: historyOut(p),
+    flags: brandCheck(current(p).body, p.channel, kitOf(c)),
+    submitted_at: p.submitted_at ?? p.created_at,
+    scheduled_at: p.scheduled_at,
+    created_at: p.created_at,
+  };
+};
+const summaryOut = (p: Piece) => ({
+  id: p.id,
+  campaign_id: p.campaign_id,
+  channel: p.channel,
+  status: p.status,
+  body_preview: pieceTitle(p),
+  scheduled_at: p.scheduled_at,
+  created_at: p.created_at,
+});
+const calendarOut = (p: Piece) => ({
+  id: p.id,
+  piece_id: p.id,
+  campaign_id: p.campaign_id,
+  channel: p.channel,
+  status: p.status,
+  title: pieceTitle(p),
+  scheduled_at: p.scheduled_at,
+});
+const campaignOut = (c: Campaign, u: DUser) => ({
+  ...c,
+  owner_email: userById(c.owner_id)?.email ?? "",
+  brand_kit: kitOf(c) ?? null,
+  can_edit: canEdit(u, c),
+  pieces: db.pieces.filter((p) => p.campaign_id === c.id).map(pieceOut),
+});
+
+/* ================= auth ================= */
+route("POST", "/auth/login", ({ body }) => {
+  const u = userByEmail(String(body.email || ""));
+  if (!u) throw new HttpError(401, "Demo mode: use one of the demo accounts below");
+  if (u.status === "suspended") throw new HttpError(403, "This account is suspended");
+  return { access_token: `demo:${u.id}`, refresh_token: `demo:${u.id}`, token_type: "bearer", user: userOut(u) };
+});
+route("POST", "/auth/register", ({ body }) => {
+  const email = String(body.email || "").trim();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new HttpError(422, "Enter a valid email");
+  if (userByEmail(email)) throw new HttpError(409, "Email already registered");
+  const w = { id: nextId("w"), name: `${email.split("@")[0]}'s workspace`, status: "active" as const, plan: "starter", generation_quota: 150, generations_used: 0, created_at: iso(Date.now()) };
+  db.workspaces.push(w);
+  const u: DUser = { id: nextId("u"), email, name: email.split("@")[0], role: "manager", workspace_id: w.id, is_platform_admin: false, is_active: true, status: "active", created_at: iso(Date.now()) };
+  db.users.push(u);
+  db.brandKits.push({ id: nextId("bk"), workspace_id: w.id, name: w.name, tone: "friendly and clear", hashtags: [], banned_words: [], palette: ["#16122B", "#C8F23A"], cta_style: "One clear imperative" });
+  return { access_token: `demo:${u.id}`, refresh_token: `demo:${u.id}`, token_type: "bearer", user: userOut(u) };
+});
+route("GET", "/auth/me", (ctx) => userOut(authed(ctx)));
+
+/* ================= campaigns & studio ================= */
+route("GET", "/campaigns", (ctx) => {
+  const u = member(ctx);
+  return wsCampaigns(u).map((c) => ({ ...c, owner_email: userById(c.owner_id)?.email ?? "" }));
+});
+route("GET", "/content", (ctx) => {
+  const u = member(ctx);
+  return wsPieces(u)
+    .filter((p) => (!ctx.query.campaign_id || p.campaign_id === ctx.query.campaign_id) && (!ctx.query.status || p.status === ctx.query.status))
+    .map(summaryOut);
+});
+route("GET", "/brand-kits", (ctx) => {
+  const u = member(ctx);
+  return db.brandKits.filter((k) => k.workspace_id === u.workspace_id);
+});
+route("POST", "/campaigns", (ctx) => {
+  const u = roles(ctx, "creator", "manager");
+  const b = ctx.body;
+  const title = String(b.title || "").trim();
+  const channels = (Array.isArray(b.channels) ? b.channels : []) as Channel[];
+  if (title.length < 3) throw new HttpError(422, "Give the campaign a title (at least 3 characters)");
+  if (!String(b.brief || "").trim()) throw new HttpError(422, "Describe the campaign in the brief");
+  if (!channels.length) throw new HttpError(422, "Pick at least one channel");
+  const c: Campaign = {
+    id: nextId("c"),
+    workspace_id: u.workspace_id!,
+    owner_id: u.id,
+    brand_kit_id: b.brand_kit_id || null,
+    title,
+    brief: String(b.brief).trim(),
+    objectives: String(b.objectives || "").trim(),
+    audience: String(b.audience || "").trim(),
+    cta: String(b.cta || "").trim(),
+    channels,
+    core_message: null,
+    chat: [],
+    pinned: [],
+    created_at: iso(Date.now()),
+  };
+  db.campaigns.unshift(c);
+  audit(u, "created campaign", null, { campaign_id: c.id, target: c.title });
+  return campaignOut(c, u);
+});
+route("GET", "/campaigns/:id", (ctx) => {
+  const u = member(ctx);
+  return campaignOut(findCampaign(u, ctx.params.id), u);
+});
+route("POST", "/campaigns/:id/generate", (ctx) => {
+  const u = member(ctx);
+  const c = findCampaign(u, ctx.params.id);
+  if (!canEdit(u, c)) throw new HttpError(403, "Only the campaign's creator or a Manager can generate drafts");
+  useGeneration(u);
+  c.core_message = coreMessage(c);
+  for (const ch of c.channels) {
+    const existing = db.pieces.find((p) => p.campaign_id === c.id && p.channel === ch && EDITABLE.includes(p.status));
+    const opts = options(c, ch, kitOf(c), existing ? 1 : 0);
+    if (existing) {
+      existing.options = opts;
+      existing.selected_option = 0;
+      addVersion(u, existing, opts[0], "regenerated");
+    } else if (!db.pieces.some((p) => p.campaign_id === c.id && p.channel === ch)) {
+      const p: Piece = {
+        id: nextId("p"),
+        campaign_id: c.id,
+        channel: ch,
+        status: "draft",
+        options: opts,
+        selected_option: 0,
+        versions: [{ number: 1, body: opts[0], note: "option 1", created_by: u.email, created_at: iso(Date.now()) }],
+        comments: [],
+        history: [],
+        submitted_at: null,
+        scheduled_at: null,
+        impressions: 0,
+        clicks: 0,
+        created_at: iso(Date.now()),
+      };
+      db.pieces.push(p);
+      audit(u, "drafted", p, { to_status: "draft" });
+    }
+  }
+  return campaignOut(c, u);
+});
+route("POST", "/campaigns/:id/chat", (ctx) => {
+  const u = member(ctx);
+  const c = findCampaign(u, ctx.params.id);
+  const text = String(ctx.body.message || "").trim();
+  if (!text) throw new HttpError(422, "Write a message");
+  c.chat.push({ id: nextId("m"), role: "user", content: text, at: iso(Date.now()) });
+  c.chat.push({ id: nextId("m"), role: "assistant", content: copilotReply(c, text), at: iso(Date.now()) });
+  return campaignOut(c, u);
+});
+route("POST", "/campaigns/:id/pin", (ctx) => {
+  const u = member(ctx);
+  const c = findCampaign(u, ctx.params.id);
+  if (!canEdit(u, c)) throw new HttpError(403, "Only the campaign's creator or a Manager can change pinned context");
+  const text = String(ctx.body.text || "").trim();
+  if (text && !c.pinned.includes(text)) c.pinned.push(text);
+  if (ctx.body.remove) c.pinned = c.pinned.filter((x) => x !== ctx.body.remove);
+  return campaignOut(c, u);
+});
+
+route("POST", "/pieces/:id/select", (ctx) => {
+  const u = member(ctx);
+  const p = findPiece(u, ctx.params.id);
+  editable(u, p);
+  const i = Number(ctx.body.option);
+  if (!(i >= 0 && i < p.options.length)) throw new HttpError(422, "Unknown option");
+  p.selected_option = i;
+  addVersion(u, p, p.options[i], `option ${i + 1}`);
+  return pieceOut(p);
+});
+route("POST", "/pieces/:id/edit", (ctx) => {
+  const u = member(ctx);
+  const p = findPiece(u, ctx.params.id);
+  editable(u, p);
+  const body = String(ctx.body.body || "").trim();
+  if (!body) throw new HttpError(422, "The post can't be empty");
+  if (body === current(p).body) return pieceOut(p);
+  addVersion(u, p, body, "edited");
+  return pieceOut(p);
+});
+route("POST", "/pieces/:id/refine", (ctx) => {
+  const u = member(ctx);
+  const p = findPiece(u, ctx.params.id);
+  editable(u, p);
+  useGeneration(u);
+  const kind = ctx.body.kind as Refinement;
+  addVersion(u, p, refine(current(p).body, kind), kind === "formal" ? "more formal" : kind === "stat" ? "added a stat" : kind);
+  return pieceOut(p);
+});
+route("POST", "/pieces/:id/regenerate", (ctx) => {
+  const u = member(ctx);
+  const p = findPiece(u, ctx.params.id);
+  editable(u, p);
+  useGeneration(u);
+  const c = campaignOf(p);
+  const feedback = String(ctx.body.feedback || "").trim();
+  if (feedback && !c.pinned.includes(feedback)) c.pinned.push(feedback);
+  p.options = options(c, p.channel, kitOf(c), p.versions.length);
+  p.selected_option = 0;
+  addVersion(u, p, p.options[0], feedback ? "regenerated with feedback" : "regenerated");
+  return pieceOut(p);
+});
+route("POST", "/pieces/:id/submit", (ctx) => {
+  const u = member(ctx);
+  const p = findPiece(u, ctx.params.id);
+  editable(u, p);
+  const last = p.history[p.history.length - 1];
+  if (last && current(p).number <= last.version)
+    throw new HttpError(409, "Make a change before sending it back for review");
+  const from = p.status;
+  p.status = "in_review";
+  p.submitted_at = iso(Date.now());
+  audit(u, "sent for review", p, { from_status: from });
+  const c = campaignOf(p);
+  notify(
+    db.users.filter((x) => x.workspace_id === c.workspace_id && ["approver", "manager"].includes(x.role) && x.id !== u.id).map((x) => x.id),
+    `${u.email} sent a ${p.channel} post from ${c.title} for review`,
+    "/review"
+  );
+  return pieceOut(p);
+});
+
+/* ================= review ================= */
+const REVIEWABLE = ["in_review", "changes_requested", "approved", "rejected"];
+route("GET", "/review/posts", (ctx) => {
+  const u = member(ctx);
+  return wsPieces(u)
+    .filter((p) => REVIEWABLE.includes(p.status) && (!ctx.query.status || p.status === ctx.query.status))
+    .sort((a, b) => (b.submitted_at ?? "").localeCompare(a.submitted_at ?? ""))
+    .map(pieceOut);
+});
+route("GET", "/review/posts/:id", (ctx) => pieceOut(findPiece(member(ctx), ctx.params.id)));
+const VERDICT = { approve: "approved", request_changes: "changes_requested", reject: "rejected" } as const;
+route("POST", "/review/posts/:id/decision", (ctx) => {
+  const u = member(ctx);
+  const action = ctx.body.action as keyof typeof VERDICT;
+  const reason = String(ctx.body.reason || "").trim();
+  if (!VERDICT[action]) throw new HttpError(422, "Unknown action");
+  if (reason.length < 3) throw new HttpError(422, "A reason is required (at least 3 characters)");
+  if (!["approver", "manager"].includes(u.role)) throw new HttpError(403, "Only an Approver or Manager can review posts");
+  const p = findPiece(u, ctx.params.id);
+  if (p.status !== "in_review") throw new HttpError(409, `Only posts in review can be decided (status=${p.status})`);
+  if (author(p).toLowerCase() === u.email.toLowerCase()) throw new HttpError(403, "You cannot review your own post");
+  const status = VERDICT[action];
+  p.history.push({ action, status, reason, by: u.email, at: iso(Date.now()), version: current(p).number });
+  p.status = status;
+  audit(u, action === "approve" ? "approved" : action === "reject" ? "rejected" : "requested changes on", p, { from_status: "in_review", to_status: status });
+  const a = userByEmail(author(p));
+  if (a) notify([a.id], `${u.email} ${action === "approve" ? "approved" : action === "reject" ? "rejected" : "requested changes on"} your ${p.channel} post in ${campaignOf(p).title}: “${reason}”`, `/campaigns/${p.campaign_id}`);
+  return pieceOut(p);
+});
+route("POST", "/review/posts/:id/comments", (ctx) => {
+  const u = member(ctx);
+  const p = findPiece(u, ctx.params.id);
+  const body = String(ctx.body.body || "").trim();
+  if (body.length < 2) throw new HttpError(422, "Write a comment");
+  p.comments.push({ id: nextId("cm"), version: current(p).number, author: u.email, body, at: iso(Date.now()) });
+  const a = userByEmail(author(p));
+  if (a && a.id !== u.id) notify([a.id], `${u.email} commented on your ${p.channel} post in ${campaignOf(p).title}`, "/review");
+  return pieceOut(p);
+});
+
+/* ================= calendar ================= */
+const localMonth = (s: string) => {
+  const d = new Date(s);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+};
+route("GET", "/calendar", (ctx) => {
+  const u = member(ctx);
+  const now = new Date();
+  const key = ctx.query.month || `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(key)) throw new HttpError(422, "month must be YYYY-MM");
+  return {
+    month: key,
+    posts: wsPieces(u).filter((p) => p.scheduled_at && localMonth(p.scheduled_at) === key).map(calendarOut),
+    events: db.events.filter((e) => e.date.startsWith(key)),
+  };
+});
+route("GET", "/calendar/upcoming", (ctx) => {
+  const u = member(ctx);
+  const now = iso(Date.now());
+  const limit = Math.min(50, Math.max(1, Number(ctx.query.limit) || 6));
+  return wsPieces(u)
+    .filter((p) => p.scheduled_at && p.scheduled_at >= now)
+    .sort((a, b) => a.scheduled_at!.localeCompare(b.scheduled_at!))
+    .slice(0, limit)
+    .map(calendarOut);
+});
+route("GET", "/calendar/unscheduled", (ctx) => wsPieces(member(ctx)).filter((p) => p.status === "approved" && !p.scheduled_at).map(calendarOut));
+route("POST", "/calendar/schedule", (ctx) => {
+  const u = roles(ctx, "creator", "manager");
+  const p = findPiece(u, String(ctx.body.post_id));
+  if (u.role === "creator" && campaignOf(p).owner_id !== u.id) throw new HttpError(403, "Creators can only schedule posts from their own campaigns");
+  if (p.status !== "approved" || p.scheduled_at) throw new HttpError(409, "Only approved, unscheduled posts can be scheduled");
+  const [y, m, d] = String(ctx.body.date).split("-").map(Number);
+  const hour = Number(ctx.body.hour ?? 10);
+  if (!(hour >= 0 && hour <= 23)) throw new HttpError(422, "Hour must be 0-23");
+  const when = new Date(y, m - 1, d, hour);
+  if (Number.isNaN(when.getTime())) throw new HttpError(422, "Invalid date");
+  if (when.getTime() <= Date.now()) throw new HttpError(422, "Pick a time in the future");
+  p.scheduled_at = when.toISOString();
+  p.status = "scheduled";
+  audit(u, "scheduled", p, { from_status: "approved" });
+  return calendarOut(p);
+});
+
+/* ================= insights ================= */
+const SPARK: Record<string, number[]> = {
+  "7d": [2310, 2480, 2590, 2640, 2720, 2790, 2890],
+  "30d": [1970, 1860, 2090, 1970, 2200, 2090, 2310, 2200, 2430, 2310, 2540, 2430, 2650, 2540, 2760, 2650, 2880, 2760, 2990, 2880, 3100, 2990, 3220, 3100, 3330, 3220, 3440, 3330, 3560, 3450],
+};
+route("GET", "/insights/overview", (ctx) => {
+  const u = member(ctx);
+  const range = ctx.query.range === "30d" ? "30d" : ctx.query.range === "7d" || !ctx.query.range ? "7d" : null;
+  if (!range) throw new HttpError(422, "range must be 7d or 30d");
+  const own = u.role === "creator";
+  const scope = wsPieces(u).filter((p) => !own || campaignOf(p).owner_id === u.id);
+  const count = (key: (p: Piece) => string) => {
+    const m = new Map<string, number>();
+    for (const p of scope) m.set(key(p), (m.get(key(p)) ?? 0) + 1);
+    return [...m].map(([k, n]) => ({ key: k, count: n }));
+  };
+  const decisions = scope.flatMap((p) => p.history.map((h) => ({ h, p })));
+  const approvals = decisions.filter(({ h }) => h.status === "approved");
+  const firstPass = scope.filter((p) => p.history[0]?.status === "approved").length;
+  const decided = scope.filter((p) => p.history.length > 0).length;
+  const hours = approvals.map(({ h, p }) => Math.max(0.5, (Date.parse(h.at) - Date.parse(p.submitted_at ?? p.created_at)) / 3_600_000));
+  const factor = own ? 0.6 : 1;
+  const daily = SPARK[range].map((n) => Math.round(n * factor));
+  const impressions = daily.reduce((a, b) => a + b, 0);
+  return {
+    range,
+    sample: true,
+    scope: own ? "own" : "workspace",
+    kpis: {
+      posts: scope.length,
+      approval_rate: decisions.length ? approvals.length / decisions.length : 0,
+      first_pass_rate: decided ? firstPass / decided : 0,
+      avg_hours_to_approval: hours.length ? Math.round((hours.reduce((a, b) => a + b, 0) / hours.length) * 10) / 10 : 0,
+      regeneration_rate: scope.length ? scope.filter((p) => p.versions.some((v) => v.note.startsWith("regenerated"))).length / scope.length : 0,
+      impressions,
+      clicks: Math.round(impressions * 0.061),
+    },
+    by_status: count((p) => p.status),
+    by_channel: count((p) => p.channel),
+    impressions_daily: daily,
+    top_posts: scope
+      .filter((p) => p.status === "published")
+      .sort((a, b) => b.impressions - a.impressions)
+      .slice(0, 4)
+      .map((p) => ({ piece_id: p.id, campaign_id: p.campaign_id, channel: p.channel, status: p.status, title: pieceTitle(p), impressions: p.impressions, clicks: p.clicks })),
+  };
+});
+
+/* ================= team ================= */
+const workspaceUsers = (u: DUser) => db.users.filter((x) => x.workspace_id === u.workspace_id);
+route("GET", "/team/members", (ctx) => {
+  const u = member(ctx);
+  const pieces = wsPieces(u);
+  return workspaceUsers(u).map((m) => ({
+    ...userOut(m),
+    campaigns: wsCampaigns(u).filter((c) => c.owner_id === m.id).length,
+    pieces: pieces.filter((p) => author(p) === m.email).length,
+    reviews: pieces.reduce((n, p) => n + p.history.filter((h) => h.by === m.email).length, 0),
+  }));
+});
+route("GET", "/team/overview", (ctx) => {
+  const u = member(ctx);
+  const team = workspaceUsers(u);
+  const pieces = wsPieces(u);
+  const roleCounts: Record<string, number> = {};
+  for (const m of team) roleCounts[m.role] = (roleCounts[m.role] ?? 0) + 1;
+  const n = (s: string) => pieces.filter((p) => p.status === s).length;
+  return {
+    members: team.length,
+    roles: roleCounts,
+    pending_invites: db.invites.filter((i) => i.workspace_id === u.workspace_id).length,
+    posts: { in_review: n("in_review"), approved: n("approved"), scheduled: n("scheduled") },
+  };
+});
+route("GET", "/team/activity", (ctx) => {
+  const u = member(ctx);
+  return db.audit
+    .filter((a) => a.workspace_id === u.workspace_id)
+    .slice(0, 12)
+    .map(({ id, actor, verb, target, piece_id, campaign_id, channel, at }) => ({ id, actor, verb, target, piece_id, campaign_id, channel, at }));
+});
+route("GET", "/team/invites", (ctx) => {
+  const u = member(ctx);
+  return db.invites.filter((i) => i.workspace_id === u.workspace_id);
+});
+route("POST", "/team/invites", (ctx) => {
+  const u = member(ctx);
+  const email = String(ctx.body.email || "").trim().toLowerCase();
+  const role = String(ctx.body.role || "");
+  if (!["manager", "approver", "creator"].includes(role)) throw new HttpError(422, "Unknown role");
+  if (u.role !== "manager") throw new HttpError(403, "Only a Manager can invite people");
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new HttpError(422, "Enter a valid email");
+  if (userByEmail(email) || db.invites.some((i) => i.email === email)) throw new HttpError(409, "That person is already a member or invited");
+  const inv = { id: nextId("i"), workspace_id: u.workspace_id!, email, role, invited_by: u.email, status: "pending", created_at: iso(Date.now()) };
+  db.invites.push(inv);
+  audit(u, `invited ${role}`, null, { target: email });
+  return inv;
+});
+
+/* ================= workspace settings (brand kit) ================= */
+function settingsOut(u: DUser) {
+  const w = ws(u);
+  const s = (db.settings[w.id] ??= {
+    workspace: { name: w.name, approval_mode: "single", region: "eu-west", plan: w.plan },
+    socials: [
+      { id: "linkedin", handle: "", connected: false },
+      { id: "instagram", handle: "", connected: false },
+      { id: "facebook", handle: "", connected: false },
+    ],
+  });
+  const kit = db.brandKits.find((k) => k.workspace_id === w.id)!;
+  return { workspace: s.workspace, brand: { name: kit.name, tone: kit.tone, hashtags: kit.hashtags, banned_words: kit.banned_words, palette: kit.palette }, socials: s.socials };
+}
+route("GET", "/admin/settings", (ctx) => settingsOut(member(ctx)));
+route("PATCH", "/admin/settings", (ctx) => {
+  const u = roles(ctx, "manager");
+  const s = settingsOut(u);
+  const b = ctx.body;
+  for (const x of b.socials ?? []) if (!s.socials.some((y) => y.id === x.id)) throw new HttpError(404, `Unknown social: ${x.id}`);
+  if (b.brand?.palette?.some((c: string) => !/^#[0-9A-Fa-f]{6}$/.test(c))) throw new HttpError(422, "Palette colours must be #RRGGBB");
+  const w = ws(u);
+  if (b.workspace) Object.assign(db.settings[w.id].workspace, b.workspace);
+  if (b.workspace?.name) w.name = b.workspace.name;
+  const kit = db.brandKits.find((k) => k.workspace_id === w.id)!;
+  if (b.brand) {
+    const tags = b.brand.hashtags?.map((t: string) => "#" + t.trim().replace(/^#/, "")).filter((t: string) => t.length > 1);
+    Object.assign(kit, b.brand, tags ? { hashtags: [...new Set(tags)] } : {});
+  }
+  for (const x of b.socials ?? []) db.settings[w.id].socials.find((y) => y.id === x.id)!.connected = x.connected;
+  audit(u, "updated workspace settings", null, { target: w.name });
+  return settingsOut(u);
+});
+
+route("GET", "/workspace", (ctx) => {
+  const w = ws(member(ctx));
+  return { id: w.id, name: w.name, plan: w.plan, status: w.status, generation_quota: w.generation_quota, generations_used: w.generations_used };
+});
+
+/* ================= notifications ================= */
+route("GET", "/notifications", (ctx) => {
+  const u = authed(ctx);
+  return db.notifications.filter((n) => n.user_id === u.id).slice(0, 20);
+});
+route("POST", "/notifications/read", (ctx) => {
+  const u = authed(ctx);
+  for (const n of db.notifications) if (n.user_id === u.id) n.read = true;
+  return { ok: true };
+});
+
+/* ================= platform console ================= */
+route("GET", "/platform/overview", (ctx) => {
+  platform(ctx);
+  const all = db.pieces;
+  const decided = all.filter((p) => p.history.length);
+  const byChannel: Record<string, number> = {};
+  for (const p of all) byChannel[p.channel] = (byChannel[p.channel] ?? 0) + 1;
+  const kits = (p: Piece) => db.brandKits.find((k) => k.id === campaignOf(p).brand_kit_id);
+  const published = all.filter((p) => p.status === "published" || p.status === "failed");
+  return {
+    workspaces: { active: db.workspaces.filter((w) => w.status === "active").length, suspended: db.workspaces.filter((w) => w.status === "suspended").length },
+    users: { total: db.users.length, suspended: db.users.filter((u) => u.status === "suspended").length },
+    content_by_channel: Object.entries(byChannel).map(([key, count]) => ({ key, count })),
+    first_pass_approval_rate: decided.length ? decided.filter((p) => p.history[0].status === "approved").length / decided.length : 0,
+    regeneration_rate: all.filter((p) => p.versions.some((v) => v.note.startsWith("regenerated"))).length / Math.max(1, all.length),
+    brand_flag_rate: all.filter((p) => brandCheck(current(p).body, p.channel, kits(p)).length > 0).length / Math.max(1, all.length),
+    llm: { calls_30d: db.workspaces.reduce((n, w) => n + w.generations_used, 0), tokens_30d: 412_880, avg_latency_ms: 1840, fallback_rate: 0.07 },
+    publish_success_rate: published.length ? published.filter((p) => p.status === "published").length / published.length : 1,
+    sample: true,
+  };
+});
+route("GET", "/platform/users", (ctx) => {
+  platform(ctx);
+  return db.users.map((u) => ({ ...userOut(u), workspace_name: db.workspaces.find((w) => w.id === u.workspace_id)?.name ?? "—" }));
+});
+route("POST", "/platform/users/:id/status", (ctx) => {
+  const me = platform(ctx);
+  const u = userById(ctx.params.id);
+  if (!u) throw new HttpError(404, "User not found");
+  if (u.id === me.id) throw new HttpError(409, "You can't suspend yourself");
+  const status = ctx.body.status === "suspended" ? "suspended" : "active";
+  const from = u.status;
+  u.status = status;
+  audit(me, status === "suspended" ? "suspended user" : "reactivated user", null, { workspace_id: null, target: u.email, from_status: from, to_status: status });
+  return userOut(u);
+});
+route("GET", "/platform/workspaces", (ctx) => {
+  platform(ctx);
+  return db.workspaces.map((w) => ({
+    ...w,
+    members: db.users.filter((u) => u.workspace_id === w.id).length,
+    campaigns: db.campaigns.filter((c) => c.workspace_id === w.id).length,
+  }));
+});
+route("PATCH", "/platform/workspaces/:id", (ctx) => {
+  const me = platform(ctx);
+  const w = db.workspaces.find((x) => x.id === ctx.params.id);
+  if (!w) throw new HttpError(404, "Workspace not found");
+  if (ctx.body.status) {
+    const from = w.status;
+    w.status = ctx.body.status === "suspended" ? "suspended" : "active";
+    audit(me, w.status === "suspended" ? "suspended workspace" : "reactivated workspace", null, { workspace_id: null, target: w.name, from_status: from, to_status: w.status });
+  }
+  if (ctx.body.generation_quota !== undefined) {
+    const q = Number(ctx.body.generation_quota);
+    if (!(q >= 0 && q <= 100_000)) throw new HttpError(422, "Quota must be between 0 and 100000");
+    w.generation_quota = q;
+    audit(me, "set generation quota", null, { workspace_id: null, target: `${w.name}: ${q}` });
+  }
+  return { ...w, members: db.users.filter((u) => u.workspace_id === w.id).length, campaigns: db.campaigns.filter((c) => c.workspace_id === w.id).length };
+});
+route("GET", "/platform/audit", (ctx) => {
+  platform(ctx);
+  // Metadata only: platform admins never see campaign content.
+  return db.audit.slice(0, 40).map((a) => ({
+    id: a.id,
+    at: a.at,
+    actor: a.actor,
+    verb: a.verb,
+    workspace: db.workspaces.find((w) => w.id === a.workspace_id)?.name ?? "platform",
+    subject: a.piece_id ? `${a.channel} post ${a.piece_id}` : a.workspace_id ? "workspace" : a.target,
+    from_status: a.from_status,
+    to_status: a.to_status,
+  }));
+});
+route("GET", "/platform/health", (ctx) => {
+  platform(ctx);
+  const t = iso(Date.now() - 45_000);
+  return {
+    providers: [
+      { name: "openrouter", model: "primary chat model", status: "healthy", latency_ms: 1620, calls_24h: 214, failures_24h: 3 },
+      { name: "gemini", model: "fallback model", status: "healthy", latency_ms: 2110, calls_24h: 19, failures_24h: 0 },
+      { name: "groq", model: "fast fallback", status: "cooling down", latency_ms: 0, calls_24h: 6, failures_24h: 6 },
+    ],
+    scheduler: { status: "running", last_run: t, due_now: 0, next_post: db.pieces.filter((p) => p.status === "scheduled" && p.scheduled_at).map((p) => p.scheduled_at!).sort()[0] ?? null },
+    publisher: { name: "mock publisher", status: "healthy", attempts_30d: 42, success_rate: 0.976 },
+    sample: true,
+  };
+});

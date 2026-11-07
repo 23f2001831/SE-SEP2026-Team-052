@@ -6,6 +6,9 @@ import { useAuth } from "../lib/auth-context";
 import { Blobs } from "./Blobs";
 import { Logo } from "./Logo";
 import { ThemeToggle } from "./ThemeToggle";
+import { RoleSwitcher } from "./RoleSwitcher";
+import { NotificationBell } from "./NotificationBell";
+import { DEMO_MODE } from "../demo/config";
 
 const NAV: { to: string; label: string; icon: LucideIcon; end?: boolean }[] = [
   { to: "/dashboard", label: "Home", icon: LayoutGrid, end: true },
@@ -20,7 +23,7 @@ const roleColor: Record<string, string> = {
   creator: "bg-tang",
   approver: "bg-sky",
   manager: "bg-grape",
-  platform_admin: "bg-ink",
+  platform_admin: "bg-ink dark:bg-white dark:text-ink",
 };
 
 export function Layout({ children }: { children: React.ReactNode }) {
@@ -32,19 +35,21 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <Blobs />
       </div>
       <header className="glass sticky top-0 z-40 border-x-0 border-t-0">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 md:flex-nowrap">
           <Link to="/dashboard" aria-label="Home">
             <Logo />
           </Link>
-          <nav className="glass-strong flex items-center gap-1 rounded-full p-1">
-            {NAV.filter((item) => !user?.is_platform_admin || item.end).map(({ to, label, icon: Icon, end }) => (
+          <nav className="glass-strong order-last flex w-full items-center justify-between gap-1 rounded-full p-1 md:order-none md:w-auto md:justify-start">
+            {NAV.filter((item) => !user?.is_platform_admin || item.end).map(({ to, label: navLabel, icon: Icon, end }) => {
+              const label = user?.is_platform_admin && end ? "Console" : navLabel;
+              return (
               <NavLink key={to} to={to} end={end} className="relative rounded-full px-3 py-1.5 text-sm font-semibold">
                 {({ isActive }) => (
                   <>
                     {isActive && (
                       <motion.span
                         layoutId="nav-pill"
-                        className="absolute inset-0 rounded-full bg-ink"
+                        className="absolute inset-0 rounded-full bg-ink dark:bg-white/[0.12]"
                         transition={{ type: "spring", stiffness: 500, damping: 35 }}
                       />
                     )}
@@ -55,10 +60,16 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   </>
                 )}
               </NavLink>
-            ))}
+              );
+            })}
           </nav>
           <div className="flex items-center gap-2 text-sm">
             <ThemeToggle />
+            <NotificationBell />
+            {DEMO_MODE ? (
+              <RoleSwitcher />
+            ) : (
+            <>
             <span className="hidden items-center gap-2 rounded-full border-2 border-line bg-card py-1 pl-1 pr-3 xl:flex">
               <span className={`flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold uppercase text-white ${roleColor[user?.role || ""] || "bg-muted"}`}>
                 {user?.email?.[0]}
@@ -79,6 +90,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
             >
               <LogOut className="h-4 w-4" />
             </motion.button>
+            </>
+            )}
           </div>
         </div>
       </header>
