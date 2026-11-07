@@ -9,6 +9,8 @@ import { Calendar } from "./routes/Calendar";
 import { Insights } from "./routes/Insights";
 import { Team } from "./routes/Team";
 import { Admin } from "./routes/Admin";
+import { Studio } from "./routes/Studio";
+import { NewCampaign } from "./routes/NewCampaign";
 import { RequireAuth } from "./routes/guards";
 
 export function App() {
@@ -29,6 +31,8 @@ function AnimatedRoutes() {
         <Route path="/register" element={<Register />} />
         <Route path="/" element={<Landing />} />
         <Route path="/dashboard" element={<RequireAuth><Dashboard /></RequireAuth>} />
+        <Route path="/campaigns/new" element={<RequireAuth><NewCampaign /></RequireAuth>} />
+        <Route path="/campaigns/:id" element={<RequireAuth><Studio /></RequireAuth>} />
         <Route path="/review" element={<RequireAuth><Review /></RequireAuth>} />
         <Route path="/calendar" element={<RequireAuth><Calendar /></RequireAuth>} />
         <Route path="/insights" element={<RequireAuth><Insights /></RequireAuth>} />
