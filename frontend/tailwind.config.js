@@ -5,7 +5,7 @@ export default {
   theme: {
     extend: {
       colors: {
-        ink: "#16122B",
+        ink: "rgb(var(--ink) / <alpha-value>)",
         haze: "rgb(var(--haze) / <alpha-value>)",
         card: "rgb(var(--card) / <alpha-value>)",
         fg: "rgb(var(--fg) / <alpha-value>)",

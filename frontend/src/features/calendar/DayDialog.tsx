@@ -88,7 +88,7 @@ export function DayDialog({ day, data, onClose }: { day: Date | null; data?: Mon
                     key={p.id}
                     exit={{ opacity: 0, x: 40 }}
                     transition={spring}
-                    className="flex items-center justify-between gap-3 rounded-2xl border-2 border-dashed border-grape/25 p-3 text-sm"
+                    className="flex items-center justify-between gap-3 rounded-2xl border-2 border-dashed border-grape/25 p-3 dark:border-line text-sm"
                   >
                     <div className="min-w-0">
                       <p className="truncate font-semibold">{p.title}</p>

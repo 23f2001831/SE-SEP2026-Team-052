@@ -22,7 +22,7 @@ const roleColor: Record<string, string> = {
   creator: "bg-tang",
   approver: "bg-sky",
   manager: "bg-grape",
-  platform_admin: "bg-ink",
+  platform_admin: "bg-ink dark:bg-white dark:text-ink",
 };
 
 export function Layout({ children }: { children: React.ReactNode }) {
@@ -48,7 +48,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                     {isActive && (
                       <motion.span
                         layoutId="nav-pill"
-                        className="absolute inset-0 rounded-full bg-ink"
+                        className="absolute inset-0 rounded-full bg-ink dark:bg-white/[0.12]"
                         transition={{ type: "spring", stiffness: 500, damping: 35 }}
                       />
                     )}

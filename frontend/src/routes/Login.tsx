@@ -15,7 +15,7 @@ const DEMO = [
   { email: "creator@demo.dev", role: "Creator", label: "creator", icon: PenTool, cls: "bg-tang" },
   { email: "approver@demo.dev", role: "Approver", label: "approver", icon: Eye, cls: "bg-sky" },
   { email: "manager@demo.dev", role: "Manager", label: "manager", icon: Crown, cls: "bg-grape" },
-  { email: "platform@demo.dev", role: "Platform Admin", label: "platform", icon: ShieldCheck, cls: "bg-ink" },
+  { email: "platform@demo.dev", role: "Platform Admin", label: "platform", icon: ShieldCheck, cls: "bg-ink dark:bg-white dark:text-ink" },
 ];
 const DEMO_PASSWORD = "123456";
 
@@ -77,7 +77,7 @@ export function Login() {
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.25 }}
-          className="mt-8 rounded-3xl border-2 border-dashed border-grape/30 bg-card/70 p-4"
+          className="mt-8 rounded-3xl border-2 border-dashed border-grape/30 bg-card/70 dark:border-line p-4"
         >
           <p className="eyebrow mb-1">Quick demo login</p>
           {DEMO_MODE && <p className="mb-3 text-xs text-muted">Demo mode: no backend or password needed. Pick a role.</p>}
