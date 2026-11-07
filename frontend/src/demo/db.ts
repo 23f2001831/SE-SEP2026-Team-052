@@ -462,7 +462,7 @@ function build() {
   const log = (e: Omit<AuditEntry, "id">) => audit.push({ id: nextId("a"), ...e });
   for (const p of pieces) {
     const camp = campaigns.find((c) => c.id === p.campaign_id)!;
-    const title = p.versions[0].body.replace(/^#\s*/, "").split("\n")[0].slice(0, 60);
+    const title = shorten(p.versions[0].body, 60);
     const author = p.versions[0].created_by;
     log({ workspace_id: camp.workspace_id, actor: author, verb: "drafted", target: title, piece_id: p.id, campaign_id: camp.id, channel: p.channel, from_status: null, to_status: "draft", version: 1, at: p.versions[0].created_at });
     if (p.submitted_at)
@@ -505,8 +505,13 @@ export const db: DemoDb = build();
 
 /* ---------- small shared helpers ---------- */
 export const current = (p: Piece) => p.versions[p.versions.length - 1];
-export const pieceTitle = (p: Piece) =>
-  current(p).body.replace(/^#\s*/, "").split("\n")[0].slice(0, 80);
+/** First line of a post, cut at a word boundary. */
+export function shorten(text: string, max = 70) {
+  const line = text.replace(/^#\s*/, "").split("\n")[0].trim();
+  if (line.length <= max) return line;
+  return line.slice(0, line.lastIndexOf(" ", max) > 30 ? line.lastIndexOf(" ", max) : max).replace(/[,.;:!?\s]+$/, "") + "…";
+}
+export const pieceTitle = (p: Piece) => shorten(current(p).body);
 export const campaignOf = (p: Piece) => db.campaigns.find((c) => c.id === p.campaign_id)!;
 export const userByEmail = (email: string) => db.users.find((u) => u.email.toLowerCase() === email.toLowerCase());
 export const userById = (id: string) => db.users.find((u) => u.id === id);
