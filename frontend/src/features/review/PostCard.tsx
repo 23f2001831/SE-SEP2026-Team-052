@@ -6,7 +6,7 @@ import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { parseDate, spring } from "../../lib/motion";
 import { ACTION_META } from "./DecisionDialog";
-import { ReviewExtras } from "./ReviewExtras";
+import { ReviewSignals, ReviewThread } from "./ReviewExtras";
 import type { ReviewAction, ReviewPost } from "./api";
 
 const ACTIONS: ReviewAction[] = ["approve", "request_changes", "reject"];
@@ -45,7 +45,7 @@ export function PostCard({ post, canReview, onDecide }: { post: ReviewPost; canR
         </div>
       )}
 
-      <ReviewExtras post={post} />
+      <ReviewSignals post={post} />
 
       <button
         type="button"
@@ -54,33 +54,37 @@ export function PostCard({ post, canReview, onDecide }: { post: ReviewPost; canR
         aria-controls={historyId}
         className="mt-3 flex items-center gap-1.5 text-xs font-semibold text-muted hover:text-fg"
       >
-        <History className="h-3.5 w-3.5" /> reason history ({post.history.length})
+        <History className="h-3.5 w-3.5" /> details · {post.history.length} decision{post.history.length === 1 ? "" : "s"}, {post.comments?.length ?? 0} comment{post.comments?.length === 1 ? "" : "s"}
         <motion.span animate={{ rotate: open ? 180 : 0 }} transition={spring}>
           <ChevronDown className="h-3.5 w-3.5" />
         </motion.span>
       </button>
       <AnimatePresence initial={false}>
         {open && (
-          <motion.ol
+          <motion.div
             id={historyId}
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
             transition={spring}
-            className="mt-2 space-y-2 overflow-hidden"
+            className="overflow-hidden"
           >
-            {post.history.length === 0 && <li className="text-xs text-muted">no verdicts yet. fresh off the press ✨</li>}
-            {[...post.history].reverse().map((h, i) => (
-              <li key={h.at + i} className="glass-strong rounded-2xl p-2.5 text-xs">
-                <div className="flex items-center justify-between gap-2">
-                  <Badge tone={h.status} />
-                  <span className="text-muted">{parseDate(h.at).toLocaleString()}</span>
-                </div>
-                <p className="mt-1.5">“{h.reason}”</p>
-                <p className="mt-1 text-muted">by {handle(h.by)}</p>
-              </li>
-            ))}
-          </motion.ol>
+            <p className="eyebrow mb-1.5 mt-3">Decisions</p>
+            <ol className="mb-3 space-y-2">
+              {post.history.length === 0 && <li className="text-xs text-muted">No decisions yet.</li>}
+              {[...post.history].reverse().map((h, i) => (
+                <li key={h.at + i} className="glass-strong rounded-2xl p-2.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <Badge tone={h.status} />
+                    <span className="text-muted">{parseDate(h.at).toLocaleString()}</span>
+                  </div>
+                  <p className="mt-1.5">“{h.reason}”</p>
+                  <p className="mt-1 text-muted">by {handle(h.by)}</p>
+                </li>
+              ))}
+            </ol>
+            <ReviewThread post={post} />
+          </motion.div>
         )}
       </AnimatePresence>
     </TiltCard>
