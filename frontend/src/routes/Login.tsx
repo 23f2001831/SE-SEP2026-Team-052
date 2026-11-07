@@ -8,8 +8,9 @@ import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { ErrorNote } from "../components/ui/error";
 import { AuthShell } from "../features/auth/AuthShell";
+import { DEMO_MODE } from "../demo/config";
 
-// Matches the in-memory demo users in backend/app/store.py — only shown in dev builds.
+// Matches the demo users in src/demo/db.ts and backend/app/store.py. Shown in demo mode and dev builds.
 const DEMO = [
   { email: "creator@demo.dev", role: "Creator", label: "creator", icon: PenTool, cls: "bg-tang" },
   { email: "approver@demo.dev", role: "Approver", label: "approver", icon: Eye, cls: "bg-sky" },
@@ -57,7 +58,7 @@ export function Login() {
         </div>
         <div className="relative">
           <Lock className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-          <Input type="password" required placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} className="pl-10" />
+          <Input type="password" required={!DEMO_MODE} placeholder={DEMO_MODE ? "Password (not needed in demo mode)" : "Password"} value={password} onChange={(e) => setPassword(e.target.value)} className="pl-10" />
         </div>
         <ErrorNote message={error} />
         <Button type="submit" loading={busy} size="lg" className="w-full">
@@ -71,14 +72,15 @@ export function Login() {
         </p>
       </form>
 
-      {import.meta.env.DEV && (
+      {(DEMO_MODE || import.meta.env.DEV) && (
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.25 }}
           className="mt-8 rounded-3xl border-2 border-dashed border-grape/30 bg-card/70 p-4"
         >
-          <p className="eyebrow mb-3">Quick demo login</p>
+          <p className="eyebrow mb-1">Quick demo login</p>
+          {DEMO_MODE && <p className="mb-3 text-xs text-muted">Demo mode: no backend or password needed. Pick a role.</p>}
           <div className="grid grid-cols-2 gap-2">
             {DEMO.map(({ email: e, role, icon: Icon, cls }) => (
               <motion.button

@@ -479,7 +479,7 @@ function build() {
     { id: "n_3", user_id: "u_2", text: "2 posts are waiting for your review", link: "/review", read: false, at: ago(5) },
     { id: "n_4", user_id: "u_3", text: "2 posts are waiting for review", link: "/review", read: false, at: ago(5) },
     { id: "n_5", user_id: "u_3", text: "maya@demo.dev started the Back-to-campus campaign", link: "/campaigns/c_3", read: true, at: ago(20) },
-    { id: "n_6", user_id: "u_4", text: "Northwind Outdoors reached its generation quota", link: "/platform", read: false, at: ago(100) },
+    { id: "n_6", user_id: "u_4", text: "Northwind Outdoors reached its generation quota", link: "/dashboard", read: false, at: ago(100) },
   ];
 
   const invites: Invite[] = [
