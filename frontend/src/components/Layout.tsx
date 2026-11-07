@@ -7,6 +7,7 @@ import { Blobs } from "./Blobs";
 import { Logo } from "./Logo";
 import { ThemeToggle } from "./ThemeToggle";
 import { RoleSwitcher } from "./RoleSwitcher";
+import { NotificationBell } from "./NotificationBell";
 import { DEMO_MODE } from "../demo/config";
 
 const NAV: { to: string; label: string; icon: LucideIcon; end?: boolean }[] = [
@@ -64,6 +65,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           </nav>
           <div className="flex items-center gap-2 text-sm">
             <ThemeToggle />
+            <NotificationBell />
             {DEMO_MODE ? (
               <RoleSwitcher />
             ) : (
