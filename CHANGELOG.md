@@ -35,6 +35,7 @@ Updated at each submission, after the tag is pushed.
 
 | Commit | Branch | Author | Co-authors | PR | Message |
 |---|---|---|---|---|---|
+| `b9fec48` | `docs/m2/readme-roles-home` | Raunak Dey | — | #18 | docs(m2): README matches the leaner Manager home |
 | `5be94b3` | `fix/m2/clean-ui-copy` | Raunak Dey | — | #15 | fix(m2): leaner Manager home without the duplicate activity feed |
 | `f84fa38` | `fix/m2/clean-ui-copy` | Raunak Dey | — | #15 | fix(m2): review cards fold history and comments into one toggle |
 | `d60c07a` | `fix/m2/clean-ui-copy` | Raunak Dey | — | #15 | fix(m2): simpler landing page without floating chips or marquee |
