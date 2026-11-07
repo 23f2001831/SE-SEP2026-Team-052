@@ -30,7 +30,7 @@ export function DayDialog({ day, data, onClose }: { day: Date | null; data?: Mon
       <div className="max-h-[65vh] space-y-5 overflow-y-auto pr-1">
         {events.length > 0 && (
           <section>
-            <p className="eyebrow mb-2">what's happening</p>
+            <p className="eyebrow mb-2">events</p>
             <ul className="flex flex-wrap gap-2">
               {events.map((e) => {
                 const s = eventStyle[e.kind] || eventStyle.internal;
@@ -48,7 +48,7 @@ export function DayDialog({ day, data, onClose }: { day: Date | null; data?: Mon
 
         <section>
           <p className="eyebrow mb-2">on the calendar</p>
-          {posts.length === 0 && <p className="text-sm text-muted">nothing posted here yet. wide open, bestie.</p>}
+          {posts.length === 0 && <p className="text-sm text-muted">Nothing scheduled on this day.</p>}
           <ul className="space-y-2">
             <AnimatePresence initial={false}>
               {posts.map((p) => (
@@ -79,7 +79,7 @@ export function DayDialog({ day, data, onClose }: { day: Date | null; data?: Mon
           <section>
             <p className="eyebrow mb-2">approved &amp; ready to slot in</p>
             {schedule.error && <ErrorNote message={errMsg(schedule.error)} />}
-            {unscheduled.data?.length === 0 && <p className="text-sm text-muted">queue's empty. everything approved is already booked.</p>}
+            {unscheduled.data?.length === 0 && <p className="text-sm text-muted">Every approved post is already scheduled.</p>}
             <ul className="space-y-2">
               <AnimatePresence initial={false}>
                 {unscheduled.data?.map((p) => (

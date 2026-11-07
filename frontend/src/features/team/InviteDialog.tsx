@@ -26,11 +26,11 @@ export function InviteDialog({ open, onClose, roles }: { open: boolean; onClose:
     m.mutate({ email, role: role || roles[0] });
   };
   return (
-    <Dialog open={open} onClose={onClose} title="invite a teammate" icon={<UserPlus className="h-5 w-5" />}>
+    <Dialog open={open} onClose={onClose} title="Invite a teammate" icon={<UserPlus className="h-5 w-5" />}>
       <form onSubmit={submit} className="space-y-4">
         <label className="block text-sm font-semibold">
           email
-          <Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="bestie@studio.dev" className="mt-1" />
+          <Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@company.com" className="mt-1" />
         </label>
         <fieldset>
           <legend className="text-sm font-semibold">role</legend>

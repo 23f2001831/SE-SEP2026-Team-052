@@ -31,6 +31,15 @@ Updated at each submission, after the tag is pushed.
 ## Ledger
 
 <!-- ledger:start -->
+### 2026-11-07
+
+| Commit | Branch | Author | Co-authors | PR | Message |
+|---|---|---|---|---|---|
+| `5be94b3` | `fix/m2/clean-ui-copy` | Raunak Dey | — | #15 | fix(m2): leaner Manager home without the duplicate activity feed |
+| `f84fa38` | `fix/m2/clean-ui-copy` | Raunak Dey | — | #15 | fix(m2): review cards fold history and comments into one toggle |
+| `d60c07a` | `fix/m2/clean-ui-copy` | Raunak Dey | — | #15 | fix(m2): simpler landing page without floating chips or marquee |
+| `7121624` | `fix/m2/clean-ui-copy` | Raunak Dey | — | #15 | fix(m2): plain wording instead of slang and emoji in the app |
+
 ### 2026-11-04
 
 | Commit | Branch | Author | Co-authors | PR | Message |

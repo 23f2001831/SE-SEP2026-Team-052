@@ -27,7 +27,7 @@ export function CampaignGrid({ campaigns, pieces }: { campaigns: Campaign[]; pie
                 </div>
                 {own.length > 0 ? (
                   <ul className="mt-4 space-y-2">
-                    {own.slice(0, 4).map((p) => (
+                    {own.slice(0, 3).map((p) => (
                       <li key={p.id} className="glass-strong flex items-center justify-between gap-3 rounded-2xl p-2 text-sm">
                         <span className="flex min-w-0 items-center gap-2">
                           <Badge tone={p.channel}>{""}</Badge>
@@ -36,7 +36,7 @@ export function CampaignGrid({ campaigns, pieces }: { campaigns: Campaign[]; pie
                         <Badge tone={p.status} />
                       </li>
                     ))}
-                    {own.length > 4 && <li className="text-xs text-muted">+{own.length - 4} more</li>}
+                    {own.length > 3 && <li className="text-xs text-muted">+{own.length - 3} more</li>}
                   </ul>
                 ) : (
                   <p className="mt-4 text-xs text-muted">No drafts yet. Open it to generate.</p>

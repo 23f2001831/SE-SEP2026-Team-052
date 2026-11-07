@@ -31,7 +31,7 @@ export function Register() {
   }
 
   return (
-    <AuthShell title={<>join the <span className="grad-text">studio</span> ✨</>} subtitle="Create your account and start drafting in under a minute.">
+    <AuthShell title={<>Join the <span className="grad-text">studio</span></>} subtitle="Create your account and start drafting in under a minute.">
       <form onSubmit={submit} className="space-y-3">
         <div className="relative">
           <Mail className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
