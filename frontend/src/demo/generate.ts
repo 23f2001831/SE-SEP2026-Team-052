@@ -77,8 +77,19 @@ export const REFINEMENTS: { kind: Refinement; label: string }[] = [
 export function refine(body: string, kind: Refinement): string {
   switch (kind) {
     case "shorter": {
-      const parts = body.split(/(?<=[.!?])\s+/);
-      return parts.slice(0, Math.max(1, Math.ceil(parts.length / 2))).join(" ");
+      // Keep the hashtags, trim long lists to two items and long paragraphs to half their sentences.
+      const tags = body.match(/(\s#\w+)+\s*$/)?.[0].trim() ?? "";
+      const text = tags ? body.slice(0, body.lastIndexOf(tags)).trim() : body;
+      const short = text
+        .split(/\n{2,}/)
+        .map((para) => {
+          const lines = para.split("\n");
+          if (lines.length > 2 && lines.every((l) => /^\d+\.\s/.test(l))) return lines.slice(0, 2).join("\n");
+          const parts = para.split(/(?<=[^\d\s][.!?])\s+/);
+          return parts.slice(0, Math.max(1, Math.ceil(parts.length / 2))).join(" ");
+        })
+        .join("\n\n");
+      return tags ? `${short} ${tags}` : short;
     }
     case "punchier":
       return body.replace(/\bWe're thrilled to\b/gi, "We just").replace(/\.\s/g, "! ").replace(/\.$/, "!");
