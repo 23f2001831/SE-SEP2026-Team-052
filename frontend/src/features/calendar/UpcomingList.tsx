@@ -14,9 +14,9 @@ export function UpcomingList() {
       <h2 className="flex items-center gap-2 font-display text-lg font-bold">
         <Clock className="h-5 w-5 text-grape" /> up next
       </h2>
-      <p className="mb-3 text-xs text-muted">what's about to hit the feed</p>
+      <p className="mb-3 text-xs text-muted">The next scheduled posts</p>
       {q.isLoading && <Skeleton className="h-40 w-full" />}
-      {q.data?.length === 0 && <p className="text-sm text-muted">nothing queued. touch grass?</p>}
+      {q.data?.length === 0 && <p className="text-sm text-muted">Nothing scheduled yet.</p>}
       <ul className="space-y-2">
         <AnimatePresence initial={false}>
           {q.data?.map((p, i) => {

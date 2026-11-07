@@ -12,8 +12,8 @@ const hrs = (n: number) => `${n.toFixed(1)}h`;
 const tiles: { key: keyof InsightsKpis; label: string; icon: LucideIcon; fmt: (n: number) => string; tint: string }[] = [
   { key: "posts", label: "posts made", icon: FileText, fmt: int, tint: "bg-grape-50" },
   { key: "approval_rate", label: "approval rate", icon: CheckCircle2, fmt: pct, tint: "bg-lime-50" },
-  { key: "avg_hours_to_approval", label: "avg time to yes", icon: Timer, fmt: hrs, tint: "bg-sky-50" },
-  { key: "impressions", label: "eyeballs", icon: Eye, fmt: int, tint: "bg-bubble-50" },
+  { key: "avg_hours_to_approval", label: "avg time to approval", icon: Timer, fmt: hrs, tint: "bg-sky-50" },
+  { key: "impressions", label: "impressions", icon: Eye, fmt: int, tint: "bg-bubble-50" },
   { key: "clicks", label: "clicks", icon: MousePointerClick, fmt: int, tint: "bg-tang-50" },
 ];
 

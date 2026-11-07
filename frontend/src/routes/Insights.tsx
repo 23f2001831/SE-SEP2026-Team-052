@@ -29,7 +29,7 @@ export function Insights() {
 
   return (
     <Layout>
-      <PageHeader eyebrow="Insights" title="how it's landing" icon={BarChart3}>
+      <PageHeader eyebrow="Insights" title="Performance" icon={BarChart3}>
         <div role="group" aria-label="Date range" className="glass relative flex rounded-full p-1">
           {RANGES.map((r) => (
             <button
@@ -50,7 +50,7 @@ export function Insights() {
       </PageHeader>
 
       <p className="mb-4 text-xs font-semibold text-muted">
-        {d?.scope === "own" ? "your posts only. " : "whole workspace. "}sample data, vibes only. real numbers land once publishing goes live.
+        {d?.scope === "own" ? "Your posts only. " : "Whole workspace. "}Sample data until publishing goes live.
       </p>
 
       {q.isLoading && <Skeleton className="h-40 w-full" />}

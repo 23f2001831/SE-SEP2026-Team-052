@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ClipboardCheck, FilePlus2, Gauge, History, Inbox, LayoutGrid, Megaphone, RotateCcw, Users } from "lucide-react";
+import { ClipboardCheck, FilePlus2, Gauge, History, Inbox, LayoutGrid, Megaphone, RotateCcw } from "lucide-react";
 import { Layout, PageHeader } from "../components/Layout";
 import { Button } from "../components/ui/button";
 import { Badge } from "../components/ui/badge";
@@ -12,8 +12,6 @@ import { useAuth } from "../lib/auth-context";
 import { CAN_CREATE } from "../lib/roles";
 import { ago } from "../lib/time";
 import { listReviewPosts, type ReviewPost } from "../features/review/api";
-import { listActivity } from "../features/team/api";
-import { ActivityFeed } from "../features/team/ActivityFeed";
 import { getWorkspace } from "../features/home/api";
 import { Section } from "../features/home/Section";
 import { CampaignGrid } from "../features/home/CampaignGrid";
@@ -36,7 +34,6 @@ function WorkspaceHome() {
   const campaigns = useQuery({ queryKey: ["campaigns"], queryFn: listCampaigns });
   const pieces = useQuery({ queryKey: ["content"], queryFn: () => listContent() });
   const posts = useQuery({ queryKey: ["review", "posts"], queryFn: () => listReviewPosts() });
-  const activity = useQuery({ queryKey: ["team", "activity"], queryFn: listActivity, enabled: role === "manager" });
   const ws = useQuery({ queryKey: ["workspace"], queryFn: getWorkspace, enabled: role === "manager" });
 
   const canCreate = CAN_CREATE.includes(role);
@@ -145,12 +142,7 @@ function WorkspaceHome() {
                 </div>
               )}
             </Section>
-            <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
-              {queue}
-              <Section title="Team activity" icon={Users} action={<Link to="/team" className="text-xs font-semibold text-muted hover:text-fg">team →</Link>}>
-                {activity.data && <ActivityFeed items={activity.data.slice(0, 5)} />}
-              </Section>
-            </div>
+            {queue}
           </>
         )}
 

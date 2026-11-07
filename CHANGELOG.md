@@ -35,6 +35,11 @@ Updated at each submission, after the tag is pushed.
 
 | Commit | Branch | Author | Co-authors | PR | Message |
 |---|---|---|---|---|---|
+| `b9fec48` | `docs/m2/readme-roles-home` | Raunak Dey | — | #19 | docs(m2): README matches the leaner Manager home |
+| `5be94b3` | `fix/m2/clean-ui-copy` | Raunak Dey | — | #16 | fix(m2): leaner Manager home without the duplicate activity feed |
+| `f84fa38` | `fix/m2/clean-ui-copy` | Raunak Dey | — | #16 | fix(m2): review cards fold history and comments into one toggle |
+| `d60c07a` | `fix/m2/clean-ui-copy` | Raunak Dey | — | #16 | fix(m2): simpler landing page without floating chips or marquee |
+| `7121624` | `fix/m2/clean-ui-copy` | Raunak Dey | — | #16 | fix(m2): plain wording instead of slang and emoji in the app |
 | `8fc3e20` | `feat/m2/demo-frontend` | Raunak Dey | — | #13 | fix(m2): no blank page when leaving the studio after a role switch |
 | `3679af0` | `feat/m2/demo-frontend` | Raunak Dey | — | #13 | docs(m2): README covers demo mode and what the M2 frontend includes |
 | `8581406` | `feat/m2/demo-frontend` | Raunak Dey | — | #13 | style(m2): purple accent turns cobalt in dark mode; light mode unchanged |

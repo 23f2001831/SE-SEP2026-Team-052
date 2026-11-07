@@ -30,11 +30,11 @@ export function Team() {
 
   return (
     <Layout>
-      <PageHeader eyebrow="Team" title="your squad" icon={Users}>
+      <PageHeader eyebrow="Team" title="Your team" icon={Users}>
         {canInvite.length > 0 && (
           <Magnetic>
             <Button variant="lime" onClick={() => setOpen(true)} aria-label="Invite a teammate">
-              <UserPlus className="h-4 w-4" /> invite someone
+              <UserPlus className="h-4 w-4" /> invite
             </Button>
           </Magnetic>
         )}
@@ -48,7 +48,7 @@ export function Team() {
             <p className="grad-text font-display text-4xl font-bold">{ov.members}</p>
           </motion.div>
           <motion.div variants={fadeUp} className="glass rounded-3xl p-4 lg:col-span-2">
-            <p className="eyebrow">who's who</p>
+            <p className="eyebrow">roles</p>
             <div className="mt-2 flex flex-wrap gap-2 text-sm">
               {Object.entries(ov.roles).map(([r, n]) => (
                 <span key={r} className="glass-strong rounded-full px-3 py-1 font-semibold">
@@ -72,7 +72,7 @@ export function Team() {
         overview.isLoading && <Skeleton className="mb-6 h-24 w-full" />
       )}
 
-      <h2 className="mb-3 font-display text-xl font-bold">the crew</h2>
+      <h2 className="mb-3 font-display text-xl font-bold">Members</h2>
       {members.isLoading && <Skeleton className="h-40 w-full" />}
       {members.error && <ErrorNote message={errMsg(members.error)} />}
       <motion.div variants={stagger} initial="hidden" animate="show" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -88,7 +88,7 @@ export function Team() {
           <h2 className="mb-3 flex items-center gap-2 font-display text-xl font-bold">
             <MailPlus className="h-5 w-5" /> pending invites
           </h2>
-          {invites.data?.length === 0 && <Empty icon={MailPlus} title="no invites out">bring a friend, it's more fun.</Empty>}
+          {invites.data?.length === 0 && <Empty icon={MailPlus} title="No pending invites">Invite a teammate to add them to this workspace.</Empty>}
           <ul className="space-y-2">
             <AnimatePresence initial={false}>
               {invites.data?.map((i) => (
@@ -113,7 +113,7 @@ export function Team() {
         </section>
         <section aria-label="Recent activity">
           <h2 className="mb-3 flex items-center gap-2 font-display text-xl font-bold">
-            <ActivityIcon className="h-5 w-5" /> what's been happening
+            <ActivityIcon className="h-5 w-5" /> Recent activity
           </h2>
           {activity.error && <ErrorNote message={errMsg(activity.error)} />}
           {activity.data && <ActivityFeed items={activity.data} />}

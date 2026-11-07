@@ -12,23 +12,13 @@ import { commentOnPost, type ReviewPost } from "./api";
 
 const handle = (email: string) => "@" + email.split("@")[0];
 
-/** Brand flags, what changed since the last decision, versions and the comment thread for one post. */
-export function ReviewExtras({ post }: { post: ReviewPost }) {
-  const qc = useQueryClient();
-  const [text, setText] = useState("");
-  const add = useMutation({
-    mutationFn: () => commentOnPost(post.id, text.trim()),
-    onSuccess: () => {
-      setText("");
-      qc.invalidateQueries({ queryKey: ["review"] });
-    },
-  });
+/** Always visible on a card: brand-kit warnings and what changed since the last decision. */
+export function ReviewSignals({ post }: { post: ReviewPost }) {
   const versions = post.versions ?? [];
-  const comments = post.comments ?? [];
   const last = post.history[post.history.length - 1];
   const reviewedBody = last?.version ? versions.find((v) => v.number === last.version)?.body : undefined;
   const changedSince = post.status === "in_review" && reviewedBody !== undefined && reviewedBody !== post.body;
-
+  if (!post.flags?.length && !changedSince) return null;
   return (
     <div className="mt-3 space-y-3">
       {post.flags && post.flags.length > 0 && (
@@ -48,6 +38,25 @@ export function ReviewExtras({ post }: { post: ReviewPost }) {
           <DiffView before={reviewedBody!} after={post.body} />
         </div>
       )}
+    </div>
+  );
+}
+
+/** Inside a card's details: every version and the comment thread. */
+export function ReviewThread({ post }: { post: ReviewPost }) {
+  const qc = useQueryClient();
+  const [text, setText] = useState("");
+  const add = useMutation({
+    mutationFn: () => commentOnPost(post.id, text.trim()),
+    onSuccess: () => {
+      setText("");
+      qc.invalidateQueries({ queryKey: ["review"] });
+    },
+  });
+  const versions = post.versions ?? [];
+  const comments = post.comments ?? [];
+  return (
+    <div className="space-y-3">
       {versions.length > 0 && <VersionHistory versions={versions} reviewed={post.history.map((h) => h.version ?? 0)} />}
       <div>
         <p className="flex items-center gap-1.5 text-xs font-semibold text-muted">

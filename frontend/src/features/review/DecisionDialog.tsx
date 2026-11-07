@@ -9,9 +9,9 @@ import { errMsg } from "../../lib/api";
 import { decideReviewPost, type ReviewAction, type ReviewPost } from "./api";
 
 export const ACTION_META: Record<ReviewAction, { label: string; verb: string; icon: typeof CheckCircle2; variant: "lime" | "outline" | "danger"; hint: string }> = {
-  approve: { label: "approve", verb: "ship it", icon: CheckCircle2, variant: "lime", hint: "what makes this one a banger?" },
-  request_changes: { label: "request changes", verb: "send back", icon: RotateCcw, variant: "outline", hint: "what needs a glow-up?" },
-  reject: { label: "reject", verb: "reject", icon: XCircle, variant: "danger", hint: "why is this a no from you?" },
+  approve: { label: "approve", verb: "approve", icon: CheckCircle2, variant: "lime", hint: "What works well about this post?" },
+  request_changes: { label: "request changes", verb: "send back", icon: RotateCcw, variant: "outline", hint: "What should change before it can be approved?" },
+  reject: { label: "reject", verb: "reject", icon: XCircle, variant: "danger", hint: "Why is this post rejected?" },
 };
 
 export function DecisionDialog({ post, action, onClose }: { post: ReviewPost | null; action: ReviewAction | null; onClose: () => void }) {

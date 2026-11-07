@@ -47,10 +47,10 @@ export function AuthShell({ title, subtitle, children }: { title: ReactNode; sub
             className="mx-10 max-w-sm rounded-[28px] border-2 border-white/20 bg-white/10 p-6 text-white backdrop-blur-xl"
           >
             <p className="font-display text-3xl font-bold leading-tight">
-              one brief.<br />
-              <span className="text-lime">four vibes.</span>
+              One brief.<br />
+              <span className="text-lime">Every channel.</span>
             </p>
-            <p className="mt-3 text-sm text-white/70">Chat the idea, generate native copy for every channel, review it together, then drop it on the calendar.</p>
+            <p className="mt-3 text-sm text-white/70">Turn a brief into posts for each channel, review them as a team, then schedule them on the calendar.</p>
           </motion.div>
         </div>
       </div>

@@ -23,8 +23,8 @@ function Field({ label, id, children }: { label: string; id: string; children: R
 
 export function WorkspaceSection({ value, onChange, readOnly }: { value: WorkspaceSettings; onChange: (v: WorkspaceSettings) => void; readOnly: boolean }) {
   const modes: { id: ApprovalMode; label: string; hint: string }[] = [
-    { id: "single", label: "single", hint: "one yes ships it" },
-    { id: "vote", label: "vote", hint: "majority rules" },
+    { id: "single", label: "single", hint: "one approval is enough" },
+    { id: "vote", label: "vote", hint: "most reviewers must approve" },
   ];
   return (
     <motion.div variants={stagger} initial="hidden" animate="show" className="grid gap-5 md:grid-cols-2">
@@ -86,7 +86,7 @@ export function BrandSection({ value, onChange, readOnly }: { value: BrandKit; o
         <Chips label="hashtags" values={value.hashtags} readOnly={readOnly} placeholder="#addone + enter" onChange={(hashtags) => onChange({ ...value, hashtags })} />
       </motion.div>
       <motion.div variants={fadeUp}>
-        <Chips label="banned words" tone="bubble" values={value.banned_words} readOnly={readOnly} placeholder="nope-word + enter" onChange={(banned_words) => onChange({ ...value, banned_words })} />
+        <Chips label="banned words" tone="bubble" values={value.banned_words} readOnly={readOnly} placeholder="word + enter" onChange={(banned_words) => onChange({ ...value, banned_words })} />
       </motion.div>
       <motion.div variants={fadeUp} className="md:col-span-2">
         <p className="mb-1.5 text-sm font-semibold">palette</p>
@@ -125,7 +125,7 @@ export function SocialsSection({ value, onToggle, readOnly, busyId }: { value: S
           <div className="flex items-center gap-3">
             <AnimatePresence mode="wait" initial={false}>
               <motion.span key={String(s.connected)} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} className="text-xs font-bold text-muted">
-                {s.connected ? "connected ✓" : "not linked"}
+                {s.connected ? "connected" : "not linked"}
               </motion.span>
             </AnimatePresence>
             <Toggle label={`${s.connected ? "disconnect" : "connect"} ${s.id}`} checked={s.connected} disabled={readOnly || busyId === s.id} onChange={(v) => onToggle(s.id, v)} />
