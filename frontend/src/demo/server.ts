@@ -601,6 +601,11 @@ route("PATCH", "/admin/settings", (ctx) => {
   return settingsOut(u);
 });
 
+route("GET", "/workspace", (ctx) => {
+  const w = ws(member(ctx));
+  return { id: w.id, name: w.name, plan: w.plan, status: w.status, generation_quota: w.generation_quota, generations_used: w.generations_used };
+});
+
 /* ================= notifications ================= */
 route("GET", "/notifications", (ctx) => {
   const u = authed(ctx);
