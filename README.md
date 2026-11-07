@@ -8,7 +8,7 @@ This is the **M2 build**: the full frontend running on mock data, plus the stub 
 
 - **Frontend** (`frontend/`): React + Vite + Tailwind + Motion.
   - Landing page, login and register.
-  - A home page per role: the Creator's work and posts needing changes, the Approver's queue with waiting times, the Manager's pipeline, quota and team activity.
+  - A home page per role: the Creator's work and posts needing changes, the Approver's queue with waiting times, the Manager's pipeline, quota, queue and campaigns.
   - New campaign brief, and a campaign studio with a core message, three AI options per channel, edit and refine, regenerate with feedback, brand-kit checks, a channel preview, version history with diffs, a copilot with pinned context, and sending posts for review.
   - Review board with reasons, comments, versions and what changed since the last decision.
   - Calendar, Insights, Team, workspace Settings, a notifications bell, and the Platform Admin console (reports with CSV export, users, workspaces and quotas, audit log, system health).
