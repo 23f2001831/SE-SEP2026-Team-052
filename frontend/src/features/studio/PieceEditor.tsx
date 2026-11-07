@@ -45,7 +45,7 @@ export function PieceEditor({ piece, campaignId, canEdit, brand }: { piece: Piec
   const reviewed = piece.history.map((h) => h.version);
 
   return (
-    <motion.section layout className="glass rounded-3xl p-5" aria-label={`${piece.channel} post`}>
+    <motion.section className="glass rounded-3xl p-5" aria-label={`${piece.channel} post`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge tone={piece.channel} />

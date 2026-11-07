@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { LayoutGroup, motion } from "motion/react";
+import { motion } from "motion/react";
 import { ArrowLeft, Megaphone, Palette, Sparkles, Target, UserRound } from "lucide-react";
 import { Layout, PageHeader } from "../components/Layout";
 import { Badge } from "../components/ui/badge";
@@ -10,7 +10,6 @@ import { Empty } from "../components/ui/empty";
 import { ErrorNote } from "../components/ui/error";
 import { Skeleton } from "../components/ui/skeleton";
 import { errMsg } from "../lib/api";
-import { spring } from "../lib/motion";
 import { generate, getCampaign } from "../features/studio/api";
 import { PieceEditor } from "../features/studio/PieceEditor";
 import { CopilotPanel } from "../features/studio/CopilotPanel";
@@ -96,28 +95,27 @@ export function Studio() {
               {c.pieces.length > 0 && (
                 <div>
                   <p className="eyebrow mb-2">Channel drafts · stage 2</p>
-                  <LayoutGroup>
-                    <div role="tablist" aria-label="channel" className="glass mb-4 inline-flex flex-wrap gap-1 rounded-full p-1">
-                      {c.pieces.map((p) => {
-                        const on = active?.id === p.id;
-                        return (
-                          <button
-                            key={p.id}
-                            role="tab"
-                            aria-selected={on}
-                            onClick={() => setTab(p.id)}
-                            className="relative rounded-full px-3 py-1.5 text-xs font-semibold"
-                          >
-                            {on && <motion.span layoutId="studio-tab" transition={spring} className="absolute inset-0 rounded-full bg-card shadow-soft" />}
-                            <span className="relative flex items-center gap-1.5">
-                              <Badge tone={p.channel} />
-                              <Badge tone={p.status} />
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </LayoutGroup>
+                  <div role="tablist" aria-label="channel" className="glass mb-4 inline-flex flex-wrap gap-1 rounded-full p-1">
+                    {c.pieces.map((p) => {
+                      const on = active?.id === p.id;
+                      return (
+                        <button
+                          key={p.id}
+                          role="tab"
+                          aria-selected={on}
+                          onClick={() => setTab(p.id)}
+                          className="relative rounded-full px-3 py-1.5 text-xs font-semibold"
+                        >
+                          {/* A plain pill: a shared-layout pill here got stuck when the page re-rendered after a role switch. */}
+                          {on && <span className="absolute inset-0 rounded-full bg-card shadow-soft" />}
+                          <span className="relative flex items-center gap-1.5">
+                            <Badge tone={p.channel} />
+                            <Badge tone={p.status} />
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                   {active && <PieceEditor key={active.id} piece={active} campaignId={c.id} canEdit={c.can_edit} brand={c.brand_kit?.name ?? ""} />}
                 </div>
               )}
