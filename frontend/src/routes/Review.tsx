@@ -62,7 +62,7 @@ export function Review() {
       )}
       {posts.error && <ErrorNote message={errMsg(posts.error)} />}
       {posts.data && shown.length === 0 && (
-        <Empty icon={Inbox} title="inbox zero, bestie">nothing here right now. touch grass ☀️</Empty>
+        <Empty icon={Inbox} title="Nothing here">No posts have this status right now.</Empty>
       )}
 
       <motion.div layout className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">

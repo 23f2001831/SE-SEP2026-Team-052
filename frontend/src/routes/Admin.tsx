@@ -44,7 +44,7 @@ export function Admin() {
     onSuccess: (data, body) => {
       qc.setQueryData(SETTINGS_KEY, data);
       qc.invalidateQueries({ queryKey: SETTINGS_KEY });
-      setToast(body.socials ? "socials synced ✨" : "saved, looking fresh ✨");
+      setToast(body.socials ? "Social accounts updated" : "Settings saved");
     },
   });
 
@@ -76,7 +76,7 @@ export function Admin() {
         >
           <Eye className="h-5 w-5 text-tang" />
           <span>
-            look, don't touch 👀 you're a <b>{roleLabel(user?.role)}</b>, so this page is read-only. ping your Manager to change stuff.
+            You're signed in as <b>{roleLabel(user?.role)}</b>, so these settings are read-only. Ask a Manager to change them.
           </span>
         </motion.div>
       )}

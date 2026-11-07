@@ -42,8 +42,8 @@ export function Login() {
 
   return (
     <AuthShell
-      title={<>hey, welcome <span className="grad-text">back</span> 👋</>}
-      subtitle="Draft once, remix everywhere. Your campaigns are waiting."
+      title={<>Welcome <span className="grad-text">back</span></>}
+      subtitle="Sign in to plan, review and schedule your campaigns."
     >
       <form
         onSubmit={(e) => {
@@ -62,7 +62,7 @@ export function Login() {
         </div>
         <ErrorNote message={error} />
         <Button type="submit" loading={busy} size="lg" className="w-full">
-          Let's go <ArrowRight className="h-4 w-4" />
+          Sign in <ArrowRight className="h-4 w-4" />
         </Button>
         <p className="text-center text-sm text-muted">
           New here?{" "}
