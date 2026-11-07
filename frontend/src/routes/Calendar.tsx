@@ -54,7 +54,7 @@ export function Calendar() {
 
       {month.error && <ErrorNote message={errMsg(month.error)} />}
 
-      <motion.div variants={stagger} initial="hidden" animate="show" className="grid gap-4 lg:grid-cols-[1fr_300px]">
+      <motion.div variants={stagger} initial="hidden" animate="show" className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <motion.div variants={fadeUp}>
           <MonthGrid cursor={cursor} direction={direction} data={month.data} onPick={setPicked} />
           <div className="mt-3 flex flex-wrap gap-3 text-[11px] font-semibold text-muted" aria-label="Legend">

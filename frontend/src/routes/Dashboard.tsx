@@ -145,7 +145,7 @@ function WorkspaceHome() {
                 </div>
               )}
             </Section>
-            <div className="grid gap-8 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
               {queue}
               <Section title="Team activity" icon={Users} action={<Link to="/team" className="text-xs font-semibold text-muted hover:text-fg">team →</Link>}>
                 {activity.data && <ActivityFeed items={activity.data.slice(0, 5)} />}

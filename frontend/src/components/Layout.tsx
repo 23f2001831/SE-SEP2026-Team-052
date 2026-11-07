@@ -35,11 +35,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <Blobs />
       </div>
       <header className="glass sticky top-0 z-40 border-x-0 border-t-0">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 md:flex-nowrap">
           <Link to="/dashboard" aria-label="Home">
             <Logo />
           </Link>
-          <nav className="glass-strong flex items-center gap-1 rounded-full p-1">
+          <nav className="glass-strong order-last flex w-full items-center justify-between gap-1 rounded-full p-1 md:order-none md:w-auto md:justify-start">
             {NAV.filter((item) => !user?.is_platform_admin || item.end).map(({ to, label: navLabel, icon: Icon, end }) => {
               const label = user?.is_platform_admin && end ? "Console" : navLabel;
               return (

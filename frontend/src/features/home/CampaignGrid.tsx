@@ -8,7 +8,7 @@ import type { Campaign, Piece } from "../../lib/api";
 
 export function CampaignGrid({ campaigns, pieces }: { campaigns: Campaign[]; pieces: Piece[] }) {
   return (
-    <motion.div variants={stagger} initial="hidden" animate="show" className="grid gap-4 md:grid-cols-2">
+    <motion.div variants={stagger} initial="hidden" animate="show" className="grid grid-cols-1 gap-4 md:grid-cols-2">
       {campaigns.map((c) => {
         const own = pieces.filter((p) => p.campaign_id === c.id);
         return (

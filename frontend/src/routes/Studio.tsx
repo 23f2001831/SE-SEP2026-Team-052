@@ -48,8 +48,8 @@ export function Studio() {
           </PageHeader>
           <ErrorNote message={gen.error ? errMsg(gen.error) : undefined} />
 
-          <div className="grid gap-6 lg:grid-cols-3">
-            <div className="space-y-6 lg:col-span-2">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+            <div className="min-w-0 space-y-6 lg:col-span-2">
               <section className="glass rounded-3xl p-5" aria-label="Brief">
                 <p className="eyebrow">Brief</p>
                 <p className="mt-1 text-sm">{c.brief}</p>
