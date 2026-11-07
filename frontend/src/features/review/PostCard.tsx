@@ -6,6 +6,7 @@ import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { parseDate, spring } from "../../lib/motion";
 import { ACTION_META } from "./DecisionDialog";
+import { ReviewExtras } from "./ReviewExtras";
 import type { ReviewAction, ReviewPost } from "./api";
 
 const ACTIONS: ReviewAction[] = ["approve", "request_changes", "reject"];
@@ -24,9 +25,10 @@ export function PostCard({ post, canReview, onDecide }: { post: ReviewPost; canR
         <Badge tone={post.status} />
       </div>
       <h2 className="mt-3 font-display text-lg font-bold">{post.campaign_title}</h2>
-      <p className="mt-1 line-clamp-3 text-sm">{post.body}</p>
+      <p className="mt-1 line-clamp-4 whitespace-pre-line text-sm">{post.body}</p>
       <p className="mt-3 flex items-center gap-1.5 text-xs text-muted">
         <UserRound className="h-3.5 w-3.5" /> {handle(post.author)} · submitted {parseDate(post.submitted_at).toLocaleDateString()}
+        {post.current_version ? ` · v${post.current_version}` : ""}
       </p>
 
       {canReview && post.status === "in_review" && (
@@ -43,12 +45,14 @@ export function PostCard({ post, canReview, onDecide }: { post: ReviewPost; canR
         </div>
       )}
 
+      <ReviewExtras post={post} />
+
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-controls={historyId}
-        className="mt-4 flex items-center gap-1.5 text-xs font-semibold text-muted hover:text-fg"
+        className="mt-3 flex items-center gap-1.5 text-xs font-semibold text-muted hover:text-fg"
       >
         <History className="h-3.5 w-3.5" /> reason history ({post.history.length})
         <motion.span animate={{ rotate: open ? 180 : 0 }} transition={spring}>
