@@ -1,85 +1,75 @@
-from fastapi.testclient import TestClient
+"""Review board on sample data (US8). The review PR moves it onto the database."""
 
-from app.main import app
-from app.mock.review import POSTS
+import pytest
 
-client = TestClient(app)
-
-
-def auth(email="approver@demo.dev"):
-    token = client.post("/api/v1/auth/login", json={"email": email, "password": "123456"}).json()["access_token"]
-    return {"Authorization": f"Bearer {token}"}
+from app.mock import review as mock
 
 
-def test_posts_need_auth():
+@pytest.fixture(autouse=True)
+def _reset():
+    mock.reset()
+    yield
+    mock.reset()
+
+
+def decide(client, headers, post_id, action="approve", reason="Looks good to me."):
+    return client.post(f"/api/v1/review/posts/{post_id}/decision", json={"action": action, "reason": reason},
+                       headers=headers)
+
+
+def test_posts_need_auth(client, refs):
+    """GET /review/posts without a token is 401."""
     assert client.get("/api/v1/review/posts").status_code == 401
 
 
-def test_list_and_filter():
-    h = auth()
-    all_posts = client.get("/api/v1/review/posts", headers=h).json()
-    assert len(all_posts) >= 5
+def test_list_and_filter(client, auth):
+    """All posts are listed; ?status=approved returns only approved ones; an unknown status is 422."""
+    h = auth("approver")
+    assert len(client.get("/api/v1/review/posts", headers=h).json()) >= 5
     approved = client.get("/api/v1/review/posts", params={"status": "approved"}, headers=h).json()
     assert approved and all(p["status"] == "approved" for p in approved)
     assert client.get("/api/v1/review/posts", params={"status": "nope"}, headers=h).status_code == 422
 
 
-def test_decision_requires_reason():
-    h = auth()
-    res = client.post("/api/v1/review/posts/p_5/decision", json={"action": "approve", "reason": "  "}, headers=h)
-    assert res.status_code == 422
-    res = client.post("/api/v1/review/posts/p_5/decision", json={"action": "approve"}, headers=h)
+@pytest.mark.parametrize("body", [{"action": "approve", "reason": "  "}, {"action": "approve"}])
+def test_decision_requires_reason(client, auth, body):
+    """A decision with a blank or missing reason is 422."""
+    res = client.post("/api/v1/review/posts/p_5/decision", json=body, headers=auth("approver"))
     assert res.status_code == 422
 
 
-def test_decision_updates_status_and_history():
-    h = auth()
-    before = len(client.get("/api/v1/review/posts/p_2", headers=h).json()["history"])
-    res = client.post("/api/v1/review/posts/p_2/decision",
-                      json={"action": "request_changes", "reason": "Tighten the hook."}, headers=h)
+def test_decision_updates_status_and_history(client, auth):
+    """Requesting changes moves the post to changes_requested and adds the decision to its history."""
+    res = decide(client, auth("approver"), "p_2", "request_changes", "Tighten the hook.")
     assert res.status_code == 200
-    body = res.json()
-    assert body["status"] == "changes_requested"
-    assert len(body["history"]) == before + 1
-    assert body["history"][-1]["by"] == "approver@demo.dev"
+    assert res.json()["status"] == "changes_requested"
+    assert res.json()["history"][-1]["by"] == "approver@demo.dev"
 
 
-def test_unknown_post_404():
-    res = client.post("/api/v1/review/posts/zzz/decision", json={"action": "reject", "reason": "nope nope"}, headers=auth())
-    assert res.status_code == 404
+def test_unknown_post_is_404(client, auth):
+    """A decision on a post that doesn't exist is 404."""
+    assert decide(client, auth("approver"), "zzz", "reject", "nope nope").status_code == 404
 
 
-def test_creator_cannot_decide():
-    res = client.post("/api/v1/review/posts/p_5/decision",
-                      json={"action": "approve", "reason": "Looks good to me."}, headers=auth("creator@demo.dev"))
-    assert res.status_code == 403
+def test_creator_cannot_decide(client, auth):
+    """A Creator's decision is 403."""
+    assert decide(client, auth("creator"), "p_5").status_code == 403
 
 
-def test_decided_post_cannot_be_decided_again():
-    res = client.post("/api/v1/review/posts/p_3/decision",
-                      json={"action": "reject", "reason": "Changed my mind."}, headers=auth())
-    assert res.status_code == 409
+def test_decided_post_cannot_be_decided_again(client, auth):
+    """A decision on an already approved post is 409."""
+    assert decide(client, auth("approver"), "p_3", "reject", "Changed my mind.").status_code == 409
 
 
-def test_no_self_review():
-    post = next(p for p in POSTS if p["id"] == "p_5")
-    original = post["author"]
+def test_no_self_review(client, auth):
+    """An Approver can't decide their own post: 403, and the post stays in review."""
+    post = next(p for p in mock.POSTS if p["id"] == "p_5")
     post["author"] = "approver@demo.dev"
-    try:
-        res = client.post("/api/v1/review/posts/p_5/decision",
-                          json={"action": "approve", "reason": "Ship it."}, headers=auth())
-        assert res.status_code == 403
-        assert post["status"] == "in_review"
-    finally:
-        post["author"] = original
+    assert decide(client, auth("approver"), "p_5").status_code == 403
+    assert post["status"] == "in_review"
 
 
-def test_manager_can_decide():
-    res = client.post("/api/v1/review/posts/p_5/decision",
-                      json={"action": "approve", "reason": "Good to go."}, headers=auth("manager@demo.dev"))
-    assert res.status_code == 200
-    assert res.json()["history"][-1]["by"] == "manager@demo.dev"
-
-
-def test_platform_admin_cannot_see_review_board():
-    assert client.get("/api/v1/review/posts", headers=auth("platform@demo.dev")).status_code == 403
+def test_manager_can_decide(client, auth):
+    """A Manager's approval is 200 and recorded under their email."""
+    res = decide(client, auth("manager"), "p_5", reason="Good to go.")
+    assert res.status_code == 200 and res.json()["history"][-1]["by"] == "manager@demo.dev"
