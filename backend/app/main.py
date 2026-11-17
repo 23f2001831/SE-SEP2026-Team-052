@@ -1,13 +1,15 @@
 """The Vibe Studio API: every route lives under /api/v1."""
 
+import importlib
 import logging
+import pkgutil
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import inspect
 
-from app.api.v1 import admin, auth, calendar, campaigns, insights, review, team
+import app.api.v1 as api_v1
 from app.core.config import settings
 from app.db import engine, get_db
 
@@ -39,8 +41,13 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-for module in (auth, campaigns, review, calendar, insights, team, admin):
-    app.include_router(module.router)
+# Every module in app/api/v1 that defines `router` is served, in alphabetical
+# order. Adding an endpoint module needs no change here, so parallel PRs
+# don't collide on this file.
+for info in sorted(pkgutil.iter_modules(api_v1.__path__), key=lambda m: m.name):
+    module = importlib.import_module(f"{api_v1.__name__}.{info.name}")
+    if hasattr(module, "router"):
+        app.include_router(module.router)
 
 
 @app.get("/health", tags=["health"], summary="Liveness check")
