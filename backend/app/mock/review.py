@@ -1,5 +1,6 @@
-"""Mock review-board posts. In-memory only; resets on restart."""
+"""Sample review-board posts. In-memory only; resets on restart. Replaced by the review PR."""
 
+import copy
 from datetime import datetime, timedelta, timezone
 
 
@@ -7,7 +8,7 @@ def _ago(hours: float) -> str:
     return (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
 
 
-POSTS: list[dict] = [
+_DEFAULT_POSTS: list[dict] = [
     {"id": "p_2", "campaign_id": "c_1", "campaign_title": "Spring launch", "channel": "linkedin",
      "status": "in_review", "author": "creator@demo.dev",
      "body": "We're thrilled to unveil our spring line. Fresh fits, softer fabrics and a palette that feels like the first warm day of the year.",
@@ -37,3 +38,9 @@ POSTS: list[dict] = [
                   "reason": "No actual story or customer here; pick a real spotlight.",
                   "by": "manager@demo.dev", "at": _ago(48)}]},
 ]
+
+POSTS: list[dict] = copy.deepcopy(_DEFAULT_POSTS)
+
+
+def reset() -> None:
+    POSTS[:] = copy.deepcopy(_DEFAULT_POSTS)

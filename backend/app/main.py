@@ -1,33 +1,48 @@
-import os
+"""The Vibe Studio API: every route lives under /api/v1."""
+
+import logging
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import inspect
 
-from app.api.v1.router import router
-from app.api.v1.review import router as review_router
-from app.api.v1.calendar import router as calendar_router
-from app.api.v1.insights import router as insights_router
-from app.api.v1.team import router as team_router
-from app.api.v1.admin import router as admin_router
+from app.api.v1 import admin, auth, calendar, campaigns, insights, review, team
+from app.core.config import settings
+from app.db import engine, get_db
 
-app = FastAPI(title="Vibe Studio API (skeleton)")
+log = logging.getLogger("uvicorn.error")
+
+
+@asynccontextmanager
+async def lifespan(api: FastAPI):
+    # Tests swap in their own database, so only the real one is checked.
+    if get_db not in api.dependency_overrides and "users" not in inspect(engine).get_table_names():
+        log.error("The database has no tables yet. Run `alembic upgrade head` (and `python -m app.seed` "
+                  "for demo data) in the backend folder, then restart.")
+    yield
+
+
+app = FastAPI(
+    lifespan=lifespan,
+    title="Vibe Studio API",
+    version="0.3.0",
+    description="AI-assisted multi-channel content with human review. Sign in with /api/v1/auth/login and send "
+                "the access token as `Authorization: Bearer <token>`.",
+)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=os.getenv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(","),
+    allow_origins=settings.cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-app.include_router(router)
-app.include_router(review_router)
-app.include_router(calendar_router)
-app.include_router(insights_router)
-app.include_router(team_router)
-app.include_router(admin_router)
+for module in (auth, campaigns, review, calendar, insights, team, admin):
+    app.include_router(module.router)
 
 
-@app.get("/health")
+@app.get("/health", tags=["health"], summary="Liveness check")
 def health():
     return {"status": "ok"}
