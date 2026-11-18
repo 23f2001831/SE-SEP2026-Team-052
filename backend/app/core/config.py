@@ -16,9 +16,35 @@ BACKEND_DIR = Path(__file__).resolve().parents[2]
 DEV_SECRET = "dev-only-secret-change-me-before-deploying-0123456789"
 
 
+# Drivers this app doesn't install, mapped to the ones it does. The app is
+# synchronous: PostgreSQL goes through psycopg 3 and SQLite through the
+# standard library, whatever an older .env (such as the asyncpg one from the
+# test-demo scaffold) says.
+DRIVER_FOR_SCHEME = {
+    "postgres": "postgresql+psycopg",
+    "postgresql": "postgresql+psycopg",
+    "postgresql+asyncpg": "postgresql+psycopg",
+    "postgresql+psycopg2": "postgresql+psycopg",
+    "postgresql+pg8000": "postgresql+psycopg",
+    "sqlite+aiosqlite": "sqlite",
+    "sqlite+pysqlite": "sqlite",
+}
+
+
+def database_url(raw: str) -> str:
+    """``raw`` with its driver swapped for one the app has installed (see DRIVER_FOR_SCHEME)."""
+    scheme, sep, rest = raw.partition("://")
+    if not sep:
+        return raw
+    return f"{DRIVER_FOR_SCHEME.get(scheme.lower(), scheme)}://{rest}"
+
+
 def _load_dotenv(path: Path) -> None:
-    """Read KEY=VALUE lines from backend/.env without overriding real env vars."""
-    if not path.is_file():
+    """Read KEY=VALUE lines from backend/.env without overriding real env vars.
+
+    Skipped when IGNORE_DOTENV=1, which the tests set so a local .env can't change them.
+    """
+    if os.getenv("IGNORE_DOTENV") == "1" or not path.is_file():
         return
     for line in path.read_text(encoding="utf-8").splitlines():
         line = line.strip()
@@ -81,7 +107,7 @@ def load_settings() -> Settings:
     _load_dotenv(BACKEND_DIR / ".env")
     settings = Settings(
         app_env=_str("APP_ENV", "development").lower(),
-        database_url=_str("DATABASE_URL", f"sqlite:///{BACKEND_DIR / 'vibe.db'}"),
+        database_url=database_url(_str("DATABASE_URL", f"sqlite:///{BACKEND_DIR / 'vibe.db'}")),
         secret_key=_str("SECRET_KEY", DEV_SECRET),
         access_token_minutes=_int("ACCESS_TOKEN_MINUTES", 30),
         refresh_token_days=_int("REFRESH_TOKEN_DAYS", 14),
