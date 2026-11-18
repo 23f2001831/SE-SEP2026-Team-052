@@ -1,5 +1,7 @@
 """Settings: database drivers the app can use, and backend/.env handling."""
 
+import os
+
 import pytest
 
 from app.core import config
@@ -25,3 +27,21 @@ def test_settings_swap_an_asyncpg_url(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://postgres:postgres@localhost:5432/studio")
     assert config.load_settings().database_url == "postgresql+psycopg://postgres:postgres@localhost:5432/studio"
 
+
+def test_dotenv_fills_gaps_but_never_overrides(tmp_path, monkeypatch):
+    """A .env value is used only when the variable isn't already set, and not at all with IGNORE_DOTENV=1."""
+    env = tmp_path / ".env"
+    env.write_text("# comment\nINVITE_DAYS=3\nGROQ_MODEL='from-file'\n", encoding="utf-8")
+    monkeypatch.setenv("GROQ_MODEL", "from-shell")
+    monkeypatch.setenv("INVITE_DAYS", "7")
+    monkeypatch.delenv("INVITE_DAYS")  # unset now, and unset again after the test
+
+    monkeypatch.setenv("IGNORE_DOTENV", "1")
+    config._load_dotenv(env)
+    assert "INVITE_DAYS" not in os.environ
+
+    monkeypatch.setenv("IGNORE_DOTENV", "0")
+    config._load_dotenv(env)
+    monkeypatch.setenv("IGNORE_DOTENV", "1")  # so load_settings doesn't read the real backend/.env
+    settings = config.load_settings()
+    assert settings.invite_days == 3 and settings.provider_models["groq"] == "from-shell"

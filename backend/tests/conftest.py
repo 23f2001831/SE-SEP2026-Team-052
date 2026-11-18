@@ -24,14 +24,28 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fastapi.testclient import TestClient
-from sqlalchemy.orm import Session, sessionmaker
-from sqlalchemy.pool import StaticPool
 
-from app.db import get_db, make_engine
-from app.main import app
-from app.models import Base
-from app.seed import SeedRefs, seed
+# The tests use their own settings, never backend/.env or the shell's: a local
+# .env (a PostgreSQL URL, real model keys) must not change what they do. This
+# runs before the app is imported, because the app reads its settings then.
+SETTINGS_ENV = (
+    "APP_ENV", "DATABASE_URL", "SECRET_KEY", "ACCESS_TOKEN_MINUTES", "REFRESH_TOKEN_DAYS", "INVITE_DAYS",
+    "CORS_ORIGINS", "UPLOAD_DIR", "MAX_LOGO_BYTES", "LLM_PROVIDERS", "LLM_TIMEOUT_SECONDS",
+    "OPENROUTER_API_KEY", "OPENROUTER_MODEL", "GROQ_API_KEY", "GROQ_MODEL", "GEMINI_API_KEY", "GEMINI_MODEL",
+)
+for _name in SETTINGS_ENV:
+    os.environ.pop(_name, None)
+os.environ["IGNORE_DOTENV"] = "1"
+os.environ["DATABASE_URL"] = "sqlite://"  # in memory; each test gets its own database from the fixtures below
+
+from fastapi.testclient import TestClient  # noqa: E402
+from sqlalchemy.orm import Session, sessionmaker  # noqa: E402
+from sqlalchemy.pool import StaticPool  # noqa: E402
+
+from app.db import get_db, make_engine  # noqa: E402
+from app.main import app  # noqa: E402
+from app.models import Base  # noqa: E402
+from app.seed import SeedRefs, seed  # noqa: E402
 
 AS_HEADER = "X-Test-As"  # who a request is made as, for the table; ignored by the API
 
