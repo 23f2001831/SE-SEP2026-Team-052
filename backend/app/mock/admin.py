@@ -1,6 +1,8 @@
-"""In-memory mock workspace settings for the admin tab."""
+"""In-memory sample workspace settings for the admin tab, one copy per workspace."""
 
 import copy
+
+from app.mock import is_demo_workspace
 
 DEFAULT_SETTINGS: dict = {
     "workspace": {"name": "Vibe Studio", "approval_mode": "single", "region": "eu-west", "plan": "pro"},
@@ -19,9 +21,24 @@ DEFAULT_SETTINGS: dict = {
     ],
 }
 
-SETTINGS: dict = copy.deepcopy(DEFAULT_SETTINGS)
+# Settings per workspace id; the brand-kit PR moves them onto the database.
+SETTINGS: dict[int, dict] = {}
+
+
+def settings_for(workspace_id: int, workspace_name: str) -> dict:
+    """The demo workspace starts from the sample settings; any other starts blank."""
+    if workspace_id not in SETTINGS:
+        if is_demo_workspace(workspace_id):
+            settings = copy.deepcopy(DEFAULT_SETTINGS)
+        else:
+            settings = {
+                "workspace": {"name": workspace_name, "approval_mode": "single", "region": "eu-west", "plan": "starter"},
+                "brand": {"name": workspace_name, "tone": "", "hashtags": [], "banned_words": [], "palette": []},
+                "socials": [{"id": c, "handle": "", "connected": False} for c in ("linkedin", "instagram", "facebook")],
+            }
+        SETTINGS[workspace_id] = settings
+    return SETTINGS[workspace_id]
 
 
 def reset() -> None:
     SETTINGS.clear()
-    SETTINGS.update(copy.deepcopy(DEFAULT_SETTINGS))

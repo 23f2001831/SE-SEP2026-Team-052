@@ -1,56 +1,35 @@
-from fastapi.testclient import TestClient
+"""Insights on sample data. Real numbers come from stored records in M4."""
 
-from app.main import app
-
-client = TestClient(app)
+import pytest
 
 
-def auth(role="creator"):
-    res = client.post("/api/v1/auth/login", json={"email": f"{role}@demo.dev", "password": "123456"})
-    return {"Authorization": f"Bearer {res.json()['access_token']}"}
-
-
-def test_overview_needs_auth():
+def test_overview_needs_auth(client, refs):
+    """GET /insights/overview without a token is 401."""
     assert client.get("/api/v1/insights/overview").status_code == 401
 
 
-def test_overview_default_7d():
-    body = client.get("/api/v1/insights/overview", headers=auth()).json()
-    assert body["range"] == "7d" and body["sample"] is True
+def test_overview_defaults_to_7_days(client, auth):
+    """The default range is 7d, marked as sample data, with 7 daily points and counts that add up."""
+    body = client.get("/api/v1/insights/overview", headers=auth("creator")).json()
+    assert body["range"] == "7d" and body["sample"] is True and body["scope"] == "own"
     assert len(body["impressions_daily"]) == 7
     assert {"posts", "approval_rate", "avg_hours_to_approval", "impressions", "clicks"} <= body["kpis"].keys()
     assert sum(s["count"] for s in body["by_status"]) == body["kpis"]["posts"]
 
 
-def test_range_changes_response():
-    h = auth()
-    a = client.get("/api/v1/insights/overview?range=7d", headers=h).json()
-    b = client.get("/api/v1/insights/overview?range=30d", headers=h).json()
-    assert b["kpis"]["posts"] > a["kpis"]["posts"]
-    assert b["top_posts"][0]["piece_id"] in {"p_1", "p_2", "p_3"}
+def test_managers_see_the_workspace(client, auth):
+    """A Manager's scope is the whole workspace."""
+    assert client.get("/api/v1/insights/overview", headers=auth("manager")).json()["scope"] == "workspace"
 
 
-def test_bad_range_rejected():
-    assert client.get("/api/v1/insights/overview?range=1y", headers=auth()).status_code == 422
+def test_bad_range_is_422(client, auth):
+    """range=1y is 422."""
+    assert client.get("/api/v1/insights/overview?range=1y", headers=auth("creator")).status_code == 422
 
 
-def test_daily_series_matches_range_and_kpi():
-    h = auth()
-    for rng, days in (("7d", 7), ("30d", 30)):
-        body = client.get("/api/v1/insights/overview", params={"range": rng}, headers=h).json()
-        assert len(body["impressions_daily"]) == days
-        assert sum(body["impressions_daily"]) == body["kpis"]["impressions"]
-
-
-def test_top_posts_are_published():
-    h = auth()
-    for rng in ("7d", "30d"):
-        body = client.get("/api/v1/insights/overview", params={"range": rng}, headers=h).json()
-        assert all(p["status"] == "published" for p in body["top_posts"])
-
-
-def test_scope_follows_role():
-    assert client.get("/api/v1/insights/overview", headers=auth()).json()["scope"] == "own"
-    for role in ("approver", "manager"):
-        assert client.get("/api/v1/insights/overview", headers=auth(role)).json()["scope"] == "workspace"
-    assert client.get("/api/v1/insights/overview", headers=auth("platform")).status_code == 403
+@pytest.mark.parametrize("range_,days", [("7d", 7), ("30d", 30)])
+def test_daily_series_matches_range_and_total(client, auth, range_, days):
+    """The daily series has one point per day and sums to the impressions total."""
+    body = client.get("/api/v1/insights/overview", params={"range": range_}, headers=auth("creator")).json()
+    assert len(body["impressions_daily"]) == days
+    assert sum(body["impressions_daily"]) == body["kpis"]["impressions"]

@@ -1,13 +1,13 @@
 from datetime import date, datetime, time, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from app import store
-from app.api.v1.router import require_member, require_roles
+from app.core.deps import Actor, Member, require_roles
 from app.mock import calendar as mock
+from app.mock import is_demo_workspace
 
-router = APIRouter(prefix="/api/v1/calendar")
+router = APIRouter(prefix="/api/v1/calendar", tags=["calendar"])
 
 
 class ScheduleIn(BaseModel):
@@ -16,41 +16,48 @@ class ScheduleIn(BaseModel):
     hour: int = Field(default=10, ge=0, le=23)
 
 
+def _posts(actor: Actor) -> list[dict]:
+    return mock.POSTS if is_demo_workspace(actor.workspace_id) else []
+
+
+def _events(actor: Actor) -> list[dict]:
+    return mock.EVENTS if is_demo_workspace(actor.workspace_id) else []
+
+
 def _month_key(iso: str) -> str:
     return iso[:7]
 
 
 @router.get("")
-def month(month: str | None = Query(default=None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$"), _: dict = Depends(require_member)):
+def month(actor: Member, month: str | None = Query(default=None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$")):
     """Posts and events for a month (YYYY-MM, default current month)."""
     key = month or date.today().isoformat()[:7]
     return {
         "month": key,
-        "posts": [p for p in mock.POSTS if p["scheduled_at"] and _month_key(p["scheduled_at"]) == key],
-        "events": [e for e in mock.EVENTS if _month_key(e["date"]) == key],
+        "posts": [p for p in _posts(actor) if p["scheduled_at"] and _month_key(p["scheduled_at"]) == key],
+        "events": [e for e in _events(actor) if _month_key(e["date"]) == key],
     }
 
 
 @router.get("/upcoming")
-def upcoming(limit: int = Query(default=6, ge=1, le=50), _: dict = Depends(require_member)):
+def upcoming(actor: Member, limit: int = Query(default=6, ge=1, le=50)):
     now = datetime.now(timezone.utc).isoformat()
-    future = sorted((p for p in mock.POSTS if p["scheduled_at"] and p["scheduled_at"] >= now),
+    future = sorted((p for p in _posts(actor) if p["scheduled_at"] and p["scheduled_at"] >= now),
                     key=lambda p: p["scheduled_at"])
     return future[:limit]
 
 
 @router.get("/unscheduled")
-def unscheduled(_: dict = Depends(require_member)):
-    return [p for p in mock.POSTS if p["status"] == "approved" and not p["scheduled_at"]]
+def unscheduled(actor: Member):
+    return [p for p in _posts(actor) if p["status"] == "approved" and not p["scheduled_at"]]
 
 
 @router.post("/schedule")
-def schedule(body: ScheduleIn, user: dict = Depends(require_roles("creator", "manager"))):
-    post = next((p for p in mock.POSTS if p["id"] == body.post_id), None)
+def schedule(body: ScheduleIn, actor: Actor = require_roles("creator", "manager")):
+    post = next((p for p in _posts(actor) if p["id"] == body.post_id), None)
     if not post:
         raise HTTPException(404, "Post not found")
-    campaign = next((c for c in store.CAMPAIGNS if c["id"] == post["campaign_id"]), None)
-    if user["role"] == "creator" and (campaign is None or campaign["owner_id"] != user["id"]):
+    if actor.role == "creator" and post["owner"] != actor.email:
         raise HTTPException(403, "Creators can only schedule posts from their own campaigns")
     if post["status"] != "approved" or post["scheduled_at"]:
         raise HTTPException(409, "Only approved, unscheduled posts can be scheduled")

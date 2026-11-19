@@ -35,6 +35,15 @@ Updated at each submission, after the tag is pushed.
 
 | Commit | Branch | Author | Co-authors | PR | Message |
 |---|---|---|---|---|---|
+| `7d3ce86` | `feat/m3/auth-access` | Raunak Dey | — | #23 | refactor(m3): serve every router module in app/api/v1 automatically |
+| `e642056` | `feat/m3/auth-access` | Raunak Dey | — | #23 | docs(m3): run the API on a database, with migrations and the seed |
+| `ae428b5` | `feat/m3/auth-access` | Raunak Dey | — | #23 | test(m3): tab tests run on the seeded database |
+| `14834a8` | `feat/m3/auth-access` | Raunak Dey | — | #23 | test(m3): every route checked for workspace isolation and sign-in |
+| `5197bfb` | `feat/m3/auth-access` | Raunak Dey | — | #23 | test(m3): sign-up, sign-in, tokens and suspension |
+| `805eada` | `feat/m3/auth-access` | Raunak Dey | — | #23 | refactor(m3): existing routes use the database-backed caller |
+| `c4d7063` | `feat/m3/auth-access` | Raunak Dey | — | #23 | feat(m3): sign-up, sign-in, refresh and sign-out on the database |
+| `ca035b8` | `feat/m3/auth-access` | Raunak Dey | — | #23 | feat(m3): access policy for members, roles and the platform admin |
+| `0dbdc60` | `feat/m3/auth-access` | Raunak Dey | — | #23 | feat(m3): signed access tokens and single-use refresh tokens |
 | `d378660` | `feat/m3/database` | Raunak Dey | — | #22 | test(m3): tests ignore backend/.env and the shell's settings |
 | `b286031` | `feat/m3/database` | Raunak Dey | — | #22 | fix(m3): map async and legacy database drivers to psycopg |
 | `024c14d` | `feat/m3/database` | Raunak Dey | — | #22 | ci(m3): run migrations, the seed and the tests on PostgreSQL |

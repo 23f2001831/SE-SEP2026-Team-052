@@ -58,3 +58,17 @@ def overview(range_: str) -> dict:
         "impressions_daily": _SPARK[range_],
         "top_posts": _TOP[range_],
     }
+
+
+def empty(range_: str) -> dict:
+    """The same shape with no activity, for workspaces without sample data."""
+    days = 7 if range_ == "7d" else 30
+    return {
+        "range": range_,
+        "sample": True,
+        "kpis": {"posts": 0, "approval_rate": 0, "avg_hours_to_approval": 0, "impressions": 0, "clicks": 0},
+        "by_status": [],
+        "by_channel": [],
+        "impressions_daily": [0] * days,
+        "top_posts": [],
+    }

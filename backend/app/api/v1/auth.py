@@ -1,0 +1,141 @@
+"""Sign-up, sign-in, token refresh, sign-out and the current user (US11)."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, HTTPException, Request, Response
+from sqlalchemy import select, update
+
+from app.core.config import settings
+from app.core.deps import DB, CurrentUser, Member
+from app.core.errors import errors
+from app.core.passwords import hash_password, needs_rehash, verify_password
+from app.core.rate_limit import login_failures
+from app.core.security import create_access_token, hash_token, new_secret_token, refresh_expiry
+from app.models import BrandKit, Membership, RefreshToken, User, Workspace, utcnow
+from app.schemas.auth import LoginIn, RefreshIn, RegisterIn, TokenOut, UserOut, WorkspaceOut, user_out
+from app.services.audit import record
+
+router = APIRouter(prefix="/api/v1", tags=["auth"])
+
+US11 = {"x-user-stories": ["US11"]}
+
+
+def _issue(db, user: User) -> TokenOut:
+    refresh = new_secret_token()
+    db.add(RefreshToken(user_id=user.id, token_hash=hash_token(refresh), expires_at=refresh_expiry()))
+    db.commit()
+    return TokenOut(
+        access_token=create_access_token(user.id),
+        refresh_token=refresh,
+        expires_in=settings.access_token_minutes * 60,
+        user=user_out(user),
+    )
+
+
+def _check_can_sign_in(user: User) -> None:
+    if user.status != "active":
+        raise HTTPException(403, "This account is suspended")
+    if not user.is_platform_admin and user.memberships and all(
+        m.workspace.status != "active" for m in user.memberships
+    ):
+        raise HTTPException(403, "This workspace is suspended")
+
+
+@router.post(
+    "/auth/register", status_code=201, response_model=TokenOut, responses=errors(409), openapi_extra=US11,
+    summary="Create an account and a new workspace",
+    description="Signing up creates a new workspace with you as its Manager, plus an empty brand kit. "
+                "Approvers and creators join an existing workspace through a Manager's invite instead.",
+)
+def register(body: RegisterIn, db: DB):
+    email = body.email.lower()
+    if db.scalar(select(User.id).where(User.email == email)) is not None:
+        raise HTTPException(409, "Email already registered")
+    name = body.name or email.split("@")[0]
+    workspace = Workspace(
+        name=body.workspace_name or f"{name}'s workspace",
+        socials=[{"id": c, "handle": "", "connected": False} for c in ("linkedin", "instagram", "facebook")],
+    )
+    user = User(email=email, name=name, hashed_password=hash_password(body.password))
+    db.add_all([workspace, user])
+    db.add(Membership(user=user, workspace=workspace, role="manager"))
+    db.add(BrandKit(workspace=workspace, name=workspace.name))
+    db.flush()
+    record(db, user, "created workspace", workspace_id=workspace.id, target=workspace.name)
+    return _issue(db, user)
+
+
+@router.post(
+    "/auth/login", response_model=TokenOut, responses=errors(401, 403, 429), openapi_extra=US11,
+    summary="Sign in with email and password",
+    description="Returns a short-lived access token and a refresh token. After 5 failed attempts for one "
+                "email from one address within 15 minutes, sign-in is refused with 429 until the window passes.",
+)
+def login(body: LoginIn, request: Request, db: DB):
+    email = body.email.lower()
+    key = f"{email}|{request.client.host if request.client else '-'}"
+    wait = login_failures.retry_after(key)
+    if wait:
+        raise HTTPException(429, f"Too many failed sign-ins. Try again in {wait} seconds.",
+                            headers={"Retry-After": str(wait)})
+    user = db.scalar(select(User).where(User.email == email))
+    if user is None or not verify_password(body.password, user.hashed_password):
+        login_failures.fail(key)
+        raise HTTPException(401, "Invalid email or password")
+    _check_can_sign_in(user)
+    login_failures.clear(key)
+    if needs_rehash(user.hashed_password):
+        user.hashed_password = hash_password(body.password)
+    return _issue(db, user)
+
+
+@router.post(
+    "/auth/refresh", response_model=TokenOut, responses=errors(401, 403), openapi_extra=US11,
+    summary="Swap a refresh token for new tokens",
+    description="Each refresh token works once and is replaced. Presenting one that was already used "
+                "signs the user out everywhere, because it may have been stolen.",
+)
+def refresh(body: RefreshIn, db: DB):
+    now = utcnow()
+    row = db.scalar(select(RefreshToken).where(RefreshToken.token_hash == hash_token(body.refresh_token)))
+    if row is None or row.expires_at <= now:
+        raise HTTPException(401, "Your session has expired; sign in again")
+    if row.revoked_at is not None:
+        db.execute(update(RefreshToken).where(RefreshToken.user_id == row.user_id,
+                                              RefreshToken.revoked_at.is_(None)).values(revoked_at=now))
+        db.commit()
+        raise HTTPException(401, "This session was already used; sign in again")
+    user = db.get(User, row.user_id)
+    _check_can_sign_in(user)
+    row.revoked_at = now
+    return _issue(db, user)
+
+
+@router.post(
+    "/auth/logout", status_code=204, response_class=Response, openapi_extra=US11,
+    summary="Sign out",
+    description="Revokes the refresh token. The access token stops working when it expires. "
+                "Always answers 204, so it can't be used to test whether a token exists.",
+)
+def logout(body: RefreshIn, db: DB):
+    row = db.scalar(select(RefreshToken).where(RefreshToken.token_hash == hash_token(body.refresh_token)))
+    if row is not None and row.revoked_at is None:
+        row.revoked_at = utcnow()
+        db.commit()
+    return Response(status_code=204)
+
+
+@router.get(
+    "/auth/me", response_model=UserOut, responses=errors(401, 403), openapi_extra=US11,
+    summary="The signed-in user, with their role and workspace",
+)
+def me(user: CurrentUser):
+    return user_out(user)
+
+
+@router.get(
+    "/workspace", response_model=WorkspaceOut, responses=errors(401, 403), openapi_extra=US11,
+    summary="The caller's workspace and its generation quota",
+)
+def workspace(actor: Member):
+    return actor.workspace

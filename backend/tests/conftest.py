@@ -5,6 +5,9 @@ Fixtures
              TEST_DATABASE_URL when set, which CI points at PostgreSQL)
     refs     the demo world from app.seed, added to that database; its ids by name
     client   a TestClient whose requests use that same database
+    auth     auth("manager") gives headers signed in as that seeded person
+             (keys from app.seed.PEOPLE: creator, approver, manager, platform,
+             maya, dev, lena, omar)
 
 Test-case table
     Every test's docstring states the expected result. Run pytest with
@@ -42,10 +45,12 @@ from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy.orm import Session, sessionmaker  # noqa: E402
 from sqlalchemy.pool import StaticPool  # noqa: E402
 
+from app.core.rate_limit import login_failures  # noqa: E402
+from app.core.security import create_access_token  # noqa: E402
 from app.db import get_db, make_engine  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import Base  # noqa: E402
-from app.seed import SeedRefs, seed  # noqa: E402
+from app.seed import PEOPLE, SeedRefs, seed  # noqa: E402
 
 AS_HEADER = "X-Test-As"  # who a request is made as, for the table; ignored by the API
 
@@ -95,6 +100,24 @@ def client(session_factory, request) -> Iterator[TestClient]:
     with RecordingClient(_RouteCapture(app, calls), calls) as test_client:
         yield test_client
     app.dependency_overrides.pop(get_db, None)
+
+
+@pytest.fixture
+def auth(refs):
+    emails = {key: email for key, email, *_ in PEOPLE}
+
+    def headers(key: str) -> dict[str, str]:
+        token = create_access_token(refs.users[key])
+        return {"Authorization": f"Bearer {token}", AS_HEADER: emails[key]}
+
+    return headers
+
+
+@pytest.fixture(autouse=True)
+def _fresh_login_limiter():
+    login_failures.clear()
+    yield
+    login_failures.clear()
 
 
 # ---------- recording requests for the test-case table ----------

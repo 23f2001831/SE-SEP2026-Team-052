@@ -14,28 +14,28 @@ def _at(day: date, hour: int, minute: int = 0) -> str:
 def _build(today: date) -> tuple[list[dict], list[dict]]:
     d = lambda n: today + timedelta(days=n)  # noqa: E731
     posts = [
-        {"id": "cp_1", "piece_id": "p_1", "campaign_id": "c_1", "channel": "blog", "status": "scheduled",
+        {"id": "cp_1", "owner": "creator@demo.dev", "piece_id": "p_1", "campaign_id": "c_1", "channel": "blog", "status": "scheduled",
          "title": "Spring collection deep dive", "scheduled_at": _at(d(2), 9)},
-        {"id": "cp_2", "piece_id": "p_2", "campaign_id": "c_1", "channel": "linkedin", "status": "scheduled",
+        {"id": "cp_2", "owner": "creator@demo.dev", "piece_id": "p_2", "campaign_id": "c_1", "channel": "linkedin", "status": "scheduled",
          "title": "We're unveiling our spring line", "scheduled_at": _at(d(3), 14, 30)},
-        {"id": "cp_3", "piece_id": None, "campaign_id": "c_1", "channel": "instagram", "status": "scheduled",
+        {"id": "cp_3", "owner": "creator@demo.dev", "piece_id": None, "campaign_id": "c_1", "channel": "instagram", "status": "scheduled",
          "title": "Lookbook carousel drop", "scheduled_at": _at(d(3), 18)},
-        {"id": "cp_4", "piece_id": None, "campaign_id": "c_2", "channel": "email", "status": "published",
+        {"id": "cp_4", "owner": "creator@demo.dev", "piece_id": None, "campaign_id": "c_2", "channel": "email", "status": "published",
          "title": "October customer roundup", "scheduled_at": _at(d(-4), 8)},
-        {"id": "cp_5", "piece_id": None, "campaign_id": "c_2", "channel": "linkedin", "status": "published",
+        {"id": "cp_5", "owner": "creator@demo.dev", "piece_id": None, "campaign_id": "c_2", "channel": "linkedin", "status": "published",
          "title": "Spotlight: how Nimbus plans a quarter", "scheduled_at": _at(d(-2), 11)},
-        {"id": "cp_6", "piece_id": None, "campaign_id": "c_1", "channel": "x", "status": "scheduled",
+        {"id": "cp_6", "owner": "creator@demo.dev", "piece_id": None, "campaign_id": "c_1", "channel": "x", "status": "scheduled",
          "title": "Countdown thread, 3 days to go", "scheduled_at": _at(d(6), 16)},
-        {"id": "cp_7", "piece_id": None, "campaign_id": "c_2", "channel": "blog", "status": "scheduled",
+        {"id": "cp_7", "owner": "creator@demo.dev", "piece_id": None, "campaign_id": "c_2", "channel": "blog", "status": "scheduled",
          "title": "Behind the studio: our review flow", "scheduled_at": _at(d(10), 10)},
-        {"id": "cp_8", "piece_id": None, "campaign_id": "c_1", "channel": "facebook", "status": "scheduled",
+        {"id": "cp_8", "owner": "creator@demo.dev", "piece_id": None, "campaign_id": "c_1", "channel": "facebook", "status": "scheduled",
          "title": "Launch day live stream", "scheduled_at": _at(d(13), 17)},
         # Approved but not yet on the calendar: available to schedule.
-        {"id": "cp_9", "piece_id": "p_3", "campaign_id": "c_2", "channel": "email", "status": "approved",
+        {"id": "cp_9", "owner": "creator@demo.dev", "piece_id": "p_3", "campaign_id": "c_2", "channel": "email", "status": "approved",
          "title": "How Acme ships content 3x faster", "scheduled_at": None},
-        {"id": "cp_10", "piece_id": None, "campaign_id": "c_1", "channel": "instagram", "status": "approved",
+        {"id": "cp_10", "owner": "creator@demo.dev", "piece_id": None, "campaign_id": "c_1", "channel": "instagram", "status": "approved",
          "title": "Reel: unboxing the spring drop", "scheduled_at": None},
-        {"id": "cp_11", "piece_id": None, "campaign_id": "c_2", "channel": "linkedin", "status": "approved",
+        {"id": "cp_11", "owner": "creator@demo.dev", "piece_id": None, "campaign_id": "c_2", "channel": "linkedin", "status": "approved",
          "title": "Poll: what should we spotlight next?", "scheduled_at": None},
     ]
     events = [
@@ -50,3 +50,9 @@ def _build(today: date) -> tuple[list[dict], list[dict]]:
 
 
 POSTS, EVENTS = _build(date.today())
+
+
+def reset() -> None:
+    posts, events = _build(date.today())
+    POSTS[:] = posts
+    EVENTS[:] = events

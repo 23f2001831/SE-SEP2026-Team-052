@@ -1,12 +1,12 @@
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
-from app.api.v1.router import require_member, require_roles
+from app.core.deps import Actor, Member, require_roles
 from app.mock import admin as mock
 
-router = APIRouter(prefix="/api/v1/admin")
+router = APIRouter(prefix="/api/v1/admin", tags=["workspace settings"])
 
 
 class WorkspacePatch(BaseModel):
@@ -52,25 +52,25 @@ class SettingsPatch(BaseModel):
 
 
 # Workspace settings belong to the Manager; every member can read them.
-require_manager = require_roles("manager")
 
 
 @router.get("/settings")
-def get_settings(_: dict = Depends(require_member)):
-    return mock.SETTINGS
+def get_settings(actor: Member):
+    return mock.settings_for(actor.workspace_id, actor.workspace.name)
 
 
 @router.patch("/settings")
-def patch_settings(body: SettingsPatch, _: dict = Depends(require_manager)):
+def patch_settings(body: SettingsPatch, actor: Actor = require_roles("manager")):
+    settings = mock.settings_for(actor.workspace_id, actor.workspace.name)
     # Validate everything first so a bad social id leaves settings untouched.
-    by_id = {s["id"]: s for s in mock.SETTINGS["socials"]}
+    by_id = {s["id"]: s for s in settings["socials"]}
     for s in body.socials or []:
         if s.id not in by_id:
             raise HTTPException(404, f"Unknown social: {s.id}")
     if body.workspace:
-        mock.SETTINGS["workspace"].update(body.workspace.model_dump(exclude_none=True))
+        settings["workspace"].update(body.workspace.model_dump(exclude_none=True))
     if body.brand:
-        mock.SETTINGS["brand"].update(body.brand.model_dump(exclude_none=True))
+        settings["brand"].update(body.brand.model_dump(exclude_none=True))
     for s in body.socials or []:
         by_id[s.id]["connected"] = s.connected
-    return mock.SETTINGS
+    return settings
