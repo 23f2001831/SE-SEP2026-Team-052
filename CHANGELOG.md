@@ -56,6 +56,18 @@ Updated at each submission, after the tag is pushed.
 | `1a036bb` | `feat/m3/auth-access` | Raunak Dey | — | #23 | feat(m3): database models for workspaces, brand kits, campaigns and content |
 | `8ea4ae9` | `feat/m3/auth-access` | Raunak Dey | — | #23 | feat(m3): settings from the environment and a database session |
 | `8004a8a` | `feat/m3/auth-access` | Raunak Dey | — | #23 | build(m3): pin backend dependencies and add the database stack |
+| `d378660` | `feat/m3/database` | Raunak Dey | — | #22 | test(m3): tests ignore backend/.env and the shell's settings |
+| `b286031` | `feat/m3/database` | Raunak Dey | — | #22 | fix(m3): map async and legacy database drivers to psycopg |
+| `024c14d` | `feat/m3/database` | Raunak Dey | — | #22 | ci(m3): run migrations, the seed and the tests on PostgreSQL |
+| `b673c1c` | `feat/m3/database` | Raunak Dey | — | #22 | test(m3): brand check flags for words, length and hashtags |
+| `ad8c036` | `feat/m3/database` | Raunak Dey | — | #22 | test(m3): migration, constraints, cascades and the demo seed |
+| `f4e922d` | `feat/m3/database` | Raunak Dey | — | #22 | test(m3): fresh database per test and a recorder for the test-case table |
+| `6e1f2ee` | `feat/m3/database` | Raunak Dey | — | #22 | feat(m3): deterministic brand and channel check |
+| `e962d7b` | `feat/m3/database` | Raunak Dey | — | #22 | feat(m3): seed command with the demo workspaces, people and posts |
+| `a84bfb3` | `feat/m3/database` | Raunak Dey | — | #22 | feat(m3): Alembic migration for the initial schema |
+| `1a036bb` | `feat/m3/database` | Raunak Dey | — | #22 | feat(m3): database models for workspaces, brand kits, campaigns and content |
+| `8ea4ae9` | `feat/m3/database` | Raunak Dey | — | #22 | feat(m3): settings from the environment and a database session |
+| `8004a8a` | `feat/m3/database` | Raunak Dey | — | #22 | build(m3): pin backend dependencies and add the database stack |
 
 ### 2026-11-07
 
