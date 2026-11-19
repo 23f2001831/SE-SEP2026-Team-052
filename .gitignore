@@ -18,3 +18,4 @@ frontend/dist-ssr/
 # docker
 pgdata/
 backend/media/
+backend/uploads/

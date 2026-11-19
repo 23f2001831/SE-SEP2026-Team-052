@@ -1,0 +1,162 @@
+"""Campaigns and the content made from them: pieces, versions, comments, copilot chat."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import TYPE_CHECKING
+
+from sqlalchemy import CheckConstraint, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.models.base import Base, CreatedAt, utcnow
+
+if TYPE_CHECKING:
+    from app.models.brand import BrandKit, BrandLogo
+    from app.models.identity import User, Workspace
+
+CHANNELS = ("blog", "linkedin", "instagram", "facebook")
+PIECE_STATUSES = (
+    "draft",
+    "in_review",
+    "changes_requested",
+    "rejected",
+    "approved",
+    "scheduled",
+    "published",
+    "failed",
+)
+
+
+def _in(column: str, values: tuple[str, ...]) -> str:
+    return f"{column} IN ({', '.join(repr(v) for v in values)})"
+
+
+class Campaign(CreatedAt, Base):
+    """A campaign brief and the context kept with it."""
+
+    __tablename__ = "campaigns"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), index=True)
+    owner_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
+    brand_kit_id: Mapped[int | None] = mapped_column(ForeignKey("brand_kits.id", ondelete="SET NULL"))
+    logo_id: Mapped[int | None] = mapped_column(ForeignKey("brand_logos.id", ondelete="SET NULL"))
+    title: Mapped[str] = mapped_column(String(120))
+    brief: Mapped[str] = mapped_column(Text, default="")  # the goal: what the campaign is about
+    objectives: Mapped[str] = mapped_column(Text, default="")
+    audience: Mapped[str] = mapped_column(Text, default="")
+    offer: Mapped[str] = mapped_column(Text, default="")
+    cta: Mapped[str] = mapped_column(String(200), default="")
+    channels: Mapped[list] = mapped_column(default=list)
+    # {"headline": ..., "key_points": [...], "audience": ..., "cta": ...}; set by generation (M4)
+    core_message: Mapped[dict | None]
+    # Facts the creator pinned in the copilot, reused in every later generation (US12)
+    pinned: Mapped[list] = mapped_column(default=list)
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
+
+    workspace: Mapped[Workspace] = relationship()
+    owner: Mapped[User | None] = relationship()
+    brand_kit: Mapped[BrandKit | None] = relationship()
+    logo: Mapped[BrandLogo | None] = relationship()
+    pieces: Mapped[list[ContentPiece]] = relationship(
+        back_populates="campaign", cascade="all, delete-orphan", order_by="ContentPiece.id"
+    )
+    messages: Mapped[list[ChatMessage]] = relationship(
+        back_populates="campaign", cascade="all, delete-orphan", order_by="ChatMessage.id"
+    )
+
+
+class ChatMessage(CreatedAt, Base):
+    """One turn of the campaign copilot conversation."""
+
+    __tablename__ = "chat_messages"
+    __table_args__ = (CheckConstraint("role IN ('user', 'assistant')", name="role"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    campaign_id: Mapped[int] = mapped_column(ForeignKey("campaigns.id", ondelete="CASCADE"), index=True)
+    role: Mapped[str] = mapped_column(String(16))
+    content: Mapped[str] = mapped_column(Text)
+    author_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+    campaign: Mapped[Campaign] = relationship(back_populates="messages")
+
+
+class ContentPiece(CreatedAt, Base):
+    """One channel's post for a campaign. Its text lives in immutable versions."""
+
+    __tablename__ = "content_pieces"
+    __table_args__ = (
+        CheckConstraint(_in("channel", CHANNELS), name="channel"),
+        CheckConstraint(_in("status", PIECE_STATUSES), name="status"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    campaign_id: Mapped[int] = mapped_column(ForeignKey("campaigns.id", ondelete="CASCADE"), index=True)
+    channel: Mapped[str] = mapped_column(String(16))
+    status: Mapped[str] = mapped_column(String(24), default="draft", index=True)
+    current_version_id: Mapped[int | None] = mapped_column(
+        ForeignKey("content_versions.id", ondelete="SET NULL", use_alter=True)
+    )
+    options: Mapped[list] = mapped_column(default=list)  # the generated options to choose from
+    selected_option: Mapped[int | None]
+    submitted_at: Mapped[datetime | None]
+    scheduled_at: Mapped[datetime | None]
+
+    campaign: Mapped[Campaign] = relationship(back_populates="pieces")
+    versions: Mapped[list[ContentVersion]] = relationship(
+        back_populates="piece",
+        cascade="all, delete-orphan",
+        order_by="ContentVersion.number",
+        foreign_keys="ContentVersion.piece_id",
+    )
+    current_version: Mapped[ContentVersion | None] = relationship(foreign_keys=[current_version_id], post_update=True)
+    comments: Mapped[list[ReviewComment]] = relationship(
+        back_populates="piece", cascade="all, delete-orphan", order_by="ReviewComment.id"
+    )
+
+
+class ContentVersion(CreatedAt, Base):
+    """An immutable snapshot of a piece's text. Every change makes a new one."""
+
+    __tablename__ = "content_versions"
+    __table_args__ = (UniqueConstraint("piece_id", "number", name="uq_content_versions_piece_number"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    piece_id: Mapped[int] = mapped_column(ForeignKey("content_pieces.id", ondelete="CASCADE"), index=True)
+    number: Mapped[int]
+    body: Mapped[str] = mapped_column(Text)
+    note: Mapped[str] = mapped_column(String(80), default="")  # "option 1", "edited", "regenerated", ...
+    core_message: Mapped[dict | None]
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+    piece: Mapped[ContentPiece] = relationship(back_populates="versions", foreign_keys=[piece_id])
+    created_by: Mapped[User | None] = relationship()
+
+
+class ReviewComment(CreatedAt, Base):
+    """Feedback on a piece, attached to the version it was written about (US9)."""
+
+    __tablename__ = "review_comments"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    piece_id: Mapped[int] = mapped_column(ForeignKey("content_pieces.id", ondelete="CASCADE"), index=True)
+    version_id: Mapped[int | None] = mapped_column(ForeignKey("content_versions.id", ondelete="SET NULL"))
+    author_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    body: Mapped[str] = mapped_column(Text)
+
+    piece: Mapped[ContentPiece] = relationship(back_populates="comments")
+    version: Mapped[ContentVersion | None] = relationship()
+    author: Mapped[User | None] = relationship()
+
+
+class PublishAttempt(Base):
+    """One try at publishing a scheduled piece (the publisher is a mock until M5)."""
+
+    __tablename__ = "publish_attempts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    piece_id: Mapped[int] = mapped_column(ForeignKey("content_pieces.id", ondelete="CASCADE"), index=True)
+    publisher: Mapped[str] = mapped_column(String(32))
+    success: Mapped[bool]
+    response: Mapped[str] = mapped_column(Text, default="")
+    attempted_at: Mapped[datetime] = mapped_column(default=utcnow)

@@ -1,0 +1,138 @@
+"""Settings read from environment variables, with safe defaults for local work.
+
+Every setting has a default that runs the API on a laptop with no setup:
+a SQLite file next to the backend, and the offline "fake" model. Set the
+variables (or put them in backend/.env) to change that. ``APP_ENV=production``
+refuses to start with the development secret.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+DEV_SECRET = "dev-only-secret-change-me-before-deploying-0123456789"
+
+
+# Drivers this app doesn't install, mapped to the ones it does. The app is
+# synchronous: PostgreSQL goes through psycopg 3 and SQLite through the
+# standard library, whatever an older .env (such as the asyncpg one from the
+# test-demo scaffold) says.
+DRIVER_FOR_SCHEME = {
+    "postgres": "postgresql+psycopg",
+    "postgresql": "postgresql+psycopg",
+    "postgresql+asyncpg": "postgresql+psycopg",
+    "postgresql+psycopg2": "postgresql+psycopg",
+    "postgresql+pg8000": "postgresql+psycopg",
+    "sqlite+aiosqlite": "sqlite",
+    "sqlite+pysqlite": "sqlite",
+}
+
+
+def database_url(raw: str) -> str:
+    """``raw`` with its driver swapped for one the app has installed (see DRIVER_FOR_SCHEME)."""
+    scheme, sep, rest = raw.partition("://")
+    if not sep:
+        return raw
+    return f"{DRIVER_FOR_SCHEME.get(scheme.lower(), scheme)}://{rest}"
+
+
+def _load_dotenv(path: Path) -> None:
+    """Read KEY=VALUE lines from backend/.env without overriding real env vars.
+
+    Skipped when IGNORE_DOTENV=1, which the tests set so a local .env can't change them.
+    """
+    if os.getenv("IGNORE_DOTENV") == "1" or not path.is_file():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
+def _int(name: str, default: int) -> int:
+    raw = os.getenv(name)
+    if raw is None or raw.strip() == "":
+        return default
+    try:
+        return int(raw)
+    except ValueError as exc:
+        raise RuntimeError(f"{name} must be a whole number, got {raw!r}") from exc
+
+
+def _str(name: str, default: str) -> str:
+    """The variable's value, or ``default`` when it is unset or blank."""
+    return (os.getenv(name) or "").strip() or default
+
+
+def _list(name: str, default: str) -> list[str]:
+    return [item.strip() for item in _str(name, default).split(",") if item.strip()]
+
+
+@dataclass(frozen=True)
+class Settings:
+    app_env: str
+    database_url: str
+    secret_key: str
+    access_token_minutes: int
+    refresh_token_days: int
+    invite_days: int
+    cors_origins: list[str]
+    upload_dir: Path
+    max_logo_bytes: int
+    llm_providers: list[str]
+    llm_timeout_seconds: int
+    provider_keys: dict[str, str] = field(default_factory=dict)
+    provider_models: dict[str, str] = field(default_factory=dict)
+
+    @property
+    def is_production(self) -> bool:
+        return self.app_env == "production"
+
+    def problems(self) -> list[str]:
+        """Settings that are fine on a laptop but unsafe on a shared server."""
+        found = []
+        if self.secret_key == DEV_SECRET or len(self.secret_key) < 32:
+            found.append("SECRET_KEY is the development default or shorter than 32 characters")
+        if "*" in self.cors_origins:
+            found.append("CORS_ORIGINS allows every origin")
+        return found
+
+
+def load_settings() -> Settings:
+    _load_dotenv(BACKEND_DIR / ".env")
+    settings = Settings(
+        app_env=_str("APP_ENV", "development").lower(),
+        database_url=database_url(_str("DATABASE_URL", f"sqlite:///{BACKEND_DIR / 'vibe.db'}")),
+        secret_key=_str("SECRET_KEY", DEV_SECRET),
+        access_token_minutes=_int("ACCESS_TOKEN_MINUTES", 30),
+        refresh_token_days=_int("REFRESH_TOKEN_DAYS", 14),
+        invite_days=_int("INVITE_DAYS", 7),
+        cors_origins=_list("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"),
+        upload_dir=Path(_str("UPLOAD_DIR", str(BACKEND_DIR / "uploads"))),
+        max_logo_bytes=_int("MAX_LOGO_BYTES", 2 * 1024 * 1024),
+        # Tried in this order; providers without an API key are skipped, and
+        # "fake" (offline, deterministic) always answers last.
+        llm_providers=_list("LLM_PROVIDERS", "openrouter,groq,gemini"),
+        llm_timeout_seconds=_int("LLM_TIMEOUT_SECONDS", 30),
+        provider_keys={
+            "openrouter": _str("OPENROUTER_API_KEY", ""),
+            "groq": _str("GROQ_API_KEY", ""),
+            "gemini": _str("GEMINI_API_KEY", ""),
+        },
+        provider_models={
+            "openrouter": _str("OPENROUTER_MODEL", "meta-llama/llama-3.3-70b-instruct:free"),
+            "groq": _str("GROQ_MODEL", "llama-3.1-8b-instant"),
+            "gemini": _str("GEMINI_MODEL", "gemini-2.0-flash"),
+        },
+    )
+    if settings.is_production and settings.problems():
+        raise RuntimeError("Refusing to start in production: " + "; ".join(settings.problems()))
+    return settings
+
+
+settings = load_settings()
