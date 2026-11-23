@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import secrets
 import sys
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -309,8 +310,10 @@ def _seed_pieces(db: Session, ago, users: dict[str, User], campaigns: dict[str, 
 
 
 def _seed_invites(db: Session, now: datetime, users: dict[str, User], workspaces: dict[str, Workspace]) -> None:
-    # The token itself is never stored; this one is only for the demo and can't be redeemed by anyone.
-    digest = hashlib.sha256(b"demo-invite-not-redeemable").hexdigest()
+    # Only a token's hash is stored. This one hashes random bytes that are thrown
+    # away, so nobody can redeem the demo invite. (Hashing a known string would
+    # let anyone who read this file redeem it.)
+    digest = hashlib.sha256(secrets.token_bytes(32)).hexdigest()
     db.add(Invite(
         workspace=workspaces["vibe"], email="sam@demo.dev", role="creator", token_hash=digest,
         invited_by=users["manager"], expires_at=now + timedelta(days=settings.invite_days),

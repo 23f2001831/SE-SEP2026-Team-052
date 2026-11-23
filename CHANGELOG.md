@@ -46,6 +46,16 @@ Updated at each submission, after the tag is pushed.
 | `6cddefb` | `feat/m3/brand-kits` | Sohini Singha Chowdhury | — | #25 | test(m3): brand kits, logo uploads, corrections and the check |
 | `b544d88` | `feat/m3/brand-kits` | Sohini Singha Chowdhury | — | #25 | refactor(m3): workspace settings read and write the database |
 | `645d80d` | `feat/m3/brand-kits` | Sohini Singha Chowdhury | — | #25 | feat(m3): brand-kit endpoints with logos, saved corrections and the check |
+| `625ae21` | `feat/m3/team-invites` | Sohini Singha Chowdhury | — | #24 | test(m3): cover the invite edge cases and the new guards |
+| `fba6b23` | `feat/m3/team-invites` | Sohini Singha Chowdhury | — | #24 | fix(m3): harden invite accepting and the last-Manager check |
+
+### 2026-11-22
+
+| Commit | Branch | Author | Co-authors | PR | Message |
+|---|---|---|---|---|---|
+| `6bc956e` | `feat/m3/team-invites` | Sohini Singha Chowdhury | — | #24 | test(m3): invites, accepting, role changes and removal |
+| `0f4b608` | `feat/m3/team-invites` | Sohini Singha Chowdhury | — | #24 | feat(m3): team management on the database: invites, roles and removal |
+| `62d7c44` | `feat/m3/team-invites` | Sohini Singha Chowdhury | — | #24 | fix(m3): the demo invite in the seed can't be redeemed |
 
 ### 2026-11-18
 
