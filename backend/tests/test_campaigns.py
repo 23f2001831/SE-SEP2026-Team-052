@@ -139,6 +139,7 @@ def test_delete_campaign_with_drafts_only(client, db, auth, refs):
     """Back-to-campus has no scheduled or published posts, so Maya deletes it (204) with its posts."""
     campaign_id = refs.campaigns["campus"]
     assert client.delete(f"{CAMPAIGNS}/{campaign_id}", headers=auth("maya")).status_code == 204
+    db.expunge_all()  # forget cached rows, so the checks below read the database
     assert db.get(Campaign, campaign_id) is None
     assert db.scalars(select(ContentPiece).where(ContentPiece.campaign_id == campaign_id)).all() == []
 
