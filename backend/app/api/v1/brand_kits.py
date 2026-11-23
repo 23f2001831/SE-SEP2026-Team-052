@@ -1,0 +1,257 @@
+"""Brand kits: guidelines, logos, saved corrections and the brand check (US3, US10, US12).
+
+Every member can read their workspace's brand kits, because every draft is
+written against them. Only Managers change them (US10). Changes apply to the
+next generation at once, because generation reads the kit when it runs.
+"""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, File, Form, HTTPException, Response, UploadFile
+from fastapi.responses import FileResponse
+from sqlalchemy import func, select
+
+from app.core.config import settings
+from app.core.deps import DB, Actor, Member, require_roles
+from app.core.errors import errors
+from app.models import BrandCorrection, BrandKit, BrandLogo
+from app.schemas.brand import (
+    BrandFields,
+    BrandKitIn,
+    BrandKitOut,
+    CheckIn,
+    CheckOut,
+    CorrectionIn,
+    CorrectionOut,
+    LogoOut,
+)
+from app.services import brand_check, logo_store
+from app.services.audit import record
+
+router = APIRouter(prefix="/api/v1/brand-kits", tags=["brand kits"])
+Manager = require_roles("manager")
+US3_10 = {"x-user-stories": ["US3", "US10"]}
+
+
+def kit_in_workspace(db, actor: Actor, kit_id: int) -> BrandKit:
+    kit = db.get(BrandKit, kit_id)
+    if kit is None or kit.workspace_id != actor.workspace_id:
+        raise HTTPException(404, "Brand kit not found")
+    return kit
+
+
+def kit_out(kit: BrandKit) -> BrandKitOut:
+    return BrandKitOut(
+        id=kit.id, workspace_id=kit.workspace_id, name=kit.name, tone=kit.tone, cta_style=kit.cta_style,
+        glossary=kit.glossary, banned_words=kit.banned_words, hashtags=kit.hashtags, palette=kit.palette,
+        fonts=kit.fonts, logos=[LogoOut.model_validate(logo) for logo in kit.logos],
+        corrections=[
+            CorrectionOut(id=c.id, text=c.text, created_by=c.created_by.email if c.created_by else "",
+                          created_at=c.created_at)
+            for c in kit.corrections
+        ],
+        updated_at=kit.updated_at,
+    )
+
+
+def apply_fields(kit: BrandKit, fields: BrandFields) -> list[str]:
+    """Copy the fields that were sent onto the kit; return their names."""
+    changed = fields.model_dump(exclude_unset=True, exclude_none=True)
+    for name, value in changed.items():
+        setattr(kit, name, value)
+    return sorted(changed)
+
+
+@router.get(
+    "", response_model=list[BrandKitOut], responses=errors(401, 403), openapi_extra=US3_10,
+    summary="Your workspace's brand kits, with logos and saved corrections",
+)
+def list_kits(actor: Member, db: DB):
+    kits = db.scalars(select(BrandKit).where(BrandKit.workspace_id == actor.workspace_id).order_by(BrandKit.id))
+    return [kit_out(k) for k in kits]
+
+
+@router.post(
+    "", status_code=201, response_model=BrandKitOut, responses=errors(401, 403), openapi_extra=US3_10,
+    summary="Create a brand kit (Manager only)",
+    description="Hashtags are normalised to start with #, and duplicate words and hashtags are dropped.",
+)
+def create_kit(body: BrandKitIn, db: DB, actor: Actor = Manager):
+    kit = BrandKit(workspace_id=actor.workspace_id, name=body.name)
+    apply_fields(kit, body)
+    db.add(kit)
+    db.flush()
+    record(db, actor.user, "created brand kit", workspace_id=actor.workspace_id, target=kit.name)
+    db.commit()
+    return kit_out(kit)
+
+
+@router.get(
+    "/{kit_id}", response_model=BrandKitOut, responses=errors(401, 403, 404), openapi_extra=US3_10,
+    summary="One brand kit",
+)
+def get_kit(kit_id: int, actor: Member, db: DB):
+    return kit_out(kit_in_workspace(db, actor, kit_id))
+
+
+@router.patch(
+    "/{kit_id}", response_model=BrandKitOut, responses=errors(401, 403, 404), openapi_extra=US3_10,
+    summary="Change a brand kit's guidelines (Manager only)",
+    description="Send only the fields to change. The next generation for any campaign using this kit uses the "
+                "new guidelines.",
+)
+def update_kit(kit_id: int, body: BrandFields, db: DB, actor: Actor = Manager):
+    kit = kit_in_workspace(db, actor, kit_id)
+    changed = apply_fields(kit, body)
+    if changed:
+        record(db, actor.user, "updated brand kit", workspace_id=actor.workspace_id, target=kit.name,
+               comment=", ".join(changed))
+        db.commit()
+    return kit_out(kit)
+
+
+@router.delete(
+    "/{kit_id}", status_code=204, response_class=Response, responses=errors(401, 403, 404, 409),
+    openapi_extra=US3_10,
+    summary="Delete a brand kit (Manager only)",
+    description="Campaigns that used it keep their content and lose the link. A workspace keeps at least one "
+                "brand kit, so deleting the last one is 409.",
+)
+def delete_kit(kit_id: int, db: DB, actor: Actor = Manager):
+    kit = kit_in_workspace(db, actor, kit_id)
+    count = db.scalar(select(func.count(BrandKit.id)).where(BrandKit.workspace_id == actor.workspace_id))
+    if count == 1:
+        raise HTTPException(409, "A workspace needs at least one brand kit")
+    keys = [logo.storage_key for logo in kit.logos]
+    record(db, actor.user, "deleted brand kit", workspace_id=actor.workspace_id, target=kit.name)
+    db.delete(kit)
+    db.commit()
+    for key in keys:
+        logo_store.delete(key)
+    return Response(status_code=204)
+
+
+# ---------- logos ----------
+
+
+@router.post(
+    "/{kit_id}/logos", status_code=201, response_model=LogoOut, responses=errors(401, 403, 404, 413, 415),
+    openapi_extra=US3_10,
+    summary="Upload a logo file (Manager only)",
+    description="PNG, JPEG, WebP or SVG, up to MAX_LOGO_BYTES (2 MB by default). The type is checked from the "
+                "file's content. Logos are reused exactly as uploaded, never generated.",
+)
+async def upload_logo(
+    kit_id: int,
+    db: DB,
+    actor: Actor = Manager,
+    file: UploadFile = File(description="The logo image"),
+    label: str = Form(default="Primary", min_length=1, max_length=80, description='e.g. "Primary", "Monochrome"'),
+):
+    kit = kit_in_workspace(db, actor, kit_id)
+    data = await file.read(settings.max_logo_bytes + 1)
+    if len(data) > settings.max_logo_bytes:
+        raise HTTPException(413, f"Logos can be at most {settings.max_logo_bytes // 1024} KB")
+    content_type = logo_store.detect(data)
+    if content_type is None:
+        raise HTTPException(415, "Upload a PNG, JPEG, WebP or SVG image")
+    key = logo_store.save(data, content_type)
+    logo = BrandLogo(brand_kit_id=kit.id, label=label.strip(), filename=(file.filename or "logo")[:255],
+                     content_type=content_type, size_bytes=len(data), storage_key=key)
+    db.add(logo)
+    record(db, actor.user, "uploaded logo", workspace_id=actor.workspace_id, target=f"{kit.name}: {logo.label}")
+    db.commit()
+    return logo
+
+
+def _logo(db, actor: Actor, kit_id: int, logo_id: int) -> BrandLogo:
+    kit = kit_in_workspace(db, actor, kit_id)
+    logo = db.get(BrandLogo, logo_id)
+    if logo is None or logo.brand_kit_id != kit.id:
+        raise HTTPException(404, "Logo not found")
+    return logo
+
+
+@router.get(
+    "/{kit_id}/logos/{logo_id}", response_class=FileResponse, responses=errors(401, 403, 404),
+    openapi_extra=US3_10,
+    summary="Download a logo file",
+)
+def download_logo(kit_id: int, logo_id: int, actor: Member, db: DB):
+    logo = _logo(db, actor, kit_id, logo_id)
+    path = logo_store.path_for(logo.storage_key)
+    if not path.is_file():
+        raise HTTPException(404, "Logo file is missing")
+    return FileResponse(
+        path, media_type=logo.content_type, filename=logo.filename,
+        # An SVG can contain script; these headers stop a browser from running it.
+        headers={"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+                 "X-Content-Type-Options": "nosniff"},
+    )
+
+
+@router.delete(
+    "/{kit_id}/logos/{logo_id}", status_code=204, response_class=Response, responses=errors(401, 403, 404),
+    openapi_extra=US3_10,
+    summary="Delete a logo (Manager only)",
+)
+def delete_logo(kit_id: int, logo_id: int, db: DB, actor: Actor = Manager):
+    logo = _logo(db, actor, kit_id, logo_id)
+    key = logo.storage_key
+    record(db, actor.user, "deleted logo", workspace_id=actor.workspace_id, target=logo.label)
+    db.delete(logo)
+    db.commit()
+    logo_store.delete(key)
+    return Response(status_code=204)
+
+
+# ---------- saved corrections (US12) ----------
+
+
+@router.post(
+    "/{kit_id}/corrections", status_code=201, response_model=BrandKitOut, responses=errors(401, 403, 404, 409),
+    openapi_extra={"x-user-stories": ["US12", "US10"]},
+    summary="Save a correction for every later draft of this brand (Manager only)",
+    description="For one campaign, creators pin facts in the copilot instead. Saving the same text twice is 409.",
+)
+def add_correction(kit_id: int, body: CorrectionIn, db: DB, actor: Actor = Manager):
+    kit = kit_in_workspace(db, actor, kit_id)
+    text = " ".join(body.text.split())
+    if text.lower() in {c.text.lower() for c in kit.corrections}:
+        raise HTTPException(409, "That correction is already saved")
+    kit.corrections.append(BrandCorrection(text=text, created_by_id=actor.id))
+    record(db, actor.user, "saved correction", workspace_id=actor.workspace_id, target=kit.name, comment=text)
+    db.commit()
+    return kit_out(kit)
+
+
+@router.delete(
+    "/{kit_id}/corrections/{correction_id}", response_model=BrandKitOut, responses=errors(401, 403, 404),
+    openapi_extra={"x-user-stories": ["US12", "US10"]},
+    summary="Remove a saved correction (Manager only)",
+)
+def delete_correction(kit_id: int, correction_id: int, db: DB, actor: Actor = Manager):
+    kit = kit_in_workspace(db, actor, kit_id)
+    correction = next((c for c in kit.corrections if c.id == correction_id), None)
+    if correction is None:
+        raise HTTPException(404, "Correction not found")
+    kit.corrections.remove(correction)
+    record(db, actor.user, "removed correction", workspace_id=actor.workspace_id, target=kit.name,
+           comment=correction.text)
+    db.commit()
+    return kit_out(kit)
+
+
+# ---------- brand check (US3) ----------
+
+
+@router.post(
+    "/{kit_id}/check", response_model=CheckOut, responses=errors(401, 403, 404),
+    openapi_extra={"x-user-stories": ["US3", "US7"]},
+    summary="Check a text against this brand kit and a channel's limits",
+    description="Flags banned words, text over the channel's length limit and too many hashtags. Every member "
+                "can check; the same text always gives the same flags.",
+)
+def check_text(kit_id: int, body: CheckIn, actor: Member, db: DB):
+    kit = kit_in_workspace(db, actor, kit_id)
+    return CheckOut(flags=brand_check.check(body.text, body.channel, kit))
