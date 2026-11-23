@@ -31,6 +31,7 @@ from app.services.audit import record
 router = APIRouter(prefix="/api/v1/brand-kits", tags=["brand kits"])
 Manager = require_roles("manager")
 US3_10 = {"x-user-stories": ["US3", "US10"]}
+MAX_LOGOS_PER_KIT = 10  # M1 mentions 3-4 logos per brand; this leaves room
 
 
 def kit_in_workspace(db, actor: Actor, kit_id: int) -> BrandKit:
@@ -135,11 +136,12 @@ def delete_kit(kit_id: int, db: DB, actor: Actor = Manager):
 
 
 @router.post(
-    "/{kit_id}/logos", status_code=201, response_model=LogoOut, responses=errors(401, 403, 404, 413, 415),
+    "/{kit_id}/logos", status_code=201, response_model=LogoOut, responses=errors(401, 403, 404, 409, 413, 415),
     openapi_extra=US3_10,
     summary="Upload a logo file (Manager only)",
     description="PNG, JPEG, WebP or SVG, up to MAX_LOGO_BYTES (2 MB by default). The type is checked from the "
-                "file's content. Logos are reused exactly as uploaded, never generated.",
+                "file's content, and an SVG with script or links to other files is refused (415). A kit holds at most "
+                f"{MAX_LOGOS_PER_KIT} logos (409). Logos are reused exactly as uploaded, never generated.",
 )
 async def upload_logo(
     kit_id: int,
@@ -149,18 +151,30 @@ async def upload_logo(
     label: str = Form(default="Primary", min_length=1, max_length=80, description='e.g. "Primary", "Monochrome"'),
 ):
     kit = kit_in_workspace(db, actor, kit_id)
+    label = label.strip()
+    if not label:
+        raise HTTPException(422, "Give the logo a label")
+    if len(kit.logos) >= MAX_LOGOS_PER_KIT:
+        raise HTTPException(409, f"A brand kit holds at most {MAX_LOGOS_PER_KIT} logos; delete one first")
     data = await file.read(settings.max_logo_bytes + 1)
     if len(data) > settings.max_logo_bytes:
         raise HTTPException(413, f"Logos can be at most {settings.max_logo_bytes // 1024} KB")
     content_type = logo_store.detect(data)
     if content_type is None:
         raise HTTPException(415, "Upload a PNG, JPEG, WebP or SVG image")
+    if content_type == "image/svg+xml" and not logo_store.svg_is_safe(data):
+        raise HTTPException(415, "That SVG contains script or links to other files, which aren't allowed")
     key = logo_store.save(data, content_type)
-    logo = BrandLogo(brand_kit_id=kit.id, label=label.strip(), filename=(file.filename or "logo")[:255],
-                     content_type=content_type, size_bytes=len(data), storage_key=key)
-    db.add(logo)
-    record(db, actor.user, "uploaded logo", workspace_id=actor.workspace_id, target=f"{kit.name}: {logo.label}")
-    db.commit()
+    try:
+        logo = BrandLogo(brand_kit_id=kit.id, label=label, filename=(file.filename or "logo")[:255],
+                         content_type=content_type, size_bytes=len(data), storage_key=key)
+        db.add(logo)
+        record(db, actor.user, "uploaded logo", workspace_id=actor.workspace_id, target=f"{kit.name}: {label}")
+        db.commit()
+    except Exception:
+        db.rollback()
+        logo_store.delete(key)  # no database row, so no file either
+        raise
     return logo
 
 

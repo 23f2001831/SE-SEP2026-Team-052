@@ -7,6 +7,7 @@ claim, and the stored name is random, so an upload can't choose a path.
 
 from __future__ import annotations
 
+import re
 import uuid
 from pathlib import Path
 
@@ -27,6 +28,27 @@ def detect(data: bytes) -> str | None:
         if matches(data[:1024]):
             return content_type
     return None
+
+
+# An SVG is XML and can carry script. Besides the headers sent on download, an upload is refused if anything
+# in the WHOLE file could run code or fetch something from outside the file.
+_SVG_BANNED = (b"<script", b"<foreignobject", b"<iframe", b"<embed", b"<object", b"<!entity",
+               b"javascript", b"vbscript", b"data:text", b"@import")
+_SVG_EVENT_HANDLER = re.compile(rb"[\s\"'/]on[a-z]+\s*=")
+_SVG_HREF = re.compile(rb"href\s*=\s*[\"']?([^\"'>\s]*)")
+_SVG_URL = re.compile(rb"url\(\s*[\"']?([^)\"']*)")
+
+
+def svg_is_safe(data: bytes) -> bool:
+    """False if the SVG has script, event handlers, embedded objects or links to anything outside the file."""
+    text = data.lower()
+    if any(word in text for word in _SVG_BANNED) or _SVG_EVENT_HANDLER.search(text):
+        return False
+    for pattern in (_SVG_HREF, _SVG_URL):
+        for match in pattern.finditer(text):
+            if not match.group(1).strip().startswith((b"#", b"data:image/")):
+                return False
+    return True
 
 
 def directory() -> Path:

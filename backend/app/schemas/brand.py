@@ -33,6 +33,8 @@ def _clean_hashtags(tags: list[str] | None) -> list[str] | None:
     out: list[str] = []
     for tag in tags:
         tag = "#" + tag.strip().lstrip("#")
+        if len(tag) > 100:
+            raise ValueError("A hashtag can be at most 100 characters")
         if len(tag) < 2 or not tag[1:].replace("_", "").isalnum():
             raise ValueError(f"Invalid hashtag: {tag!r}")
         if tag.lower() not in {t.lower() for t in out}:
@@ -93,6 +95,14 @@ class LogoOut(BaseModel):
 
 class CorrectionIn(BaseModel):
     text: str = Field(min_length=3, max_length=300, description="A rule every later draft for this brand should follow")
+
+    @field_validator("text")
+    @classmethod
+    def tidy(cls, value: str) -> str:
+        value = " ".join(value.split())
+        if len(value) < 3:
+            raise ValueError("must be at least 3 characters after trimming")
+        return value
 
 
 class CorrectionOut(BaseModel):
