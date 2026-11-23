@@ -31,6 +31,22 @@ Updated at each submission, after the tag is pushed.
 ## Ledger
 
 <!-- ledger:start -->
+### 2026-11-24
+
+| Commit | Branch | Author | Co-authors | PR | Message |
+|---|---|---|---|---|---|
+| `0f145be` | `feat/m3/brand-kits` | Sohini Singha Chowdhury | — | #25 | test(m3): cover SVG safety, logo limits, text rules and brand-kit permissions |
+| `480ba2e` | `feat/m3/brand-kits` | Sohini Singha Chowdhury | — | #25 | fix(m3): refuse unsafe SVGs, cap logos per kit and reject blank labels and corrections |
+
+### 2026-11-23
+
+| Commit | Branch | Author | Co-authors | PR | Message |
+|---|---|---|---|---|---|
+| `154f904` | `feat/m3/brand-kits` | Sohini Singha Chowdhury | — | #25 | test(m3): workspace settings on the database |
+| `6cddefb` | `feat/m3/brand-kits` | Sohini Singha Chowdhury | — | #25 | test(m3): brand kits, logo uploads, corrections and the check |
+| `b544d88` | `feat/m3/brand-kits` | Sohini Singha Chowdhury | — | #25 | refactor(m3): workspace settings read and write the database |
+| `645d80d` | `feat/m3/brand-kits` | Sohini Singha Chowdhury | — | #25 | feat(m3): brand-kit endpoints with logos, saved corrections and the check |
+
 ### 2026-11-18
 
 | Commit | Branch | Author | Co-authors | PR | Message |
