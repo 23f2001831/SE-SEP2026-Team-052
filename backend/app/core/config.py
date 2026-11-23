@@ -127,7 +127,7 @@ def load_settings() -> Settings:
         provider_models={
             "openrouter": _str("OPENROUTER_MODEL", "meta-llama/llama-3.3-70b-instruct:free"),
             "groq": _str("GROQ_MODEL", "llama-3.1-8b-instant"),
-            "gemini": _str("GEMINI_MODEL", "gemini-2.0-flash"),
+            "gemini": _str("GEMINI_MODEL", "gemini-3.6-flash"),
         },
     )
     if settings.is_production and settings.problems():
