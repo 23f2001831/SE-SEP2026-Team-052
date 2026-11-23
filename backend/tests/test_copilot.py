@@ -213,3 +213,12 @@ def test_brand_budget_cuts_long_lists_and_says_so(db, refs):
     ctx = campaign_context.build(db.get(Campaign, refs.campaigns["spring"]), kit)
     assert sum(campaign_context.approx_tokens(line) for line in ctx.brand_lines) <= campaign_context.BRAND_BUDGET_TOKENS
     assert any(item.endswith("never use item(s)") for item in ctx.left_out)
+
+
+def test_skipping_a_cooling_provider_still_counts_as_a_fallback(db, refs):
+    """While the only real provider cools down, the offline answer is marked as a fallback."""
+    workspace = db.get(Workspace, refs.workspaces["vibe"])
+    router = LLMRouter(providers=[fake_api(500)])
+    router.complete(db, workspace, [Message("user", "one")], purpose="copilot")
+    second = router.complete(db, workspace, [Message("user", "two")], purpose="copilot")
+    assert second.provider == "fake" and second.fallback_used

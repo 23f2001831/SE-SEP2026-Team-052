@@ -158,6 +158,7 @@ class LLMRouter:
         attempts = 0
         for provider in [*self.providers, self.fallback]:
             if provider is not self.fallback and self._cooling_until.get(provider.name, 0) > time.monotonic():
+                attempts += 1  # skipped while cooling down, so whoever answers next is a fallback
                 continue
             started = time.monotonic()
             try:
