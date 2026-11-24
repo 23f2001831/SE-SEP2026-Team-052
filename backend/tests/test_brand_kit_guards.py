@@ -26,6 +26,10 @@ BAD_SVGS = [
     pytest.param(b"<svg " + SVG_NS + b'><rect style="fill:url(https://evil.example/a)"/></svg>', id="external url"),
     pytest.param(b"<svg " + SVG_NS + b"><!--" + b"x" * 1200 + b"--><script>alert(1)</script></svg>",
                  id="script after the first 1 KB"),
+    pytest.param(b"<svg " + SVG_NS + b'><a href="#x"><set attributeName="href" to="java&#115;cript:x"/></a></svg>',
+                 id="set rewrites a link"),
+    pytest.param(b"<svg " + SVG_NS + b'><image href="#a"><animate attributeName="href" values="https://x.example/x"/>'
+                 b"</image></svg>", id="animate loads from outside"),
 ]
 
 

@@ -33,7 +33,7 @@ def detect(data: bytes) -> str | None:
 # An SVG is XML and can carry script. Besides the headers sent on download, an upload is refused if anything
 # in the WHOLE file could run code or fetch something from outside the file.
 _SVG_BANNED = (b"<script", b"<foreignobject", b"<iframe", b"<embed", b"<object", b"<!entity",
-               b"javascript", b"vbscript", b"data:text", b"@import")
+               b"javascript", b"vbscript", b"data:text", b"@import", b"<set", b"<animate")
 _SVG_EVENT_HANDLER = re.compile(rb"[\s\"'/]on[a-z]+\s*=")
 _SVG_HREF = re.compile(rb"href\s*=\s*[\"']?([^\"'>\s]*)")
 _SVG_URL = re.compile(rb"url\(\s*[\"']?([^)\"']*)")
