@@ -31,6 +31,14 @@ Updated at each submission, after the tag is pushed.
 ## Ledger
 
 <!-- ledger:start -->
+### 2026-11-24
+
+| Commit | Branch | Author | Co-authors | PR | Message |
+|---|---|---|---|---|---|
+| `f0a9b67` | `feat/m3/campaigns` | Kirandwip Paul | — | #27 | fix(m3): make the campaign delete test read the database, not its cache |
+| `56b3b33` | `feat/m3/campaigns` | Kirandwip Paul | — | #27 | test(m3): campaign briefs, permissions and the brief check |
+| `0403976` | `feat/m3/campaigns` | Kirandwip Paul | — | #27 | feat(m3): campaign briefs: create, edit, delete and the brief check |
+
 ### 2026-11-23
 
 | Commit | Branch | Author | Co-authors | PR | Message |

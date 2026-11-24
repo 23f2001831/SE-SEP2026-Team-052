@@ -1,29 +1,91 @@
-"""Campaigns and their posts, read from the database (US1).
+"""Campaign briefs and their posts (US1).
 
-Creating and editing campaigns is added in the campaigns PR; this module
-starts with the two lists every role's home page reads.
+Creators and Managers create campaigns; a Creator edits only their own, a
+Manager any in the workspace. Every member can read them. The brief check
+lists what generation still needs, so gaps are flagged before anything is
+generated (US1's acceptance criterion).
 """
 
 from __future__ import annotations
 
 from typing import Literal
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query, Response
 from sqlalchemy import select
 
-from app.core.deps import DB, Member
+from app.core.deps import DB, Actor, Member, campaign_in_workspace, can_edit_campaign, require_roles
 from app.core.errors import errors
-from app.models import PIECE_STATUSES, Campaign, ContentPiece
-from app.schemas.campaigns import CampaignSummaryOut, PieceSummaryOut, campaign_summary, piece_summary
+from app.models import PIECE_STATUSES, BrandKit, BrandLogo, Campaign, ContentPiece
+from app.schemas.campaigns import (
+    REQUIRED_FOR_GENERATION,
+    BrandKitRef,
+    BriefCheckOut,
+    CampaignFields,
+    CampaignIn,
+    CampaignOut,
+    CampaignSummaryOut,
+    PieceSummaryOut,
+    campaign_summary,
+    piece_summary,
+)
+from app.services.audit import record
 
 router = APIRouter(prefix="/api/v1", tags=["campaigns"])
 
 PieceStatus = Literal[PIECE_STATUSES]  # type: ignore[valid-type]
+US1 = {"x-user-stories": ["US1"]}
+LOCKED_STATUSES = ("scheduled", "published")
+
+
+def brief_check(campaign: Campaign) -> BriefCheckOut:
+    missing = [name for name in REQUIRED_FOR_GENERATION if not getattr(campaign, name)]
+    messages = [f"Add {REQUIRED_FOR_GENERATION[name]}." for name in missing]
+    if campaign.brand_kit is None:
+        messages.append("No brand kit is linked, so drafts won't follow brand guidelines.")
+    elif campaign.logo_id is None and len(campaign.brand_kit.logos) > 1:
+        # M1, C3: a brand can have several logos; ask instead of guessing.
+        messages.append("The brand kit has several logos; choose which one this campaign uses.")
+    return BriefCheckOut(ready=not missing, missing=missing, messages=messages)
+
+
+def campaign_out(campaign: Campaign, actor: Actor) -> CampaignOut:
+    kit = campaign.brand_kit
+    return CampaignOut(
+        **campaign_summary(campaign).model_dump(),
+        logo_id=campaign.logo_id,
+        brand_kit=BrandKitRef(id=kit.id, name=kit.name) if kit else None,
+        core_message=campaign.core_message,
+        pinned=list(campaign.pinned),
+        can_edit=can_edit_campaign(actor, campaign),
+        brief_check=brief_check(campaign),
+        pieces=[piece_summary(p) for p in campaign.pieces],
+    )
+
+
+def _apply(db, actor: Actor, campaign: Campaign, fields: CampaignFields) -> list[str]:
+    """Copy the sent fields onto the campaign after checking the kit and logo belong to this workspace."""
+    data = fields.model_dump(exclude_unset=True)
+    for name in ("title", "brief", "channels"):
+        if name in data and data[name] is None:
+            raise HTTPException(422, f"{name} can't be removed")
+    if data.get("brand_kit_id") is not None:
+        kit = db.get(BrandKit, data["brand_kit_id"])
+        if kit is None or kit.workspace_id != actor.workspace_id:
+            raise HTTPException(422, "That brand kit isn't in your workspace")
+    kit_id = data.get("brand_kit_id", campaign.brand_kit_id)
+    if "brand_kit_id" in data and "logo_id" not in data and data["brand_kit_id"] != campaign.brand_kit_id:
+        data["logo_id"] = None  # a logo from the old kit can't stay
+    if data.get("logo_id") is not None:
+        logo = db.get(BrandLogo, data["logo_id"])
+        if logo is None or logo.brand_kit_id != kit_id:
+            raise HTTPException(422, "That logo isn't in the campaign's brand kit")
+    for name, value in data.items():
+        setattr(campaign, name, value if value is not None or name in ("brand_kit_id", "logo_id") else "")
+    return sorted(data)
 
 
 @router.get(
-    "/campaigns", response_model=list[CampaignSummaryOut], responses=errors(401, 403),
-    openapi_extra={"x-user-stories": ["US1"]},
+    "/campaigns", response_model=list[CampaignSummaryOut], responses=errors(401, 403), openapi_extra=US1,
     summary="Campaigns in your workspace, newest first",
 )
 def list_campaigns(actor: Member, db: DB):
@@ -31,6 +93,81 @@ def list_campaigns(actor: Member, db: DB):
         select(Campaign).where(Campaign.workspace_id == actor.workspace_id).order_by(Campaign.created_at.desc())
     )
     return [campaign_summary(c) for c in campaigns]
+
+
+@router.post(
+    "/campaigns", status_code=201, response_model=CampaignOut, responses=errors(401, 403), openapi_extra=US1,
+    summary="Create a campaign from a brief (Creator or Manager)",
+    description="Title, brief and at least one channel are required to save. Generation also needs the "
+                "audience, offer and call to action; the response's brief_check lists anything still missing.",
+)
+def create_campaign(body: CampaignIn, db: DB, actor: Actor = require_roles("creator", "manager")):
+    campaign = Campaign(workspace_id=actor.workspace_id, owner_id=actor.id, title=body.title, brief=body.brief,
+                        channels=list(body.channels))
+    _apply(db, actor, campaign, body)
+    db.add(campaign)
+    db.flush()
+    record(db, actor.user, "created campaign", workspace_id=actor.workspace_id, target=campaign.title,
+           campaign=campaign)
+    db.commit()
+    db.refresh(campaign)
+    return campaign_out(campaign, actor)
+
+
+@router.get(
+    "/campaigns/{campaign_id}", response_model=CampaignOut, responses=errors(401, 403, 404), openapi_extra=US1,
+    summary="One campaign with its brief check and posts",
+)
+def get_campaign(campaign_id: int, actor: Member, db: DB):
+    return campaign_out(campaign_in_workspace(db, actor, campaign_id), actor)
+
+
+@router.patch(
+    "/campaigns/{campaign_id}", response_model=CampaignOut, responses=errors(401, 403, 404), openapi_extra=US1,
+    summary="Edit a campaign's brief (its Creator or a Manager)",
+    description="Send only the fields to change. Changing the brand kit clears a logo from the old kit.",
+)
+def update_campaign(campaign_id: int, body: CampaignFields, actor: Member, db: DB):
+    campaign = campaign_in_workspace(db, actor, campaign_id)
+    if not can_edit_campaign(actor, campaign):
+        raise HTTPException(403, "Only the campaign's Creator or a Manager can edit it")
+    changed = _apply(db, actor, campaign, body)
+    if changed:
+        record(db, actor.user, "edited campaign", workspace_id=actor.workspace_id, target=campaign.title,
+               campaign=campaign, comment=", ".join(changed))
+        db.commit()
+        db.refresh(campaign)
+    return campaign_out(campaign, actor)
+
+
+@router.delete(
+    "/campaigns/{campaign_id}", status_code=204, response_class=Response, responses=errors(401, 403, 404, 409),
+    openapi_extra=US1,
+    summary="Delete a campaign and its posts (its Creator or a Manager)",
+    description="Not allowed (409) once any post is scheduled or published, so the record of what went out "
+                "stays. The audit log keeps the campaign's history either way.",
+)
+def delete_campaign(campaign_id: int, actor: Member, db: DB):
+    campaign = campaign_in_workspace(db, actor, campaign_id)
+    if not can_edit_campaign(actor, campaign):
+        raise HTTPException(403, "Only the campaign's Creator or a Manager can delete it")
+    if any(p.status in LOCKED_STATUSES for p in campaign.pieces):
+        raise HTTPException(409, "This campaign has scheduled or published posts, so it can't be deleted")
+    record(db, actor.user, "deleted campaign", workspace_id=actor.workspace_id, target=campaign.title)
+    db.delete(campaign)
+    db.commit()
+    return Response(status_code=204)
+
+
+@router.get(
+    "/campaigns/{campaign_id}/brief-check", response_model=BriefCheckOut, responses=errors(401, 403, 404),
+    openapi_extra=US1,
+    summary="What the brief still needs before generation",
+    description="Lists missing goal, audience, offer, call to action or channels, and warns when no brand kit "
+                "is linked or the kit has several logos and none is chosen.",
+)
+def check_brief(campaign_id: int, actor: Member, db: DB):
+    return brief_check(campaign_in_workspace(db, actor, campaign_id))
 
 
 @router.get(
