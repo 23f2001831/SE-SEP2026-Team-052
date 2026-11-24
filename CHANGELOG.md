@@ -24,7 +24,7 @@ Updated at each submission, after the tag is pushed.
 |---|---|---|---|---|
 | M1 | Identify user requirements | 2026-10-25 | — | — |
 | M2 | Scheduling and design | 2026-11-08 | `m2` (pending) | #1–#6 and the process PRs |
-| M3 (Sprint 1) | API endpoints, test cases, user testing | 2026-11-22 | | |
+| M3 (Sprint 1) | API endpoints, test cases, user testing | 2026-11-22 | `m3` | #22–#29 |
 | M4 (Sprint 2) | API endpoints, test cases, user testing | 2026-12-06 | | |
 | M5 | Final report and working product | 2026-12-20 | | |
 
@@ -35,6 +35,13 @@ Updated at each submission, after the tag is pushed.
 
 | Commit | Branch | Author | Co-authors | PR | Message |
 |---|---|---|---|---|---|
+| `bf5e7bf` | `docs/m3/api-spec` | Raunak Dey | — | #29 | docs(m3): README covers the database APIs, AI providers and the YAML |
+| `f63b314` | `docs/m3/api-spec` | Raunak Dey | — | #29 | docs(m3): Sprint 1 feedback record and the Sprint 2 plan |
+| `bd8d9ed` | `docs/m3/api-spec` | Raunak Dey | — | #29 | docs(m3): test-case table and the defect the tests found |
+| `1e17ea3` | `docs/m3/api-spec` | Raunak Dey | — | #29 | test(m3): record requests that raise in the test-case table |
+| `2838323` | `docs/m3/api-spec` | Raunak Dey | — | #29 | test(m3): every endpoint described and the YAML kept current |
+| `ea1da61` | `docs/m3/api-spec` | Raunak Dey | — | #29 | docs(m3): export the API document to docs/api/openapi.yaml |
+| `bdf800d` | `docs/m3/api-spec` | Raunak Dey | — | #29 | docs(m3): user stories, tags and GenAI APIs in the API document |
 | `4665678` | `feat/m3/review-db` | Shaurya Rathi | — | #28 | test(m3): review decisions, history, comments and flags on the database |
 | `1da6938` | `feat/m3/review-db` | Shaurya Rathi | — | #28 | feat(m3): review board on the database with recorded decisions |
 | `0a5bb04` | `feat/m3/brand-kits` | Raunak Dey | — | #25 | fix(m3): refuse SVGs that animate or rewrite attributes |

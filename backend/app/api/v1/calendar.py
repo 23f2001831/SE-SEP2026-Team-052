@@ -4,10 +4,13 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from app.core.deps import Actor, Member, require_roles
+from app.core.errors import errors
 from app.mock import calendar as mock
 from app.mock import is_demo_workspace
 
 router = APIRouter(prefix="/api/v1/calendar", tags=["calendar"])
+# Sample data for the demo workspace until scheduling moves onto the database in Sprint 2 (M4).
+SAMPLE = {"x-user-stories": [], "x-sample-data": True}
 
 
 class ScheduleIn(BaseModel):
@@ -28,7 +31,7 @@ def _month_key(iso: str) -> str:
     return iso[:7]
 
 
-@router.get("")
+@router.get("", responses=errors(401, 403), openapi_extra=SAMPLE, summary="Scheduled posts and events in a month")
 def month(actor: Member, month: str | None = Query(default=None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$")):
     """Posts and events for a month (YYYY-MM, default current month)."""
     key = month or date.today().isoformat()[:7]
@@ -39,7 +42,8 @@ def month(actor: Member, month: str | None = Query(default=None, pattern=r"^\d{4
     }
 
 
-@router.get("/upcoming")
+@router.get("/upcoming", responses=errors(401, 403), openapi_extra=SAMPLE,
+            summary="The next scheduled posts, soonest first")
 def upcoming(actor: Member, limit: int = Query(default=6, ge=1, le=50)):
     now = datetime.now(timezone.utc).isoformat()
     future = sorted((p for p in _posts(actor) if p["scheduled_at"] and p["scheduled_at"] >= now),
@@ -47,12 +51,14 @@ def upcoming(actor: Member, limit: int = Query(default=6, ge=1, le=50)):
     return future[:limit]
 
 
-@router.get("/unscheduled")
+@router.get("/unscheduled", responses=errors(401, 403), openapi_extra=SAMPLE,
+            summary="Approved posts that have no time yet")
 def unscheduled(actor: Member):
     return [p for p in _posts(actor) if p["status"] == "approved" and not p["scheduled_at"]]
 
 
-@router.post("/schedule")
+@router.post("/schedule", responses=errors(401, 403, 404, 409), openapi_extra=SAMPLE,
+             summary="Schedule an approved post (its Creator or a Manager)")
 def schedule(body: ScheduleIn, actor: Actor = require_roles("creator", "manager")):
     post = next((p for p in _posts(actor) if p["id"] == body.post_id), None)
     if not post:

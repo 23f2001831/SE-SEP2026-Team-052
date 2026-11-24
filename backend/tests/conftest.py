@@ -134,10 +134,12 @@ class _RouteCapture:
         self.inner, self.calls = inner, calls
 
     async def __call__(self, scope, receive, send):
-        await self.inner(scope, receive, send)
-        if scope["type"] == "http" and self.calls:
-            route = scope.get("route")
-            self.calls[-1]["route"] = getattr(route, "path", scope.get("path"))
+        try:
+            await self.inner(scope, receive, send)
+        finally:  # also when the app raises, so the table still names the route
+            if scope["type"] == "http" and self.calls:
+                route = scope.get("route")
+                self.calls[-1]["route"] = getattr(route, "path", scope.get("path"))
 
 
 class RecordingClient(TestClient):
@@ -155,7 +157,11 @@ class RecordingClient(TestClient):
         if kwargs.get("files"):
             call["files"] = sorted(kwargs["files"]) if isinstance(kwargs["files"], dict) else "file upload"
         self._calls.append(call)
-        response = super().request(method, url, *args, **kwargs)
+        try:
+            response = super().request(method, url, *args, **kwargs)
+        except Exception as exc:  # the app raised instead of answering; the test decides if that's expected
+            call["status"], call["body"] = "raised", type(exc).__name__
+            raise
         call["status"] = response.status_code
         call["body"] = _short_body(response)
         return response
