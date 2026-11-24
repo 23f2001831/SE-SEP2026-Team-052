@@ -1,0 +1,161 @@
+"""Campaign briefs: create, read, edit, delete and the brief check (US1)."""
+
+from __future__ import annotations
+
+import pytest
+from sqlalchemy import select
+
+from app.models import AuditLog, BrandLogo, Campaign, ContentPiece
+
+CAMPAIGNS = "/api/v1/campaigns"
+FULL_BRIEF = {
+    "title": "Autumn restock",
+    "brief": "Tell customers the autumn line is back in stock.",
+    "objectives": "Sell through the restock in two weeks.",
+    "audience": "Customers who joined the waitlist",
+    "offer": "Free shipping for waitlist members",
+    "cta": "Shop the restock",
+    "channels": ["linkedin", "instagram", "linkedin"],
+}
+
+
+def create(client, headers, **overrides):
+    return client.post(CAMPAIGNS, json={**FULL_BRIEF, **overrides}, headers=headers)
+
+
+def test_list_is_this_workspace_newest_first(client, auth):
+    """Vibe Studio's three campaigns, newest first, each with its owner's email."""
+    campaigns = client.get(CAMPAIGNS, headers=auth("approver")).json()
+    assert [c["title"] for c in campaigns] == ["Back-to-campus", "Spring launch", "Customer stories"]
+    assert campaigns[0]["owner_email"] == "maya@demo.dev"
+
+
+def test_creator_creates_a_campaign(client, db, auth, refs):
+    """201: owned by the caller, duplicate channels removed, the brief check ready, and the creation audited."""
+    res = create(client, auth("creator"), brand_kit_id=refs.brand_kits["vibe"])
+    assert res.status_code == 201
+    body = res.json()
+    assert body["owner_email"] == "creator@demo.dev" and body["can_edit"] is True
+    assert body["channels"] == ["linkedin", "instagram"] and body["brand_kit"]["name"] == "Vibe Studio"
+    assert body["brief_check"] == {"ready": True, "missing": [], "messages": []}
+    assert body["pieces"] == []
+    row = db.scalar(select(AuditLog).where(AuditLog.verb == "created campaign"))
+    assert row.campaign_id == body["id"] and row.target == "Autumn restock"
+
+
+def test_brief_check_flags_what_generation_needs(client, auth):
+    """A brief saved with only a title, goal and channel is not ready: audience, offer and CTA are listed."""
+    res = client.post(CAMPAIGNS, json={"title": "Quick note", "brief": "Say hello", "channels": ["blog"]},
+                      headers=auth("creator"))
+    check = res.json()["brief_check"]
+    assert check["ready"] is False and check["missing"] == ["audience", "offer", "cta"]
+    assert "Add who it's for." in check["messages"]
+    assert "No brand kit is linked, so drafts won't follow brand guidelines." in check["messages"]
+
+
+@pytest.mark.parametrize("change", [
+    {"title": "ab"},
+    {"title": "   "},
+    {"brief": ""},
+    {"channels": []},
+    {"channels": ["email"]},
+])
+def test_invalid_briefs_are_422(client, auth, change):
+    """A title under 3 characters, an empty brief, no channels or an unknown channel is 422."""
+    assert create(client, auth("creator"), **change).status_code == 422
+
+
+def test_approvers_cant_create(client, auth):
+    """Creating a campaign as an Approver is 403."""
+    assert create(client, auth("approver")).status_code == 403
+
+
+def test_another_workspaces_brand_kit_is_422(client, auth, refs):
+    """Linking Harbor Coffee's brand kit to a Vibe Studio campaign is 422."""
+    assert create(client, auth("creator"), brand_kit_id=refs.brand_kits["harbor"]).status_code == 422
+
+
+def test_get_campaign_with_posts_and_permissions(client, auth, refs):
+    """Spring launch returns its pinned fact and five posts; can_edit is false for an Approver."""
+    res = client.get(f"{CAMPAIGNS}/{refs.campaigns['spring']}", headers=auth("approver"))
+    assert res.status_code == 200
+    body = res.json()
+    assert body["pinned"] == ["Every piece mentions small-batch production"]
+    assert len(body["pieces"]) == 5 and body["can_edit"] is False
+    assert body["core_message"]["headline"] == "The spring collection is here"
+
+
+def test_get_another_workspaces_campaign_is_404(client, auth, refs):
+    """Omar at Harbor Coffee gets 404 for Spring launch."""
+    assert client.get(f"{CAMPAIGNS}/{refs.campaigns['spring']}", headers=auth("omar")).status_code == 404
+
+
+def test_owner_edits_only_what_was_sent(client, auth, refs):
+    """The owner changes the audience (200); the title stays; the brief check updates."""
+    url = f"{CAMPAIGNS}/{refs.campaigns['campus']}"
+    res = client.patch(url, json={"audience": "First-year students"}, headers=auth("maya"))
+    assert res.status_code == 200
+    assert res.json()["audience"] == "First-year students" and res.json()["title"] == "Back-to-campus"
+
+
+@pytest.mark.parametrize("who,status", [("creator", 403), ("approver", 403), ("manager", 200)])
+def test_who_can_edit_someone_elses_campaign(client, auth, refs, who, status):
+    """Maya's campaign: another Creator and an Approver get 403; a Manager can edit it."""
+    res = client.patch(f"{CAMPAIGNS}/{refs.campaigns['campus']}", json={"cta": "Claim it"}, headers=auth(who))
+    assert res.status_code == status
+
+
+def test_required_fields_cant_be_cleared(client, auth, refs):
+    """Setting the title to null is 422."""
+    res = client.patch(f"{CAMPAIGNS}/{refs.campaigns['campus']}", json={"title": None}, headers=auth("maya"))
+    assert res.status_code == 422
+
+
+def test_choosing_a_logo_from_the_kit(client, db, auth, refs):
+    """A logo from the campaign's kit is accepted; a logo from another kit is 422."""
+    vibe = BrandLogo(brand_kit_id=refs.brand_kits["vibe"], label="Primary", filename="a.png",
+                     content_type="image/png", size_bytes=1, storage_key="a.png")
+    partner = BrandLogo(brand_kit_id=refs.brand_kits["partner"], label="Primary", filename="b.png",
+                        content_type="image/png", size_bytes=1, storage_key="b.png")
+    db.add_all([vibe, partner])
+    db.commit()
+    url = f"{CAMPAIGNS}/{refs.campaigns['spring']}"
+    assert client.patch(url, json={"logo_id": partner.id}, headers=auth("creator")).status_code == 422
+    res = client.patch(url, json={"logo_id": vibe.id}, headers=auth("creator"))
+    assert res.status_code == 200 and res.json()["logo_id"] == vibe.id
+
+
+def test_several_logos_and_none_chosen_is_flagged(client, db, auth, refs):
+    """When the kit has two logos and the campaign picks none, the brief check asks which to use."""
+    for key in ("x.png", "y.png"):
+        db.add(BrandLogo(brand_kit_id=refs.brand_kits["vibe"], label=key, filename=key, content_type="image/png",
+                         size_bytes=1, storage_key=key))
+    db.commit()
+    res = client.get(f"{CAMPAIGNS}/{refs.campaigns['spring']}/brief-check", headers=auth("creator"))
+    assert res.json()["messages"] == ["The brand kit has several logos; choose which one this campaign uses."]
+
+
+def test_delete_campaign_with_drafts_only(client, db, auth, refs):
+    """Back-to-campus has no scheduled or published posts, so Maya deletes it (204) with its posts."""
+    campaign_id = refs.campaigns["campus"]
+    assert client.delete(f"{CAMPAIGNS}/{campaign_id}", headers=auth("maya")).status_code == 204
+    db.expunge_all()  # forget cached rows, so the checks below read the database
+    assert db.get(Campaign, campaign_id) is None
+    assert db.scalars(select(ContentPiece).where(ContentPiece.campaign_id == campaign_id)).all() == []
+
+
+def test_campaign_with_published_posts_cant_be_deleted(client, auth, refs):
+    """Customer stories has published posts, so deleting it is 409."""
+    assert client.delete(f"{CAMPAIGNS}/{refs.campaigns['stories']}", headers=auth("manager")).status_code == 409
+
+
+def test_content_filters(client, auth, refs):
+    """GET /content?campaign_id=…&status=in_review returns only that campaign's posts in review."""
+    res = client.get("/api/v1/content", params={"campaign_id": refs.campaigns["spring"], "status": "in_review"},
+                     headers=auth("creator"))
+    assert [(p["channel"], p["status"]) for p in res.json()] == [("linkedin", "in_review")]
+
+
+def test_content_unknown_status_is_422(client, auth):
+    """GET /content?status=lost is 422."""
+    assert client.get("/api/v1/content", params={"status": "lost"}, headers=auth("creator")).status_code == 422

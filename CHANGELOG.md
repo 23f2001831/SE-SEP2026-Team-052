@@ -37,6 +37,16 @@ Updated at each submission, after the tag is pushed.
 |---|---|---|---|---|---|
 | `0f145be` | `feat/m3/brand-kits` | Sohini Singha Chowdhury | — | #25 | test(m3): cover SVG safety, logo limits, text rules and brand-kit permissions |
 | `480ba2e` | `feat/m3/brand-kits` | Sohini Singha Chowdhury | — | #25 | fix(m3): refuse unsafe SVGs, cap logos per kit and reject blank labels and corrections |
+| `1b4bc90` | `feat/m3/copilot` | Raunak Dey | — | #26 | fix(m3): default Groq model to openai/gpt-oss-20b |
+| `88ceb45` | `feat/m3/copilot` | Kirandwip Paul | — | #26 | fix(m3): default Gemini model to gemini-3.6-flash |
+| `6f1acd5` | `feat/m3/copilot` | Kirandwip Paul | — | #26 | fix(m3): mark the answer as a fallback when a cooling provider was skipped |
+| `5de55a5` | `feat/m3/copilot` | Kirandwip Paul | — | #26 | test(m3): copilot, pins, context budget and provider fallback |
+| `b9f9773` | `feat/m3/copilot` | Kirandwip Paul | — | #26 | feat(m3): campaign copilot chat, pinned facts and the context view |
+| `0d68324` | `feat/m3/copilot` | Kirandwip Paul | — | #26 | feat(m3): generation context from the brand kit, corrections and brief |
+| `a495a79` | `feat/m3/copilot` | Kirandwip Paul | — | #26 | feat(m3): model router with provider fallback and a call log |
+| `f0a9b67` | `feat/m3/campaigns` | Kirandwip Paul | — | #27 | fix(m3): make the campaign delete test read the database, not its cache |
+| `56b3b33` | `feat/m3/campaigns` | Kirandwip Paul | — | #27 | test(m3): campaign briefs, permissions and the brief check |
+| `0403976` | `feat/m3/campaigns` | Kirandwip Paul | — | #27 | feat(m3): campaign briefs: create, edit, delete and the brief check |
 
 ### 2026-11-23
 
