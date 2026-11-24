@@ -1,63 +1,162 @@
-from datetime import datetime, timezone
-from typing import Literal
+"""The review board on the database (US8, US9).
+
+Nothing reaches "approved" without a decision from an Approver or a Manager,
+and every decision needs a reason (M1 C5). Reviewers can't decide a post they
+wrote any version of. Decisions are written to the audit log against the exact
+version they were made on, which is also where the post's history comes from,
+so there is one record of who decided what and when.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
-from app.core.deps import Actor, Member
-from app.mock import is_demo_workspace
-from app.mock.review import POSTS
+from app.core.deps import DB, Actor, Member, piece_in_workspace
+from app.core.errors import errors
+from app.models import AuditLog, Campaign, ContentPiece, ContentVersion, ReviewComment, User
+from app.schemas.campaigns import preview
+from app.schemas.review import (
+    CommentIn,
+    CommentOut,
+    DecisionIn,
+    DecisionOut,
+    FlagOut,
+    PostOut,
+    ReviewStatus,
+    VersionOut,
+)
+from app.services import brand_check
+from app.services.audit import record
 
 router = APIRouter(prefix="/api/v1/review", tags=["review"])
 
-STATUSES = {"in_review", "changes_requested", "approved", "rejected"}
-ACTIONS = {"approve": "approved", "request_changes": "changes_requested", "reject": "rejected"}
+REVIEW_STATUSES = ("in_review", "changes_requested", "approved", "rejected")
 REVIEWER_ROLES = {"approver", "manager"}
+OUTCOME = {"approve": "approved", "request_changes": "changes_requested", "reject": "rejected"}
+VERB = {"approve": "approved", "request_changes": "requested changes on", "reject": "rejected"}
+ACTION_OF_VERB = {verb: action for action, verb in VERB.items()}
 
 
-class DecisionIn(BaseModel):
-    action: Literal["approve", "request_changes", "reject"]
-    reason: str = Field(min_length=3, max_length=500)
+def _with_details(query):
+    return query.options(
+        selectinload(ContentPiece.campaign).selectinload(Campaign.brand_kit),
+        selectinload(ContentPiece.versions),
+        selectinload(ContentPiece.comments),
+    )
 
 
-def _posts(actor: Actor) -> list[dict]:
-    return POSTS if is_demo_workspace(actor.workspace_id) else []
+def posts_out(db, pieces: list[ContentPiece]) -> list[PostOut]:
+    """Pieces as review posts, with three queries in all instead of a few per piece."""
+    if not pieces:
+        return []
+    decisions = db.scalars(
+        select(AuditLog)
+        .where(AuditLog.piece_id.in_([p.id for p in pieces]), AuditLog.verb.in_(list(ACTION_OF_VERB)))
+        .order_by(AuditLog.created_at, AuditLog.id)
+    ).all()
+    history: dict[int, list[AuditLog]] = defaultdict(list)
+    for row in decisions:
+        history[row.piece_id].append(row)
+    numbers = {v.id: v.number for p in pieces for v in p.versions}
+    user_ids = {v.created_by_id for p in pieces for v in p.versions}
+    user_ids |= {c.author_id for p in pieces for c in p.comments} | {row.actor_id for row in decisions}
+    emails = {u.id: u.email for u in db.scalars(select(User).where(User.id.in_(user_ids - {None})))}
+
+    out = []
+    for piece in pieces:
+        current = next((v for v in piece.versions if v.id == piece.current_version_id), None)
+        body = current.body if current else ""
+        out.append(PostOut(
+            id=piece.id,
+            campaign_id=piece.campaign_id,
+            campaign_title=piece.campaign.title,
+            channel=piece.channel,
+            status=piece.status,
+            author=emails.get(piece.versions[0].created_by_id) if piece.versions else None,
+            body=body,
+            current_version=current.number if current else None,
+            options=list(piece.options),
+            selected_option=piece.selected_option,
+            versions=[VersionOut(number=v.number, body=v.body, note=v.note, created_by=emails.get(v.created_by_id),
+                                 created_at=v.created_at) for v in piece.versions],
+            comments=[CommentOut(id=c.id, version=numbers.get(c.version_id), author=emails.get(c.author_id),
+                                 body=c.body, at=c.created_at) for c in piece.comments],
+            history=[DecisionOut(action=ACTION_OF_VERB[row.verb], status=row.to_status, reason=row.comment,
+                                 by=emails.get(row.actor_id), at=row.created_at, version=numbers.get(row.version_id))
+                     for row in history[piece.id]],
+            flags=[FlagOut(**flag) for flag in brand_check.check(body, piece.channel, piece.campaign.brand_kit)],
+            submitted_at=piece.submitted_at,
+            scheduled_at=piece.scheduled_at,
+            created_at=piece.created_at,
+        ))
+    return out
 
 
-def _find(actor: Actor, post_id: str) -> dict:
-    post = next((p for p in _posts(actor) if p["id"] == post_id), None)
-    if not post:
-        raise HTTPException(404, "Post not found")
-    return post
+def _post(db, actor: Actor, post_id: int) -> PostOut:
+    return posts_out(db, [piece_in_workspace(db, actor, post_id)])[0]
 
 
-@router.get("/posts")
-def list_posts(actor: Member, status: str | None = None):
-    if status is not None and status not in STATUSES:
-        raise HTTPException(422, "Unknown status")
-    return [p for p in _posts(actor) if status is None or p["status"] == status]
+@router.get(
+    "/posts", response_model=list[PostOut], responses=errors(401, 403), openapi_extra={"x-user-stories": ["US8"]},
+    summary="Posts on the review board, most recently submitted first",
+    description="Posts that are in review, sent back, approved or rejected. Filter with ?status=.",
+)
+def list_posts(actor: Member, db: DB, status: ReviewStatus | None = None):
+    query = (
+        select(ContentPiece)
+        .join(Campaign)
+        .where(Campaign.workspace_id == actor.workspace_id,
+               ContentPiece.status.in_([status] if status else REVIEW_STATUSES))
+        .order_by(ContentPiece.submitted_at.desc().nulls_last(), ContentPiece.id.desc())
+    )
+    return posts_out(db, list(db.scalars(_with_details(query))))
 
 
-@router.get("/posts/{post_id}")
-def get_post(post_id: str, actor: Member):
-    return _find(actor, post_id)
+@router.get(
+    "/posts/{post_id}", response_model=PostOut, responses=errors(401, 403, 404),
+    openapi_extra={"x-user-stories": ["US8", "US9"]},
+    summary="One post with its versions, comments, decisions and brand flags",
+)
+def get_post(post_id: int, actor: Member, db: DB):
+    return _post(db, actor, post_id)
 
 
-@router.post("/posts/{post_id}/decision")
-def decide(post_id: str, body: DecisionIn, actor: Member):
+@router.post(
+    "/posts/{post_id}/decision", response_model=PostOut, responses=errors(401, 403, 404, 409),
+    openapi_extra={"x-user-stories": ["US8"]},
+    summary="Approve, request changes on or reject a post (Approver or Manager)",
+    description="Only posts in review can be decided (409 otherwise). A reason is required for every decision. "
+                "Nobody can decide a post they wrote any version of (403).",
+)
+def decide(post_id: int, body: DecisionIn, actor: Member, db: DB):
     if actor.role not in REVIEWER_ROLES:
         raise HTTPException(403, "Only an Approver or Manager can review posts")
-    reason = body.reason.strip()
-    if len(reason) < 3:
-        raise HTTPException(422, "A reason is required")
-    post = _find(actor, post_id)
-    if post["status"] != "in_review":
-        raise HTTPException(409, f"Only posts in review can be decided (status={post['status']})")
-    if post["author"].lower() == actor.email:
-        raise HTTPException(403, "You cannot review your own post")
-    post["status"] = ACTIONS[body.action]
-    post["history"].append({
-        "action": body.action, "status": post["status"], "reason": reason,
-        "by": actor.email, "at": datetime.now(timezone.utc).isoformat(),
-    })
-    return post
+    piece = piece_in_workspace(db, actor, post_id)
+    if piece.status != "in_review":
+        raise HTTPException(409, f"Only posts in review can be decided (status={piece.status})")
+    if actor.id in {v.created_by_id for v in piece.versions}:
+        raise HTTPException(403, "You cannot review a post you wrote")
+    version = db.get(ContentVersion, piece.current_version_id) if piece.current_version_id else None
+    record(db, actor.user, VERB[body.action], workspace_id=actor.workspace_id,
+           target=preview(version.body) if version else piece.channel, piece=piece,
+           version=version, from_status=piece.status, to_status=OUTCOME[body.action], comment=body.reason)
+    piece.status = OUTCOME[body.action]
+    db.commit()
+    return _post(db, actor, post_id)
+
+
+@router.post(
+    "/posts/{post_id}/comments", status_code=201, response_model=PostOut, responses=errors(401, 403, 404),
+    openapi_extra={"x-user-stories": ["US9"]},
+    summary="Comment on a post (any member)",
+    description="The comment is attached to the post's current version, so later edits don't lose what it was about.",
+)
+def comment(post_id: int, body: CommentIn, actor: Member, db: DB):
+    piece = piece_in_workspace(db, actor, post_id)
+    piece.comments.append(ReviewComment(version_id=piece.current_version_id, author_id=actor.id, body=body.body))
+    db.commit()
+    return _post(db, actor, post_id)
