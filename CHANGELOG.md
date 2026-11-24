@@ -35,6 +35,9 @@ Updated at each submission, after the tag is pushed.
 
 | Commit | Branch | Author | Co-authors | PR | Message |
 |---|---|---|---|---|---|
+| `0a5bb04` | `feat/m3/brand-kits` | Raunak Dey | — | #25 | fix(m3): refuse SVGs that animate or rewrite attributes |
+| `0f145be` | `feat/m3/brand-kits` | Sohini Singha Chowdhury | — | #25 | test(m3): cover SVG safety, logo limits, text rules and brand-kit permissions |
+| `480ba2e` | `feat/m3/brand-kits` | Sohini Singha Chowdhury | — | #25 | fix(m3): refuse unsafe SVGs, cap logos per kit and reject blank labels and corrections |
 | `1b4bc90` | `feat/m3/copilot` | Raunak Dey | — | #26 | fix(m3): default Groq model to openai/gpt-oss-20b |
 | `88ceb45` | `feat/m3/copilot` | Kirandwip Paul | — | #26 | fix(m3): default Gemini model to gemini-3.6-flash |
 | `6f1acd5` | `feat/m3/copilot` | Kirandwip Paul | — | #26 | fix(m3): mark the answer as a fallback when a cooling provider was skipped |
@@ -50,6 +53,10 @@ Updated at each submission, after the tag is pushed.
 
 | Commit | Branch | Author | Co-authors | PR | Message |
 |---|---|---|---|---|---|
+| `154f904` | `feat/m3/brand-kits` | Sohini Singha Chowdhury | — | #25 | test(m3): workspace settings on the database |
+| `6cddefb` | `feat/m3/brand-kits` | Sohini Singha Chowdhury | — | #25 | test(m3): brand kits, logo uploads, corrections and the check |
+| `b544d88` | `feat/m3/brand-kits` | Sohini Singha Chowdhury | — | #25 | refactor(m3): workspace settings read and write the database |
+| `645d80d` | `feat/m3/brand-kits` | Sohini Singha Chowdhury | — | #25 | feat(m3): brand-kit endpoints with logos, saved corrections and the check |
 | `625ae21` | `feat/m3/team-invites` | Sohini Singha Chowdhury | — | #24 | test(m3): cover the invite edge cases and the new guards |
 | `fba6b23` | `feat/m3/team-invites` | Sohini Singha Chowdhury | — | #24 | fix(m3): harden invite accepting and the last-Manager check |
 
