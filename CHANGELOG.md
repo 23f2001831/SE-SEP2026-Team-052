@@ -24,7 +24,7 @@ Updated at each submission, after the tag is pushed.
 |---|---|---|---|---|
 | M1 | Identify user requirements | 2026-10-25 | — | — |
 | M2 | Scheduling and design | 2026-11-08 | `m2` (pending) | #1–#6 and the process PRs |
-| M3 (Sprint 1) | API endpoints, test cases, user testing | 2026-11-22 | | |
+| M3 (Sprint 1) | API endpoints, test cases, user testing | 2026-11-22 | `m3` | #22–#29 |
 | M4 (Sprint 2) | API endpoints, test cases, user testing | 2026-12-06 | | |
 | M5 | Final report and working product | 2026-12-20 | | |
 
