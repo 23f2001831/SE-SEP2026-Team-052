@@ -126,7 +126,7 @@ def load_settings() -> Settings:
         },
         provider_models={
             "openrouter": _str("OPENROUTER_MODEL", "meta-llama/llama-3.3-70b-instruct:free"),
-            "groq": _str("GROQ_MODEL", "llama-3.1-8b-instant"),
+            "groq": _str("GROQ_MODEL", "openai/gpt-oss-20b"),
             "gemini": _str("GEMINI_MODEL", "gemini-3.6-flash"),
         },
     )
