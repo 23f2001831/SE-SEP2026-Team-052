@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
-from app.models import Campaign, ContentPiece
+from app.models import CHANNELS, Campaign, ContentPiece
 
 
 class CampaignSummaryOut(BaseModel):
@@ -75,3 +76,79 @@ def piece_summary(piece: ContentPiece) -> PieceSummaryOut:
         scheduled_at=piece.scheduled_at,
         created_at=piece.created_at,
     )
+
+
+# ---------- creating, editing and reading one campaign (US1) ----------
+
+Channel = Literal[CHANNELS]  # type: ignore[valid-type]
+
+# What generation needs from a brief (M1, US1): goal, audience, offer, call to action and platforms.
+REQUIRED_FOR_GENERATION = {
+    "brief": "the goal: what the campaign is about",
+    "audience": "who it's for",
+    "offer": "the offer or main message",
+    "cta": "the call to action",
+    "channels": "at least one channel",
+}
+
+
+class CampaignFields(BaseModel):
+    """Every editable campaign field. All optional, so the same model serves create and update."""
+
+    title: str | None = Field(default=None, min_length=3, max_length=120)
+    brief: str | None = Field(default=None, max_length=4000, description="The goal: what the campaign is about")
+    objectives: str | None = Field(default=None, max_length=2000)
+    audience: str | None = Field(default=None, max_length=1000)
+    offer: str | None = Field(default=None, max_length=1000, description="The offer or main message")
+    cta: str | None = Field(default=None, max_length=200, description="The call to action")
+    channels: list[Channel] | None = Field(default=None, max_length=4)
+    brand_kit_id: int | None = None
+    logo_id: int | None = Field(default=None, description="Which of the brand kit's logos to use")
+
+    @field_validator("title", "brief", "objectives", "audience", "offer", "cta")
+    @classmethod
+    def strip(cls, value: str | None) -> str | None:
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("title")
+    @classmethod
+    def title_not_blank(cls, value: str | None) -> str | None:
+        if value is not None and len(value) < 3:
+            raise ValueError("Give the campaign a title of at least 3 characters")
+        return value
+
+    @field_validator("channels")
+    @classmethod
+    def unique_channels(cls, value: list[str] | None) -> list[str] | None:
+        if value is None:
+            return None
+        if not value:
+            raise ValueError("Pick at least one channel")
+        return list(dict.fromkeys(value))
+
+
+class CampaignIn(CampaignFields):
+    title: str = Field(min_length=3, max_length=120)
+    brief: str = Field(min_length=1, max_length=4000, description="The goal: what the campaign is about")
+    channels: list[Channel] = Field(min_length=1, max_length=4)
+
+
+class BriefCheckOut(BaseModel):
+    ready: bool = Field(description="True when nothing required for generation is missing")
+    missing: list[str] = Field(description="Required fields that are empty, by name")
+    messages: list[str] = Field(description="What to add, one sentence per gap or warning")
+
+
+class BrandKitRef(BaseModel):
+    id: int
+    name: str
+
+
+class CampaignOut(CampaignSummaryOut):
+    logo_id: int | None
+    brand_kit: BrandKitRef | None
+    core_message: dict | None
+    pinned: list[str]
+    can_edit: bool = Field(description="Whether the caller may edit this campaign")
+    brief_check: BriefCheckOut
+    pieces: list[PieceSummaryOut]

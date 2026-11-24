@@ -41,6 +41,9 @@ Updated at each submission, after the tag is pushed.
 | `b9f9773` | `feat/m3/copilot` | Kirandwip Paul | — | #26 | feat(m3): campaign copilot chat, pinned facts and the context view |
 | `0d68324` | `feat/m3/copilot` | Kirandwip Paul | — | #26 | feat(m3): generation context from the brand kit, corrections and brief |
 | `a495a79` | `feat/m3/copilot` | Kirandwip Paul | — | #26 | feat(m3): model router with provider fallback and a call log |
+| `f0a9b67` | `feat/m3/campaigns` | Kirandwip Paul | — | #27 | fix(m3): make the campaign delete test read the database, not its cache |
+| `56b3b33` | `feat/m3/campaigns` | Kirandwip Paul | — | #27 | test(m3): campaign briefs, permissions and the brief check |
+| `0403976` | `feat/m3/campaigns` | Kirandwip Paul | — | #27 | feat(m3): campaign briefs: create, edit, delete and the brief check |
 
 ### 2026-11-23
 
