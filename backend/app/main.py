@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import inspect
 
 import app.api.v1 as api_v1
+from app.core import openapi
 from app.core.config import settings
 from app.db import engine, get_db
 
@@ -50,6 +51,9 @@ for info in sorted(pkgutil.iter_modules(api_v1.__path__), key=lambda m: m.name):
         app.include_router(module.router)
 
 
-@app.get("/health", tags=["health"], summary="Liveness check")
+@app.get("/health", tags=["health"], summary="Liveness check", openapi_extra={"x-user-stories": []})
 def health():
     return {"status": "ok"}
+
+
+openapi.install(app)
