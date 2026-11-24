@@ -35,6 +35,7 @@ Updated at each submission, after the tag is pushed.
 
 | Commit | Branch | Author | Co-authors | PR | Message |
 |---|---|---|---|---|---|
+| `1b4bc90` | `feat/m3/copilot` | Raunak Dey | — | #26 | fix(m3): default Groq model to openai/gpt-oss-20b |
 | `88ceb45` | `feat/m3/copilot` | Kirandwip Paul | — | #26 | fix(m3): default Gemini model to gemini-3.6-flash |
 | `6f1acd5` | `feat/m3/copilot` | Kirandwip Paul | — | #26 | fix(m3): mark the answer as a fallback when a cooling provider was skipped |
 | `5de55a5` | `feat/m3/copilot` | Kirandwip Paul | — | #26 | test(m3): copilot, pins, context budget and provider fallback |
