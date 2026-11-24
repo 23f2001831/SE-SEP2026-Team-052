@@ -13,8 +13,9 @@ This is the **M3 build** (Sprint 1): the full frontend, which runs on its own de
   - Review board with reasons, comments, versions and what changed since the last decision.
   - Calendar, Insights, Team, workspace Settings, a notifications bell, and the Platform Admin console (reports with CSV export, users, workspaces and quotas, audit log, system health).
 - **Backend** (`backend/`): FastAPI, SQLAlchemy and Alembic on SQLite (default) or PostgreSQL. Passwords are Argon2 hashes; sign-in issues short-lived access tokens and single-use refresh tokens. Every route checks the caller's workspace and role on the server. The interactive API reference is at http://localhost:8000/docs while the API runs.
-  - On the database: sign-up, sign-in, refresh and sign-out, the current user and workspace, campaign and post lists, team members, overview and activity.
-  - Still on sample data, scoped to the demo workspace: review board, calendar, insights, workspace settings and invites. Each moves onto the database in its own Sprint 1 PR, except the calendar and insights, which follow in M4.
+  - On the database: sign-up, sign-in, refresh and sign-out; team members, roles and invites; workspace settings; brand kits with logo files, saved corrections and the brand check; campaign briefs and the brief check; the campaign copilot with pinned facts; and the review board with decisions, comments and brand flags.
+  - The copilot calls a GenAI model through OpenRouter, Groq or Gemini, in that order, and falls back to an offline model, so it works with no keys (see [AI providers](#ai-providers)).
+  - Still on sample data, scoped to the demo workspace: the calendar and insights. They move onto the database in Sprint 2 (M4).
 
 ## Demo mode (no backend, no login)
 
@@ -49,6 +50,7 @@ Then open http://localhost:8000/docs, sign in with `POST /api/v1/auth/login`, an
 - **PostgreSQL:** set `DATABASE_URL=postgresql+psycopg://user:password@localhost:5432/vibe`, then run the same `alembic` and `app.seed` commands.
 - **Start again:** `python -m app.seed --reset` empties every table and seeds again.
 - **Deploying:** set `APP_ENV=production` and a long `SECRET_KEY`. The API then refuses to start with the development secret or a wildcard CORS origin, and the seed refuses to run.
+- **AI providers:** see [below](#ai-providers).
 - If `python3 -m venv` fails with `ensurepip is not available` (some Ubuntu and Debian installs), install the venv module first with `sudo apt install python3-venv`.
 
 Demo accounts (password `123456`):
@@ -62,6 +64,28 @@ Demo accounts (password `123456`):
 
 Nobody approves their own post. Signing up creates a new workspace with you as its Manager.
 
+## AI providers
+
+The campaign copilot (`POST /api/v1/campaigns/{campaign_id}/chat`) asks a language model. Providers are tried in the order of `LLM_PROVIDERS` in `backend/.env`: OpenRouter, then Groq, then Gemini. One without an API key is skipped; one that fails is set aside for a minute and the next is tried. An offline model always answers last, so the copilot, the tests and the demo work with no keys at all. Every call is logged with its provider, tokens and time, and uses one of the workspace's generations; the API answers 429 when the quota is used up.
+
+To use a real model, put at least one key in `backend/.env` (`OPENROUTER_API_KEY`, `GROQ_API_KEY` or `GEMINI_API_KEY`) and restart the API. The default models are below; change one with `OPENROUTER_MODEL`, `GROQ_MODEL` or `GEMINI_MODEL`.
+
+| Provider | Default model |
+|---|---|
+| OpenRouter | `meta-llama/llama-3.3-70b-instruct:free` |
+| Groq | `openai/gpt-oss-20b` |
+| Gemini | `gemini-3.6-flash` |
+
+## API document
+
+[`docs/api/openapi.yaml`](docs/api/openapi.yaml) describes every endpoint: inputs, responses and error codes, the Milestone 1 user stories each one serves (`x-user-stories`), and the GenAI APIs the backend calls (`x-integrated-apis`). It is generated from the code, the same document the API serves at `/docs`. After changing a route, regenerate it from the repository root with the backend's Python:
+
+```bash
+backend/.venv/bin/python scripts/export_openapi.py
+```
+
+A test fails while the file is out of date.
+
 ## Tests
 
 ```bash
@@ -71,7 +95,7 @@ cd backend
 
 Each test gets a fresh in-memory database. To run them on PostgreSQL, set `TEST_DATABASE_URL` to an empty database; CI does both.
 
-For a milestone's test-case table, run `python scripts/test_cases.py --milestone m3` from the repository root. It runs the tests and writes `docs/m3/test-cases.md`, with the inputs, expected output and actual output of every test.
+For a milestone's test-case table, run `backend/.venv/bin/python scripts/test_cases.py --milestone m3` from the repository root. It runs the tests and writes [`docs/m3/test-cases.md`](docs/m3/test-cases.md), with the inputs, expected output and actual output of every test. [`docs/m3/defect-found.md`](docs/m3/defect-found.md) records a case where the actual output differed from the expected one, and how it was fixed.
 
 ## Contributing
 
