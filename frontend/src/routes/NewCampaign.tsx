@@ -18,7 +18,7 @@ export function NewCampaign() {
   const nav = useNavigate();
   const qc = useQueryClient();
   const kits = useQuery({ queryKey: ["brand-kits"], queryFn: listBrandKits });
-  const [form, setForm] = useState({ title: "", brief: "", objectives: "", audience: "", cta: "" });
+  const [form, setForm] = useState({ title: "", brief: "", objectives: "", audience: "", offer: "", cta: "" });
   const [channels, setChannels] = useState<Channel[]>(["linkedin", "instagram"]);
   const [kit, setKit] = useState<string>("");
   const create = useMutation({
@@ -59,6 +59,10 @@ export function NewCampaign() {
           <label className="grid gap-1.5">
             <span className="eyebrow">Audience</span>
             <Input value={form.audience} onChange={set("audience")} placeholder="Busy commuters" />
+          </label>
+          <label className="grid gap-1.5">
+            <span className="eyebrow">Offer</span>
+            <Input value={form.offer} onChange={set("offer")} placeholder="Free shipping this week" />
           </label>
           <label className="grid gap-1.5">
             <span className="eyebrow">Call to action</span>
