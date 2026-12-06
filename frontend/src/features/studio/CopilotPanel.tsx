@@ -6,7 +6,7 @@ import { Input } from "../../components/ui/input";
 import { Button } from "../../components/ui/button";
 import { ErrorNote } from "../../components/ui/error";
 import { errMsg } from "../../lib/api";
-import { addPin, chat, removePin, type CampaignDetail } from "./api";
+import { addPin, campaignKey, chat, removePin, type CampaignDetail } from "./api";
 
 /** Campaign copilot: chat about the brief, and pin lines every future draft must follow. */
 export function CopilotPanel({ campaign }: { campaign: CampaignDetail }) {
@@ -14,7 +14,7 @@ export function CopilotPanel({ campaign }: { campaign: CampaignDetail }) {
   const [text, setText] = useState("");
   const box = useRef<HTMLDivElement>(null);
   // After a change, reload the campaign so the chat and the pinned list come from the server.
-  const reload = () => qc.invalidateQueries({ queryKey: ["campaign", campaign.id] });
+  const reload = () => qc.invalidateQueries({ queryKey: campaignKey(campaign.id) });
   const send = useMutation({ mutationFn: (m: string) => chat(campaign.id, m), onSuccess: reload });
   const pinIt = useMutation({ mutationFn: (line: string) => addPin(campaign.id, line), onSuccess: reload });
   const unpin = useMutation({ mutationFn: (position: number) => removePin(campaign.id, position), onSuccess: reload });

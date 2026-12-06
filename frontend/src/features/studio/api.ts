@@ -116,3 +116,6 @@ export const addComment = async (id: string, body: string) =>
   (await api.post<PieceDetail>(`/review/posts/${id}/comments`, { body })).data;
 
 export const EDITABLE = ["draft", "changes_requested", "rejected"];
+
+/** The cache key for one campaign. The URL gives the id as text and the API as a number, so always use text. */
+export const campaignKey = (id: string | number) => ["campaign", String(id)];

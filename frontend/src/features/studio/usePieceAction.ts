@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { CampaignDetail, PieceDetail } from "./api";
+import { campaignKey, type CampaignDetail, type PieceDetail } from "./api";
 
 /** Runs a piece mutation and swaps the updated piece into the cached campaign. */
 export function usePieceAction<A>(campaignId: string, fn: (arg: A) => Promise<PieceDetail>) {
@@ -7,7 +7,7 @@ export function usePieceAction<A>(campaignId: string, fn: (arg: A) => Promise<Pi
   return useMutation({
     mutationFn: fn,
     onSuccess: (piece) => {
-      qc.setQueryData<CampaignDetail>(["campaign", campaignId], (c) =>
+      qc.setQueryData<CampaignDetail>(campaignKey(campaignId), (c) =>
         c ? { ...c, pieces: c.pieces.map((p) => (p.id === piece.id ? piece : p)) } : c
       );
       qc.invalidateQueries({ queryKey: ["content"] });
