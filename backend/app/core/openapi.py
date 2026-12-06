@@ -109,14 +109,14 @@ INTEGRATED_APIS: list[dict[str, str]] = [
         "kind": "GenAI (chat completions)",
         "endpoint": "https://openrouter.ai/api/v1/chat/completions",
         "default_model": "meta-llama/llama-3.3-70b-instruct:free",
-        "used_for": "The campaign copilot; tried first. Needs OPENROUTER_API_KEY; OPENROUTER_MODEL changes the model.",
+        "used_for": "The campaign copilot and post generation; tried first. Needs OPENROUTER_API_KEY; OPENROUTER_MODEL changes the model.",
     },
     {
         "name": "Groq",
         "kind": "GenAI (chat completions)",
         "endpoint": "https://api.groq.com/openai/v1/chat/completions",
         "default_model": "openai/gpt-oss-20b",
-        "used_for": "The campaign copilot when OpenRouter fails or has no key. Needs GROQ_API_KEY; GROQ_MODEL "
+        "used_for": "The copilot and post generation when OpenRouter fails or has no key. Needs GROQ_API_KEY; GROQ_MODEL "
                     "changes the model.",
     },
     {
@@ -124,7 +124,7 @@ INTEGRATED_APIS: list[dict[str, str]] = [
         "kind": "GenAI (chat completions, OpenAI-compatible endpoint)",
         "endpoint": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
         "default_model": "gemini-3.6-flash",
-        "used_for": "The campaign copilot when the others fail or have no key. Needs GEMINI_API_KEY; GEMINI_MODEL "
+        "used_for": "The copilot and post generation when the others fail or have no key. Needs GEMINI_API_KEY; GEMINI_MODEL "
                     "changes the model.",
     },
 ]
@@ -138,6 +138,7 @@ TAGS: list[dict[str, str]] = [
     {"name": "campaigns", "description": "Campaign briefs and the check for what generation still needs (US1)."},
     {"name": "copilot", "description": "The campaign copilot, pinned facts and the exact context a model is given "
                                        "(US12). Calls the GenAI APIs in x-integrated-apis."},
+    {"name": "generation", "description": "Writing posts: the core message, three options per channel, then select, edit, refine, regenerate and send for review (US2, US4 to US8). Calls the GenAI APIs in x-integrated-apis."},
     {"name": "review", "description": "The review board: decisions with reasons, comments and brand flags "
                                       "(US8, US9)."},
     {"name": "notifications", "description": "The notification bell: review requests, decisions and comments "

@@ -35,6 +35,10 @@ Updated at each submission, after the tag is pushed.
 
 | Commit | Branch | Author | Co-authors | PR | Message |
 |---|---|---|---|---|---|
+| `327b3e3` | `feat/m4/generation` | Kirandwip Paul | — | #31 | docs(m4): README covers post generation |
+| `7c59779` | `feat/m4/generation` | Kirandwip Paul | — | #31 | feat(m4): the new-campaign form asks for the offer |
+| `375635f` | `feat/m4/generation` | Kirandwip Paul | — | #31 | feat(m4): generate posts, then select, edit, refine, regenerate and submit |
+| `bf380b0` | `feat/m4/generation` | Kirandwip Paul | — | #31 | feat(m4): generation service: core message, then three options per channel |
 | `8cbb530` | `feat/m4/live-frontend` | Kirandwip Paul | — | #30 | feat(m4): the frontend uses the real API by default and keeps you signed in |
 | `cb8317b` | `feat/m4/live-frontend` | Kirandwip Paul | — | #30 | fix(m4): one cache key per campaign, whatever type the id has |
 | `fef2fa8` | `feat/m4/live-frontend` | Kirandwip Paul | — | #30 | feat(m4): notifications for review requests, decisions and comments |

@@ -91,6 +91,7 @@ export interface NewCampaign {
   brief: string;
   objectives: string;
   audience: string;
+  offer: string; // generation needs it, with the brief, audience and CTA
   cta: string;
   channels: Channel[];
   brand_kit_id: string | null;

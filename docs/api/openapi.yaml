@@ -2043,6 +2043,458 @@ paths:
       x-user-stories:
       - US12
       - US3
+  /api/v1/campaigns/{campaign_id}/generate:
+    post:
+      tags:
+      - generation
+      summary: Generate the core message, then three options for each channel
+      description: Needs a complete brief (422 lists what is missing). New channels get a draft; drafts and posts
+        sent back get new options and a new version; posts in review or later are left alone. Uses two of the workspace's
+        generations (429 when they run out).
+      operationId: generate_api_v1_campaigns__campaign_id__generate_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: campaign_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Campaign Id
+      - name: x-workspace-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          description: Which workspace to act in, for people in more than one
+          title: X-Workspace-Id
+        description: Which workspace to act in, for people in more than one
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CampaignOut'
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '404':
+          description: Not found, or not in your workspace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '409':
+          description: Conflicts with the current state, for example a duplicate or a post in the wrong status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '429':
+          description: Too many attempts or the workspace's quota is used up; try again later.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      x-user-stories:
+      - US2
+      - US6
+      - US7
+      x-integrated-apis:
+      - OpenRouter
+      - Groq
+      - Gemini
+  /api/v1/pieces/{piece_id}/select:
+    post:
+      tags:
+      - generation
+      summary: Use one of the post's generated options
+      operationId: select_option_api_v1_pieces__piece_id__select_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: piece_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Piece Id
+      - name: x-workspace-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          description: Which workspace to act in, for people in more than one
+          title: X-Workspace-Id
+        description: Which workspace to act in, for people in more than one
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SelectIn'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostOut'
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '404':
+          description: Not found, or not in your workspace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '409':
+          description: Conflicts with the current state, for example a duplicate or a post in the wrong status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      x-user-stories:
+      - US2
+  /api/v1/pieces/{piece_id}/edit:
+    post:
+      tags:
+      - generation
+      summary: Edit the post's text (a new version)
+      description: Sending the same text as the current version changes nothing.
+      operationId: edit_api_v1_pieces__piece_id__edit_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: piece_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Piece Id
+      - name: x-workspace-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          description: Which workspace to act in, for people in more than one
+          title: X-Workspace-Id
+        description: Which workspace to act in, for people in more than one
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditIn'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostOut'
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '404':
+          description: Not found, or not in your workspace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '409':
+          description: Conflicts with the current state, for example a duplicate or a post in the wrong status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      x-user-stories:
+      - US4
+  /api/v1/pieces/{piece_id}/refine:
+    post:
+      tags:
+      - generation
+      summary: 'Rewrite the post one way: shorter, punchier, more formal or with a stat'
+      operationId: refine_api_v1_pieces__piece_id__refine_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: piece_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Piece Id
+      - name: x-workspace-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          description: Which workspace to act in, for people in more than one
+          title: X-Workspace-Id
+        description: Which workspace to act in, for people in more than one
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefineIn'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostOut'
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '404':
+          description: Not found, or not in your workspace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '409':
+          description: Conflicts with the current state, for example a duplicate or a post in the wrong status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '429':
+          description: Too many attempts or the workspace's quota is used up; try again later.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      x-user-stories:
+      - US5
+      x-integrated-apis:
+      - OpenRouter
+      - Groq
+      - Gemini
+  /api/v1/pieces/{piece_id}/regenerate:
+    post:
+      tags:
+      - generation
+      summary: New options for this post only, optionally following feedback
+      description: The other channels' posts don't change. The first new option becomes a new version.
+      operationId: regenerate_api_v1_pieces__piece_id__regenerate_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: piece_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Piece Id
+      - name: x-workspace-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          description: Which workspace to act in, for people in more than one
+          title: X-Workspace-Id
+        description: Which workspace to act in, for people in more than one
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegenerateIn'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostOut'
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '404':
+          description: Not found, or not in your workspace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '409':
+          description: Conflicts with the current state, for example a duplicate or a post in the wrong status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '429':
+          description: Too many attempts or the workspace's quota is used up; try again later.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      x-user-stories:
+      - US5
+      x-integrated-apis:
+      - OpenRouter
+      - Groq
+      - Gemini
+  /api/v1/pieces/{piece_id}/submit:
+    post:
+      tags:
+      - generation
+      summary: Send the post for review
+      description: Approvers and Managers are notified. A post that was sent back must change first (409).
+      operationId: submit_api_v1_pieces__piece_id__submit_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: piece_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Piece Id
+      - name: x-workspace-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          description: Which workspace to act in, for people in more than one
+          title: X-Workspace-Id
+        description: Which workspace to act in, for people in more than one
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostOut'
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '404':
+          description: Not found, or not in your workspace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '409':
+          description: Conflicts with the current state, for example a duplicate or a post in the wrong status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      x-user-stories:
+      - US8
   /api/v1/insights/overview:
     get:
       tags:
@@ -3965,6 +4417,18 @@ components:
       - at
       - version
       title: DecisionOut
+    EditIn:
+      properties:
+        body:
+          type: string
+          maxLength: 6000
+          minLength: 1
+          title: Body
+          description: The post's new text
+      type: object
+      required:
+      - body
+      title: EditIn
     ErrorOut:
       properties:
         detail:
@@ -4487,6 +4951,20 @@ components:
       required:
       - marked
       title: ReadOut
+    RefineIn:
+      properties:
+        kind:
+          type: string
+          enum:
+          - shorter
+          - punchier
+          - formal
+          - stat
+          title: Kind
+      type: object
+      required:
+      - kind
+      title: RefineIn
     RefreshIn:
       properties:
         refresh_token:
@@ -4498,6 +4976,16 @@ components:
       required:
       - refresh_token
       title: RefreshIn
+    RegenerateIn:
+      properties:
+        feedback:
+          type: string
+          maxLength: 300
+          title: Feedback
+          description: What to change, e.g. 'mention the price'
+          default: ''
+      type: object
+      title: RegenerateIn
     RegisterIn:
       properties:
         email:
@@ -4564,6 +5052,17 @@ components:
       - post_id
       - date
       title: ScheduleIn
+    SelectIn:
+      properties:
+        option:
+          type: integer
+          minimum: 0.0
+          title: Option
+          description: Which of the post's options to use, counting from 0
+      type: object
+      required:
+      - option
+      title: SelectIn
     SettingsOut:
       properties:
         workspace:
@@ -4872,6 +5371,9 @@ tags:
 - name: copilot
   description: The campaign copilot, pinned facts and the exact context a model is given (US12). Calls the GenAI
     APIs in x-integrated-apis.
+- name: generation
+  description: 'Writing posts: the core message, three options per channel, then select, edit, refine, regenerate
+    and send for review (US2, US4 to US8). Calls the GenAI APIs in x-integrated-apis.'
 - name: review
   description: 'The review board: decisions with reasons, comments and brand flags (US8, US9).'
 - name: notifications
@@ -4905,7 +5407,9 @@ x-user-stories:
     acceptance: 3 distinct copy options are generated per brief.
     priority: Must
     sprint: Sprint 2 (M4)
-    operations: []
+    operations:
+    - POST /api/v1/campaigns/{campaign_id}/generate
+    - POST /api/v1/pieces/{piece_id}/select
   US3:
     story: As a Marketing Executive, I want the system to follow my brand guidelines, so that generated content
       remains consistent with the brand.
@@ -4929,21 +5433,25 @@ x-user-stories:
     acceptance: Text, position, colour and image can be edited in-app; a minor edit takes under 1 minute.
     priority: Must
     sprint: Sprint 2 (M4)
-    operations: []
+    operations:
+    - POST /api/v1/pieces/{piece_id}/edit
   US5:
     story: As a Marketing Executive, I want to regenerate only the part I dislike, so that approved parts are not
       changed unnecessarily.
     acceptance: A single element (headline, image, caption) can be regenerated while other elements stay unchanged.
     priority: Should
     sprint: Sprint 2 (M4)
-    operations: []
+    operations:
+    - POST /api/v1/pieces/{piece_id}/refine
+    - POST /api/v1/pieces/{piece_id}/regenerate
   US6:
     story: As a Marketing Executive, I want to generate content in different platform formats, so that I do not
       have to manually resize every creative.
     acceptance: LinkedIn, Instagram and Facebook variants are produced within 2 minutes.
     priority: Must
     sprint: Sprint 2 (M4)
-    operations: []
+    operations:
+    - POST /api/v1/campaigns/{campaign_id}/generate
   US7:
     story: As a Marketing Executive, I want platform-specific captions, so that I can prepare the complete post
       in one place.
@@ -4952,6 +5460,7 @@ x-user-stories:
     sprint: Sprint 2 (M4)
     operations:
     - POST /api/v1/brand-kits/{kit_id}/check
+    - POST /api/v1/campaigns/{campaign_id}/generate
   US8:
     story: As an Approver, I want to review and approve or reject a creative, so that content is not finalised without
       human approval.
@@ -4960,6 +5469,7 @@ x-user-stories:
     sprint: Sprint 2 (M4); review decisions on the database moved up to Sprint 1
     operations:
     - GET /api/v1/content
+    - POST /api/v1/pieces/{piece_id}/submit
     - GET /api/v1/review/posts
     - GET /api/v1/review/posts/{post_id}
     - POST /api/v1/review/posts/{post_id}/decision
@@ -5039,16 +5549,17 @@ x-integrated-apis:
   kind: GenAI (chat completions)
   endpoint: https://openrouter.ai/api/v1/chat/completions
   default_model: meta-llama/llama-3.3-70b-instruct:free
-  used_for: The campaign copilot; tried first. Needs OPENROUTER_API_KEY; OPENROUTER_MODEL changes the model.
+  used_for: The campaign copilot and post generation; tried first. Needs OPENROUTER_API_KEY; OPENROUTER_MODEL changes
+    the model.
 - name: Groq
   kind: GenAI (chat completions)
   endpoint: https://api.groq.com/openai/v1/chat/completions
   default_model: openai/gpt-oss-20b
-  used_for: The campaign copilot when OpenRouter fails or has no key. Needs GROQ_API_KEY; GROQ_MODEL changes the
-    model.
+  used_for: The copilot and post generation when OpenRouter fails or has no key. Needs GROQ_API_KEY; GROQ_MODEL
+    changes the model.
 - name: Gemini
   kind: GenAI (chat completions, OpenAI-compatible endpoint)
   endpoint: https://generativelanguage.googleapis.com/v1beta/openai/chat/completions
   default_model: gemini-3.6-flash
-  used_for: The campaign copilot when the others fail or have no key. Needs GEMINI_API_KEY; GEMINI_MODEL changes
-    the model.
+  used_for: The copilot and post generation when the others fail or have no key. Needs GEMINI_API_KEY; GEMINI_MODEL
+    changes the model.
