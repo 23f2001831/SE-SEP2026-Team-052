@@ -31,6 +31,39 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+/*
+ * Staying signed in. The access token lasts 30 minutes. When a call comes back
+ * 401, swap the refresh token for a new pair once, then repeat the call. If
+ * that fails too, sign out and go to the login page. Calls that arrive while a
+ * refresh is running wait for the same one, because a refresh token works once.
+ */
+let refreshing: Promise<string> | null = null;
+
+async function renewTokens(): Promise<string> {
+  const refresh_token = localStorage.getItem("studio.refresh");
+  if (!refresh_token) throw new Error("No refresh token");
+  const { data } = await axios.post<TokenPair>(`${BASE}${API_PREFIX}/auth/refresh`, { refresh_token });
+  setTokens(data.access_token, data.refresh_token);
+  return data.access_token;
+}
+
+api.interceptors.response.use(undefined, async (error) => {
+  const original = error.config;
+  // A wrong password or a used-up refresh token is a real 401: don't try to renew those.
+  const isSignInCall = ["/auth/login", "/auth/register", "/auth/refresh", "/auth/logout"].includes(original?.url);
+  if (DEMO_MODE || error.response?.status !== 401 || isSignInCall || original._retried) throw error;
+  original._retried = true;
+  try {
+    refreshing ??= renewTokens().finally(() => (refreshing = null));
+    original.headers.Authorization = `Bearer ${await refreshing}`;
+    return api(original);
+  } catch {
+    clearTokens();
+    window.location.assign("/login");
+    throw error;
+  }
+});
+
 /* ---------- types ---------- */
 export interface User {
   id: string;
@@ -81,6 +114,9 @@ export async function me() {
   return data;
 }
 export function logout() {
+  // Tell the API to cancel the refresh token too, then forget both tokens. Signing out never waits or fails.
+  const refresh_token = localStorage.getItem("studio.refresh");
+  if (refresh_token && !DEMO_MODE) void api.post("/auth/logout", { refresh_token }).catch(() => undefined);
   clearTokens();
 }
 
