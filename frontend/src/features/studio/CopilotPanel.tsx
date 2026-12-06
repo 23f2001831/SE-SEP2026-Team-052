@@ -6,16 +6,19 @@ import { Input } from "../../components/ui/input";
 import { Button } from "../../components/ui/button";
 import { ErrorNote } from "../../components/ui/error";
 import { errMsg } from "../../lib/api";
-import { chat, pin, type CampaignDetail } from "./api";
+import { addPin, chat, removePin, type CampaignDetail } from "./api";
 
 /** Campaign copilot: chat about the brief, and pin lines every future draft must follow. */
 export function CopilotPanel({ campaign }: { campaign: CampaignDetail }) {
   const qc = useQueryClient();
   const [text, setText] = useState("");
   const box = useRef<HTMLDivElement>(null);
-  const put = (c: CampaignDetail) => qc.setQueryData(["campaign", campaign.id], c);
-  const send = useMutation({ mutationFn: (m: string) => chat(campaign.id, m), onSuccess: put });
-  const pinIt = useMutation({ mutationFn: (b: { text?: string; remove?: string }) => pin(campaign.id, b), onSuccess: put });
+  // After a change, reload the campaign so the chat and the pinned list come from the server.
+  const reload = () => qc.invalidateQueries({ queryKey: ["campaign", campaign.id] });
+  const send = useMutation({ mutationFn: (m: string) => chat(campaign.id, m), onSuccess: reload });
+  const pinIt = useMutation({ mutationFn: (line: string) => addPin(campaign.id, line), onSuccess: reload });
+  const unpin = useMutation({ mutationFn: (position: number) => removePin(campaign.id, position), onSuccess: reload });
+  const failed = [send, pinIt, unpin].find((m) => m.error)?.error;
 
   useEffect(() => {
     // Scroll the chat box only, never the page.
@@ -33,7 +36,7 @@ export function CopilotPanel({ campaign }: { campaign: CampaignDetail }) {
         {campaign.pinned.length === 0 && <p className="text-xs text-muted">Nothing pinned. Pinned lines are added to every generation.</p>}
         <ul className="space-y-1.5">
           <AnimatePresence initial={false}>
-            {campaign.pinned.map((p) => (
+            {campaign.pinned.map((p, position) => (
               <motion.li
                 key={p}
                 initial={{ opacity: 0, x: -8 }}
@@ -43,7 +46,7 @@ export function CopilotPanel({ campaign }: { campaign: CampaignDetail }) {
               >
                 <span>{p}</span>
                 {campaign.can_edit && (
-                  <button type="button" aria-label={`Unpin ${p}`} onClick={() => pinIt.mutate({ remove: p })} className="mt-0.5 shrink-0">
+                  <button type="button" aria-label={`Unpin ${p}`} onClick={() => unpin.mutate(position)} className="mt-0.5 shrink-0">
                     <PinOff className="h-3.5 w-3.5" />
                   </button>
                 )}
@@ -66,7 +69,7 @@ export function CopilotPanel({ campaign }: { campaign: CampaignDetail }) {
               {m.role === "user" && campaign.can_edit && !campaign.pinned.includes(m.content) && (
                 <button
                   type="button"
-                  onClick={() => pinIt.mutate({ text: m.content })}
+                  onClick={() => pinIt.mutate(m.content)}
                   className="ml-2 inline-flex items-center gap-0.5 text-[11px] font-semibold opacity-70 hover:opacity-100"
                 >
                   <Pin className="h-3 w-3" /> pin
@@ -90,7 +93,7 @@ export function CopilotPanel({ campaign }: { campaign: CampaignDetail }) {
         </Button>
       </form>
       <div className="mt-2">
-        <ErrorNote message={send.error ? errMsg(send.error) : pinIt.error ? errMsg(pinIt.error) : undefined} />
+        <ErrorNote message={failed ? errMsg(failed) : undefined} />
       </div>
     </aside>
   );
