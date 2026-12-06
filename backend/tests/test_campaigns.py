@@ -85,6 +85,16 @@ def test_get_campaign_with_posts_and_permissions(client, auth, refs):
     assert body["core_message"]["headline"] == "The spring collection is here"
 
 
+def test_campaign_has_what_the_studio_shows(client, auth, refs):
+    """Each post comes in full (text, options, versions, flags), with the chat and the brand kit's guidelines."""
+    body = client.get(f"{CAMPAIGNS}/{refs.campaigns['spring']}", headers=auth("creator")).json()
+    post = body["pieces"][0]
+    assert post["body"] and post["versions"] and post["current_version"] >= 1
+    assert {"options", "comments", "history", "flags"} <= set(post)
+    assert [m["role"] for m in body["chat"]] == ["user", "assistant"]
+    assert body["brand_kit"]["tone"] and body["brand_kit"]["banned_words"]
+
+
 def test_get_another_workspaces_campaign_is_404(client, auth, refs):
     """Omar at Harbor Coffee gets 404 for Spring launch."""
     assert client.get(f"{CAMPAIGNS}/{refs.campaigns['spring']}", headers=auth("omar")).status_code == 404

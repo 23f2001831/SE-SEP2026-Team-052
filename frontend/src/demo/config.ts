@@ -1,11 +1,13 @@
 /**
- * Demo mode: on unless VITE_DEMO_MODE=false.
+ * Demo mode: off unless VITE_DEMO_MODE=true.
  *
- * In demo mode the app needs no backend and no sign-in. Every API call is
+ * By default the app talks to the real API (VITE_API_BASE, default
+ * http://localhost:8000) and you sign in with a real account. With
+ * VITE_DEMO_MODE=true it needs no backend and no sign-in: every API call is
  * answered in the browser from one shared mock data set (src/demo), and a
  * "viewing as" switcher in the header changes role instantly.
  */
-export const DEMO_MODE = (import.meta.env.VITE_DEMO_MODE as string | undefined) !== "false";
+export const DEMO_MODE = (import.meta.env.VITE_DEMO_MODE as string | undefined) === "true";
 
 export const DEMO_ACCOUNTS = [
   { email: "creator@demo.dev", role: "creator", label: "Creator" },

@@ -13,23 +13,33 @@ This is the **M3 build** (Sprint 1): the full frontend, which runs on its own de
   - Review board with reasons, comments, versions and what changed since the last decision.
   - Calendar, Insights, Team, workspace Settings, a notifications bell, and the Platform Admin console (reports with CSV export, users, workspaces and quotas, audit log, system health).
 - **Backend** (`backend/`): FastAPI, SQLAlchemy and Alembic on SQLite (default) or PostgreSQL. Passwords are Argon2 hashes; sign-in issues short-lived access tokens and single-use refresh tokens. Every route checks the caller's workspace and role on the server. The interactive API reference is at http://localhost:8000/docs while the API runs.
-  - On the database: sign-up, sign-in, refresh and sign-out; team members, roles and invites; workspace settings; brand kits with logo files, saved corrections and the brand check; campaign briefs and the brief check; the campaign copilot with pinned facts; and the review board with decisions, comments and brand flags.
+  - On the database: sign-up, sign-in, refresh and sign-out; team members, roles and invites; workspace settings; brand kits with logo files, saved corrections and the brand check; campaign briefs and the brief check; the campaign copilot with pinned facts; the review board with decisions, comments and brand flags; and notifications for review requests, decisions and comments.
   - The copilot calls a GenAI model through OpenRouter, Groq or Gemini, in that order, and falls back to an offline model, so it works with no keys (see [AI providers](#ai-providers)).
   - Still on sample data, scoped to the demo workspace: the calendar and insights. They move onto the database in Sprint 2 (M4).
 
+## Run the app
+
+The frontend talks to the real API by default.
+
+1. Start the API (see [Run the API](#run-the-api) below) and keep it running.
+2. In a second terminal:
+
+   ```bash
+   cd frontend
+   cp .env.example .env    # VITE_API_BASE points at the API; leave VITE_DEMO_MODE=false
+   npm install
+   npm run dev
+   ```
+
+3. Open http://localhost:5173 and sign in with a demo account below (password `123456`).
+
+You stay signed in: when the 30-minute access token runs out, the frontend swaps the refresh token for a new pair and repeats the call.
+
 ## Demo mode (no backend, no login)
 
-Demo mode is on by default. The frontend answers every API call in the browser from one shared mock data set (`frontend/src/demo/`), so you only need the frontend:
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
+To see the interface without the API, start the frontend with `VITE_DEMO_MODE=true` (in `frontend/.env`, or `VITE_DEMO_MODE=true npm run dev`). Every API call is then answered in the browser from one shared mock data set (`frontend/src/demo/`).
 
 It signs you in as the Manager automatically. Use **Viewing as** in the header to switch between Creator, Approver, Manager and Platform Admin; the role rules (no self-approval, reasons on every decision, editing only drafts and returned posts) still apply. Changes you make last until you reload the page.
-
-Until the frontend is connected to the API in M4, use demo mode to see the interface, and the API reference at `/docs` to try the backend.
 
 ## Run the API
 

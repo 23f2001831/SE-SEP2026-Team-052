@@ -10,18 +10,18 @@ import { Empty } from "../components/ui/empty";
 import { ErrorNote } from "../components/ui/error";
 import { Skeleton } from "../components/ui/skeleton";
 import { errMsg } from "../lib/api";
-import { generate, getCampaign } from "../features/studio/api";
+import { campaignKey, generate, getCampaign } from "../features/studio/api";
 import { PieceEditor } from "../features/studio/PieceEditor";
 import { CopilotPanel } from "../features/studio/CopilotPanel";
 
 export function Studio() {
   const { id = "" } = useParams();
   const qc = useQueryClient();
-  const campaign = useQuery({ queryKey: ["campaign", id], queryFn: () => getCampaign(id) });
+  const campaign = useQuery({ queryKey: campaignKey(id), queryFn: () => getCampaign(id) });
   const gen = useMutation({
     mutationFn: () => generate(id),
     onSuccess: (c) => {
-      qc.setQueryData(["campaign", id], c);
+      qc.setQueryData(campaignKey(id), c);
       qc.invalidateQueries({ queryKey: ["content"] });
     },
   });

@@ -312,14 +312,25 @@ route("POST", "/campaigns/:id/chat", (ctx) => {
   c.chat.push({ id: nextId("m"), role: "assistant", content: copilotReply(c, text), at: iso(Date.now()) });
   return campaignOut(c, u);
 });
-route("POST", "/campaigns/:id/pin", (ctx) => {
+// Same paths as the real API: POST /pins adds a line, DELETE /pins/:position removes one.
+route("POST", "/campaigns/:id/pins", (ctx) => {
   const u = member(ctx);
   const c = findCampaign(u, ctx.params.id);
   if (!canEdit(u, c)) throw new HttpError(403, "Only the campaign's creator or a Manager can change pinned context");
   const text = String(ctx.body.text || "").trim();
-  if (text && !c.pinned.includes(text)) c.pinned.push(text);
-  if (ctx.body.remove) c.pinned = c.pinned.filter((x) => x !== ctx.body.remove);
-  return campaignOut(c, u);
+  if (text.length < 3) throw new HttpError(422, "A pinned fact needs at least 3 characters");
+  if (c.pinned.includes(text)) throw new HttpError(409, "That fact is already pinned");
+  c.pinned.push(text);
+  return { pinned: c.pinned };
+});
+route("DELETE", "/campaigns/:id/pins/:position", (ctx) => {
+  const u = member(ctx);
+  const c = findCampaign(u, ctx.params.id);
+  if (!canEdit(u, c)) throw new HttpError(403, "Only the campaign's creator or a Manager can change pinned context");
+  const position = Number(ctx.params.position);
+  if (!(position >= 0 && position < c.pinned.length)) throw new HttpError(404, "No pinned fact at that position");
+  c.pinned.splice(position, 1);
+  return { pinned: c.pinned };
 });
 
 route("POST", "/pieces/:id/select", (ctx) => {

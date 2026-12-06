@@ -31,6 +31,16 @@ Updated at each submission, after the tag is pushed.
 ## Ledger
 
 <!-- ledger:start -->
+### 2026-12-07
+
+| Commit | Branch | Author | Co-authors | PR | Message |
+|---|---|---|---|---|---|
+| `8cbb530` | `feat/m4/live-frontend` | Kirandwip Paul | — | #30 | feat(m4): the frontend uses the real API by default and keeps you signed in |
+| `cb8317b` | `feat/m4/live-frontend` | Kirandwip Paul | — | #30 | fix(m4): one cache key per campaign, whatever type the id has |
+| `fef2fa8` | `feat/m4/live-frontend` | Kirandwip Paul | — | #30 | feat(m4): notifications for review requests, decisions and comments |
+| `abdbd4a` | `feat/m4/live-frontend` | Kirandwip Paul | — | #30 | fix(m4): studio pins and copilot chat use the real endpoints |
+| `3c8ad72` | `feat/m4/live-frontend` | Kirandwip Paul | — | #30 | feat(m4): campaign detail carries full posts, the chat and the brand kit |
+
 ### 2026-11-24
 
 | Commit | Branch | Author | Co-authors | PR | Message |

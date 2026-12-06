@@ -140,6 +140,8 @@ TAGS: list[dict[str, str]] = [
                                        "(US12). Calls the GenAI APIs in x-integrated-apis."},
     {"name": "review", "description": "The review board: decisions with reasons, comments and brand flags "
                                       "(US8, US9)."},
+    {"name": "notifications", "description": "The notification bell: review requests, decisions and comments "
+                                             "for the signed-in person (US9)."},
     {"name": "calendar", "description": "Sample data for the demo workspace until scheduling moves onto the "
                                         "database in Sprint 2 (M4)."},
     {"name": "insights", "description": "Sample data for the demo workspace until reporting moves onto the "

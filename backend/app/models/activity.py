@@ -53,3 +53,15 @@ class LLMCall(CreatedAt, Base):
     fallback_used: Mapped[bool] = mapped_column(default=False)
     success: Mapped[bool] = mapped_column(default=True)
     error: Mapped[str] = mapped_column(Text, default="")
+
+
+class Notification(CreatedAt, Base):
+    """A short message for one person: a post waiting for review, a decision, a comment (US9)."""
+
+    __tablename__ = "notifications"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    text: Mapped[str] = mapped_column(String(300))
+    link: Mapped[str] = mapped_column(String(200), default="")  # the page to open, e.g. "/campaigns/3"
+    read: Mapped[bool] = mapped_column(default=False)

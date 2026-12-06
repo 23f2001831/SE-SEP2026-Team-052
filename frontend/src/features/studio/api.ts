@@ -100,9 +100,11 @@ export const listBrandKits = async () => (await api.get<BrandKit[]>("/brand-kits
 export const createCampaign = async (body: NewCampaign) => (await api.post<CampaignDetail>("/campaigns", body)).data;
 export const getCampaign = async (id: string) => (await api.get<CampaignDetail>(`/campaigns/${id}`)).data;
 export const generate = async (id: string) => (await api.post<CampaignDetail>(`/campaigns/${id}/generate`)).data;
-export const chat = async (id: string, message: string) => (await api.post<CampaignDetail>(`/campaigns/${id}/chat`, { message })).data;
-export const pin = async (id: string, body: { text?: string; remove?: string }) =>
-  (await api.post<CampaignDetail>(`/campaigns/${id}/pin`, body)).data;
+// Chat and pins answer with only what changed, so the copilot panel reloads the campaign afterwards.
+export const chat = async (id: string, message: string) => (await api.post(`/campaigns/${id}/chat`, { message })).data;
+export const addPin = async (id: string, text: string) => (await api.post(`/campaigns/${id}/pins`, { text })).data;
+export const removePin = async (id: string, position: number) =>
+  (await api.delete(`/campaigns/${id}/pins/${position}`)).data;
 
 export const selectOption = async (id: string, option: number) => (await api.post<PieceDetail>(`/pieces/${id}/select`, { option })).data;
 export const editPiece = async (id: string, body: string) => (await api.post<PieceDetail>(`/pieces/${id}/edit`, { body })).data;
@@ -114,3 +116,6 @@ export const addComment = async (id: string, body: string) =>
   (await api.post<PieceDetail>(`/review/posts/${id}/comments`, { body })).data;
 
 export const EDITABLE = ["draft", "changes_requested", "rejected"];
+
+/** The cache key for one campaign. The URL gives the id as text and the API as a number, so always use text. */
+export const campaignKey = (id: string | number) => ["campaign", String(id)];
