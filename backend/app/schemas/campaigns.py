@@ -8,6 +8,8 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 
 from app.models import CHANNELS, Campaign, ContentPiece
+from app.schemas.copilot import ChatMessageOut
+from app.schemas.review import PostOut
 
 
 class CampaignSummaryOut(BaseModel):
@@ -140,8 +142,15 @@ class BriefCheckOut(BaseModel):
 
 
 class BrandKitRef(BaseModel):
+    """The brand kit's guidelines, as the studio shows them next to the drafts."""
+
     id: int
     name: str
+    tone: str = ""
+    cta_style: str = ""
+    hashtags: list[str] = []
+    banned_words: list[str] = []
+    palette: list[str] = []
 
 
 class CampaignOut(CampaignSummaryOut):
@@ -151,4 +160,5 @@ class CampaignOut(CampaignSummaryOut):
     pinned: list[str]
     can_edit: bool = Field(description="Whether the caller may edit this campaign")
     brief_check: BriefCheckOut
-    pieces: list[PieceSummaryOut]
+    chat: list[ChatMessageOut] = Field(description="The copilot conversation, oldest first")
+    pieces: list[PostOut] = Field(description="Every post in full: text, options, versions, comments and flags")

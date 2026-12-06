@@ -44,7 +44,7 @@ def _editable(db, actor: Actor, campaign_id: int) -> Campaign:
     return campaign
 
 
-def _messages_out(db, campaign: Campaign) -> list[ChatMessageOut]:
+def messages_out(db, campaign: Campaign) -> list[ChatMessageOut]:
     authors = {u.id: u.email for u in db.scalars(
         select(User).where(User.id.in_({m.author_id for m in campaign.messages if m.author_id}))
     )}
@@ -57,7 +57,7 @@ def _messages_out(db, campaign: Campaign) -> list[ChatMessageOut]:
     summary="The copilot conversation for a campaign, oldest first",
 )
 def get_chat(campaign_id: int, actor: Member, db: DB):
-    return _messages_out(db, campaign_in_workspace(db, actor, campaign_id))
+    return messages_out(db, campaign_in_workspace(db, actor, campaign_id))
 
 
 @router.post(
@@ -76,7 +76,7 @@ def chat(campaign_id: int, body: ChatIn, actor: Member, db: DB, llm: Annotated[L
     campaign.messages.append(ChatMessage(role="user", content=body.message, author_id=actor.id))
     campaign.messages.append(ChatMessage(role="assistant", content=reply.text))
     db.commit()
-    return ChatReplyOut(messages=_messages_out(db, campaign), provider=reply.provider, model=reply.model,
+    return ChatReplyOut(messages=messages_out(db, campaign), provider=reply.provider, model=reply.model,
                         fallback_used=reply.fallback_used)
 
 

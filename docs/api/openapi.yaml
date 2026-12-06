@@ -3198,11 +3198,38 @@ components:
         name:
           type: string
           title: Name
+        tone:
+          type: string
+          title: Tone
+          default: ''
+        cta_style:
+          type: string
+          title: Cta Style
+          default: ''
+        hashtags:
+          items:
+            type: string
+          type: array
+          title: Hashtags
+          default: []
+        banned_words:
+          items:
+            type: string
+          type: array
+          title: Banned Words
+          default: []
+        palette:
+          items:
+            type: string
+          type: array
+          title: Palette
+          default: []
       type: object
       required:
       - id
       - name
       title: BrandKitRef
+      description: The brand kit's guidelines, as the studio shows them next to the drafts.
     BrandSettings:
       properties:
         name:
@@ -3473,11 +3500,18 @@ components:
           description: Whether the caller may edit this campaign
         brief_check:
           $ref: '#/components/schemas/BriefCheckOut'
+        chat:
+          items:
+            $ref: '#/components/schemas/ChatMessageOut'
+          type: array
+          title: Chat
+          description: The copilot conversation, oldest first
         pieces:
           items:
-            $ref: '#/components/schemas/PieceSummaryOut'
+            $ref: '#/components/schemas/PostOut'
           type: array
           title: Pieces
+          description: 'Every post in full: text, options, versions, comments and flags'
       type: object
       required:
       - id
@@ -3500,6 +3534,7 @@ components:
       - pinned
       - can_edit
       - brief_check
+      - chat
       - pieces
       title: CampaignOut
     CampaignSummaryOut:

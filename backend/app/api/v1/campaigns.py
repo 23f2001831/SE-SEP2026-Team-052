@@ -28,6 +28,8 @@ from app.schemas.campaigns import (
     campaign_summary,
     piece_summary,
 )
+from app.api.v1.copilot import messages_out
+from app.api.v1.review import posts_out
 from app.services.audit import record
 
 router = APIRouter(prefix="/api/v1", tags=["campaigns"])
@@ -48,17 +50,25 @@ def brief_check(campaign: Campaign) -> BriefCheckOut:
     return BriefCheckOut(ready=not missing, missing=missing, messages=messages)
 
 
-def campaign_out(campaign: Campaign, actor: Actor) -> CampaignOut:
-    kit = campaign.brand_kit
+def brand_kit_ref(kit: BrandKit | None) -> BrandKitRef | None:
+    if kit is None:
+        return None
+    return BrandKitRef(id=kit.id, name=kit.name, tone=kit.tone, cta_style=kit.cta_style,
+                       hashtags=list(kit.hashtags), banned_words=list(kit.banned_words), palette=list(kit.palette))
+
+
+def campaign_out(db, campaign: Campaign, actor: Actor) -> CampaignOut:
+    """Everything the studio shows for one campaign: the brief, the chat and every post in full."""
     return CampaignOut(
         **campaign_summary(campaign).model_dump(),
         logo_id=campaign.logo_id,
-        brand_kit=BrandKitRef(id=kit.id, name=kit.name) if kit else None,
+        brand_kit=brand_kit_ref(campaign.brand_kit),
         core_message=campaign.core_message,
         pinned=list(campaign.pinned),
         can_edit=can_edit_campaign(actor, campaign),
         brief_check=brief_check(campaign),
-        pieces=[piece_summary(p) for p in campaign.pieces],
+        chat=messages_out(db, campaign),
+        pieces=posts_out(db, list(campaign.pieces)),
     )
 
 
@@ -111,7 +121,7 @@ def create_campaign(body: CampaignIn, db: DB, actor: Actor = require_roles("crea
            campaign=campaign)
     db.commit()
     db.refresh(campaign)
-    return campaign_out(campaign, actor)
+    return campaign_out(db, campaign, actor)
 
 
 @router.get(
@@ -119,7 +129,7 @@ def create_campaign(body: CampaignIn, db: DB, actor: Actor = require_roles("crea
     summary="One campaign with its brief check and posts",
 )
 def get_campaign(campaign_id: int, actor: Member, db: DB):
-    return campaign_out(campaign_in_workspace(db, actor, campaign_id), actor)
+    return campaign_out(db, campaign_in_workspace(db, actor, campaign_id), actor)
 
 
 @router.patch(
@@ -137,7 +147,7 @@ def update_campaign(campaign_id: int, body: CampaignFields, actor: Member, db: D
                campaign=campaign, comment=", ".join(changed))
         db.commit()
         db.refresh(campaign)
-    return campaign_out(campaign, actor)
+    return campaign_out(db, campaign, actor)
 
 
 @router.delete(
