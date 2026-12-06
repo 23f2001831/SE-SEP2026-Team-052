@@ -1,6 +1,6 @@
 """Every table, importable from one place. Alembic reads ``Base.metadata`` from here."""
 
-from app.models.activity import AuditLog, LLMCall
+from app.models.activity import AuditLog, LLMCall, Notification
 from app.models.base import Base, utcnow
 from app.models.brand import BrandCorrection, BrandKit, BrandLogo
 from app.models.content import (
@@ -29,6 +29,7 @@ __all__ = [
     "Invite",
     "LLMCall",
     "Membership",
+    "Notification",
     "PIECE_STATUSES",
     "PublishAttempt",
     "RefreshToken",

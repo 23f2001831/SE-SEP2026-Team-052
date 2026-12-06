@@ -29,7 +29,7 @@ from app.schemas.review import (
     ReviewStatus,
     VersionOut,
 )
-from app.services import brand_check
+from app.services import brand_check, notify
 from app.services.audit import record
 
 router = APIRouter(prefix="/api/v1/review", tags=["review"])
@@ -145,6 +145,7 @@ def decide(post_id: int, body: DecisionIn, actor: Member, db: DB):
            target=preview(version.body) if version else piece.channel, piece=piece,
            version=version, from_status=piece.status, to_status=OUTCOME[body.action], comment=body.reason)
     piece.status = OUTCOME[body.action]
+    notify.post_decided(db, piece, actor.user, VERB[body.action], body.reason)
     db.commit()
     return _post(db, actor, post_id)
 
@@ -158,5 +159,6 @@ def decide(post_id: int, body: DecisionIn, actor: Member, db: DB):
 def comment(post_id: int, body: CommentIn, actor: Member, db: DB):
     piece = piece_in_workspace(db, actor, post_id)
     piece.comments.append(ReviewComment(version_id=piece.current_version_id, author_id=actor.id, body=body.body))
+    notify.post_commented(db, piece, actor.user)
     db.commit()
     return _post(db, actor, post_id)
