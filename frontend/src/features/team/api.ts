@@ -9,7 +9,7 @@ export interface TeamOverview {
   members: number;
   roles: Record<string, number>;
   pending_invites: number;
-  posts: { in_review: number; approved: number; scheduled: number };
+  posts: { in_review: number; awaiting_signoff?: number; approved: number; scheduled: number };
 }
 export interface Activity {
   id: string;
@@ -28,6 +28,7 @@ export interface Invite {
   invited_by: string;
   status: string;
   created_at: string;
+  token?: string; // only in the response that creates the invite
 }
 
 export const listMembers = async () => (await api.get<Member[]>("/team/members")).data;

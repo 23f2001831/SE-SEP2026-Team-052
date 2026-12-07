@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { Navigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { LayoutGroup, motion } from "motion/react";
+import { motion } from "motion/react";
 import { Activity, Building2, Cpu, Download, FileClock, Gauge, ShieldCheck, Users, type LucideIcon } from "lucide-react";
 import { Layout, PageHeader } from "../../components/Layout";
 import { TiltCard } from "../../components/motion/TiltCard";
@@ -8,21 +8,15 @@ import { Button } from "../../components/ui/button";
 import { Skeleton } from "../../components/ui/skeleton";
 import { ErrorNote } from "../../components/ui/error";
 import { errMsg } from "../../lib/api";
-import { fadeUp, spring, stagger } from "../../lib/motion";
+import { fadeUp, stagger } from "../../lib/motion";
 import { ago } from "../../lib/time";
 import { BarList } from "../insights/BarList";
 import { downloadCsv, getHealth, getOverview, type PlatformOverview } from "./api";
 import { AuditTable, UsersTable, WorkspacesTable } from "./Tables";
+import { PLATFORM_SECTIONS } from "./sections";
 
-type Tab = "overview" | "users" | "workspaces" | "audit" | "health";
-const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
-  { id: "overview", label: "Reports", icon: Gauge },
-  { id: "users", label: "Users", icon: Users },
-  { id: "workspaces", label: "Workspaces", icon: Building2 },
-  { id: "audit", label: "Audit log", icon: FileClock },
-  { id: "health", label: "System health", icon: Activity },
-];
-const pct = (n: number) => `${Math.round(n * 100)}%`;
+/** A share as a percentage; "n/a" when there is nothing to measure yet (null). */
+const pct = (n: number | null | undefined) => (n == null ? "n/a" : `${Math.round(n * 100)}%`);
 
 function reportRows(o: PlatformOverview): (string | number)[][] {
   return [
@@ -118,7 +112,7 @@ function HealthPanel() {
             <span className={`h-2.5 w-2.5 rounded-full ${dot(scheduler.status)}`} aria-hidden /> Scheduler
           </h3>
           <p className="mt-2 text-muted">
-            {scheduler.status} · last run {ago(scheduler.last_run)} · {scheduler.due_now} due now
+            {scheduler.status} · last run {scheduler.last_run ? ago(scheduler.last_run) : "never"} · {scheduler.due_now} due now
           </p>
           {scheduler.next_post && <p className="mt-1 text-muted">next post {new Date(scheduler.next_post).toLocaleString()}</p>}
         </div>
@@ -136,30 +130,17 @@ function HealthPanel() {
 }
 
 export function PlatformConsole() {
-  const [tab, setTab] = useState<Tab>("overview");
+  const { section = "reports" } = useParams();
+  const meta = PLATFORM_SECTIONS.find((x) => x.id === section);
+  if (!meta) return <Navigate to="/platform/reports" replace />;
   return (
     <Layout>
-      <PageHeader eyebrow="Platform" title="Console" icon={ShieldCheck} />
-      <LayoutGroup>
-        <div role="tablist" aria-label="console section" className="glass mb-6 inline-flex flex-wrap gap-1 rounded-full p-1">
-          {TABS.map((t) => {
-            const on = tab === t.id;
-            return (
-              <button key={t.id} role="tab" aria-selected={on} onClick={() => setTab(t.id)} className="relative rounded-full px-3 py-1.5 text-xs font-semibold">
-                {on && <motion.span layoutId="console-tab" transition={spring} className="absolute inset-0 rounded-full bg-card shadow-soft" />}
-                <span className={`relative flex items-center gap-1.5 ${on ? "text-fg" : "text-muted"}`}>
-                  <t.icon className="h-3.5 w-3.5" /> {t.label}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </LayoutGroup>
-      {tab === "overview" && <Overview />}
-      {tab === "users" && <UsersTable />}
-      {tab === "workspaces" && <WorkspacesTable />}
-      {tab === "audit" && <AuditTable />}
-      {tab === "health" && <HealthPanel />}
+      <PageHeader title={meta.title} icon={meta.icon === Gauge ? ShieldCheck : meta.icon} />
+      {section === "reports" && <Overview />}
+      {section === "users" && <UsersTable />}
+      {section === "workspaces" && <WorkspacesTable />}
+      {section === "audit" && <AuditTable />}
+      {section === "health" && <HealthPanel />}
     </Layout>
   );
 }
