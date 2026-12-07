@@ -91,6 +91,7 @@ def posts_out(db, pieces: list[ContentPiece]) -> list[PostOut]:
             flags=[FlagOut(**flag) for flag in brand_check.check(body, piece.channel, piece.campaign.brand_kit)],
             submitted_at=piece.submitted_at,
             scheduled_at=piece.scheduled_at,
+            image_url=f"/api/v1/pieces/{piece.id}/image" if piece.image_key else None,
             created_at=piece.created_at,
         ))
     return out

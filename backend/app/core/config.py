@@ -88,6 +88,10 @@ class Settings:
     llm_timeout_seconds: int
     provider_keys: dict[str, str] = field(default_factory=dict)
     provider_models: dict[str, str] = field(default_factory=dict)
+    cloudflare_account_id: str = ""
+    cloudflare_api_token: str = ""
+    image_model: str = "@cf/black-forest-labs/flux-1-schnell"
+    image_timeout_seconds: int = 60
 
     @property
     def is_production(self) -> bool:
@@ -125,10 +129,15 @@ def load_settings() -> Settings:
             "gemini": _str("GEMINI_API_KEY", ""),
         },
         provider_models={
-            "openrouter": _str("OPENROUTER_MODEL", "meta-llama/llama-3.3-70b-instruct:free"),
+            "openrouter": _str("OPENROUTER_MODEL", "nvidia/nemotron-3.5-lightning:free"),
             "groq": _str("GROQ_MODEL", "openai/gpt-oss-20b"),
             "gemini": _str("GEMINI_MODEL", "gemini-3.6-flash"),
         },
+        # Post images: Cloudflare Workers AI. Without both values, image generation answers 503.
+        cloudflare_account_id=_str("CLOUDFLARE_ACCOUNT_ID", ""),
+        cloudflare_api_token=_str("CLOUDFLARE_API_TOKEN", ""),
+        image_model=_str("IMAGE_MODEL", "@cf/black-forest-labs/flux-1-schnell"),
+        image_timeout_seconds=_int("IMAGE_TIMEOUT_SECONDS", 60),
     )
     if settings.is_production and settings.problems():
         raise RuntimeError("Refusing to start in production: " + "; ".join(settings.problems()))
