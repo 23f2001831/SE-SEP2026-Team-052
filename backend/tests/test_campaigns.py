@@ -84,11 +84,6 @@ def test_creators_cant_change_notes_or_assignment(client, auth, refs, change):
     res = client.patch(f"{CAMPAIGNS}/{refs.campaigns['spring']}", json=change, headers=auth("creator"))
     assert res.status_code == 403
 
-def test_brief_check_flags_what_generation_needs(client, auth):
-    """A brief saved with only a title, goal and channel is not ready: audience, offer and CTA are listed."""
-    res = client.post(CAMPAIGNS, json={"title": "Quick note", "brief": "Say hello", "channels": ["blog"]},
-                      headers=auth("manager"))
-
 
 def test_brief_check_flags_what_generation_needs(client, auth):
     """A brief saved with only a title, goal and channel is not ready: audience, offer and CTA are listed."""

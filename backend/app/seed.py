@@ -340,7 +340,7 @@ def _seed_pieces(db: Session, ago, users: dict[str, User], campaigns: dict[str, 
 def _seed_activity(db: Session, ago, users: dict[str, User], workspaces: dict[str, Workspace],
                    campaigns: dict[str, Campaign], pieces: dict[str, ContentPiece]) -> None:
     """What the seeded posts would have left behind: notifications, model calls and publish attempts."""
-    vibe, spring, campus = workspaces["vibe"].id, campaigns["spring"].id, campaigns["campus"].id
+    spring, campus = campaigns["spring"].id, campaigns["campus"].id
     notes = [
         (key, text, link, hours, read)
         for key in ("approver", "dev")
