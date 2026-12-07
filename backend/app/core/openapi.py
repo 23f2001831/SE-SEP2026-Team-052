@@ -108,7 +108,7 @@ INTEGRATED_APIS: list[dict[str, str]] = [
         "name": "OpenRouter",
         "kind": "GenAI (chat completions)",
         "endpoint": "https://openrouter.ai/api/v1/chat/completions",
-        "default_model": "meta-llama/llama-3.3-70b-instruct:free",
+        "default_model": "nvidia/nemotron-3.5-lightning:free",
         "used_for": "The campaign copilot and post generation; tried first. Needs OPENROUTER_API_KEY; OPENROUTER_MODEL changes the model.",
     },
     {
@@ -126,6 +126,13 @@ INTEGRATED_APIS: list[dict[str, str]] = [
         "default_model": "gemini-3.6-flash",
         "used_for": "The copilot and post generation when the others fail or have no key. Needs GEMINI_API_KEY; GEMINI_MODEL "
                     "changes the model.",
+    },    {
+        "name": "Cloudflare Workers AI",
+        "kind": "GenAI (text-to-image)",
+        "endpoint": "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{model}",
+        "default_model": "@cf/black-forest-labs/flux-1-schnell",
+        "used_for": "Post images (POST /api/v1/pieces/{id}/image). Needs CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN; "
+                    "IMAGE_MODEL changes the model.",
     },
 ]
 

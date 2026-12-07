@@ -21,6 +21,7 @@ ERROR_MEANINGS = {
     415: "The upload's file type isn't allowed.",
     429: "Too many attempts or the workspace's quota is used up; try again later.",
     502: "The AI provider failed and no fallback could answer.",
+    503: "A service this needs is not set up on the server (for example, no image generation keys).",
 }
 
 

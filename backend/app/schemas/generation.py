@@ -29,3 +29,7 @@ class RefineIn(BaseModel):
 
 class RegenerateIn(BaseModel):
     feedback: str = Field(default="", max_length=300, description="What to change, e.g. 'mention the price'")
+
+
+class ImageIn(BaseModel):
+    style: str = Field(default="", max_length=300, description="Optional art direction, e.g. 'flat illustration, pastel'")
