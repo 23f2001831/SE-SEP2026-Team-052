@@ -42,6 +42,8 @@ class ChatReplyOut(BaseModel):
     provider: str = Field(description='Which model provider answered; "fake" is the offline fallback')
     model: str
     fallback_used: bool = Field(description="True when an earlier provider failed and a later one answered")
+    drafted: list[int] = Field(default_factory=list,
+                               description="Posts the copilot drafted because the message asked for them")
 
 
 class PinIn(BaseModel):

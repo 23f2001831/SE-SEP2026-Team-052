@@ -75,7 +75,7 @@ export function CopilotPanel({ campaign }: { campaign: CampaignDetail }) {
       </div>
 
       <div ref={box} className="scroll-slim mt-4 max-h-80 min-h-[8rem] space-y-2 overflow-y-auto pr-1">
-        {campaign.chat.length === 0 && <p className="text-xs text-muted">Tell me about the campaign and I'll help finish the brief. Then press generate drafts to write the posts.</p>}
+        {campaign.chat.length === 0 && <p className="text-xs text-muted">Tell me about the campaign and I'll help finish the brief. Once it's complete, ask me to write a post (e.g. "write a LinkedIn post") or press generate drafts.</p>}
         {campaign.chat.map((m) => {
           // Suggestions the brief doesn't already match; once one is added, its button goes away.
           const open = (m.suggestions ?? []).filter((s) => (campaign[s.field] ?? "").trim() !== s.value.trim());
