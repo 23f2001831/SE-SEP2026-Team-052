@@ -1,10 +1,15 @@
 """The review board on the database (US8, US9).
 
-Nothing reaches "approved" without a decision from an Approver or a Manager,
-and every decision needs a reason (M1 C5). Reviewers can't decide a post they
-wrote any version of. Decisions are written to the audit log against the exact
-version they were made on, which is also where the post's history comes from,
-so there is one record of who decided what and when.
+A post sent for review goes to an Approver. When the Approver approves it, it
+waits for a Manager's sign-off; only the sign-off makes it "approved", ready to
+schedule. A Manager who reviews a post themselves signs it off in the same step.
+Either reviewer can send it back or reject it, and every decision needs a reason
+(M1 C5). With a request for changes, or in a comment, a reviewer can suggest an
+edit: the whole new text, which the author applies in one step, like a
+suggestion in a code review. Nobody decides a post they wrote any version of.
+Decisions are written to the audit log against the exact version they were made
+on, which is also where the post's history comes from, so there is one record
+of who decided what and when.
 """
 
 from __future__ import annotations
@@ -34,11 +39,22 @@ from app.services.audit import record
 
 router = APIRouter(prefix="/api/v1/review", tags=["review"])
 
-REVIEW_STATUSES = ("in_review", "changes_requested", "approved", "rejected")
+REVIEW_STATUSES = ("in_review", "awaiting_signoff", "changes_requested", "approved", "rejected")
 REVIEWER_ROLES = {"approver", "manager"}
 OUTCOME = {"approve": "approved", "request_changes": "changes_requested", "reject": "rejected"}
 VERB = {"approve": "approved", "request_changes": "requested changes on", "reject": "rejected"}
-ACTION_OF_VERB = {verb: action for action, verb in VERB.items()}
+SIGNED_OFF = "signed off"
+ACTION_OF_VERB = {**{verb: action for action, verb in VERB.items()}, SIGNED_OFF: "approve"}
+POSITIVE_VERBS = ("approved", SIGNED_OFF)
+# Posts that can still change, so a suggested edit can still be applied
+SUGGESTABLE = ("draft", "in_review", "awaiting_signoff", "changes_requested", "rejected")
+
+
+def check_suggestion(piece: ContentPiece, current: ContentVersion | None, suggestion: str) -> None:
+    if piece.status not in SUGGESTABLE:
+        raise HTTPException(409, f"This post is {piece.status.replace('_', ' ')}, so edits can't be suggested")
+    if current is not None and suggestion == current.body.strip():
+        raise HTTPException(422, "suggestion: it's the same as the current text; change something first")
 
 
 def _with_details(query):
@@ -84,7 +100,8 @@ def posts_out(db, pieces: list[ContentPiece]) -> list[PostOut]:
             versions=[VersionOut(number=v.number, body=v.body, note=v.note, created_by=emails.get(v.created_by_id),
                                  created_at=v.created_at) for v in piece.versions],
             comments=[CommentOut(id=c.id, version=numbers.get(c.version_id), author=emails.get(c.author_id),
-                                 body=c.body, at=c.created_at) for c in piece.comments],
+                                 body=c.body, suggestion=c.suggestion, applied_in=c.applied_in, at=c.created_at)
+                      for c in piece.comments],
             history=[DecisionOut(action=ACTION_OF_VERB[row.verb], status=row.to_status, reason=row.comment,
                                  by=emails.get(row.actor_id), at=row.created_at, version=numbers.get(row.version_id))
                      for row in history[piece.id]],
@@ -128,24 +145,50 @@ def get_post(post_id: int, actor: Member, db: DB):
 @router.post(
     "/posts/{post_id}/decision", response_model=PostOut, responses=errors(401, 403, 404, 409),
     openapi_extra={"x-user-stories": ["US8"]},
-    summary="Approve, request changes on or reject a post (Approver or Manager)",
-    description="Only posts in review can be decided (409 otherwise). A reason is required for every decision. "
-                "Nobody can decide a post they wrote any version of (403).",
+    summary="Decide a post: approve, request changes or reject (Approver or Manager)",
+    description="A post in review is decided by an Approver or a Manager; an Approver's approval sends it to "
+                "awaiting_signoff, and a Manager's approval signs it off (approved). A post awaiting sign-off is "
+                "decided by a Manager only. Other posts can't be decided (409). A reason is required for every "
+                "decision, and a request for changes can carry a suggested edit. Nobody can decide a post they "
+                "wrote any version of (403).",
 )
 def decide(post_id: int, body: DecisionIn, actor: Member, db: DB):
     if actor.role not in REVIEWER_ROLES:
         raise HTTPException(403, "Only an Approver or Manager can review posts")
     piece = piece_in_workspace(db, actor, post_id)
-    if piece.status != "in_review":
-        raise HTTPException(409, f"Only posts in review can be decided (status={piece.status})")
+    if piece.status == "awaiting_signoff" and actor.role != "manager":
+        raise HTTPException(403, "This post is approved and waiting for a Manager's sign-off")
+    if piece.status not in ("in_review", "awaiting_signoff"):
+        raise HTTPException(409, f"Only posts in review or awaiting sign-off can be decided "
+                                 f"(status={piece.status})")
     if actor.id in {v.created_by_id for v in piece.versions}:
         raise HTTPException(403, "You cannot review a post you wrote")
     version = db.get(ContentVersion, piece.current_version_id) if piece.current_version_id else None
-    record(db, actor.user, VERB[body.action], workspace_id=actor.workspace_id,
+    signs_off = body.action == "approve" and actor.role == "manager"
+    if body.action == "approve":
+        verb, to_status = (SIGNED_OFF, "approved") if signs_off else ("approved", "awaiting_signoff")
+    else:
+        verb, to_status = VERB[body.action], OUTCOME[body.action]
+    if body.suggestion:
+        check_suggestion(piece, version, body.suggestion)
+        piece.comments.append(ReviewComment(version_id=piece.current_version_id, author_id=actor.id,
+                                            body=body.reason, suggestion=body.suggestion))
+    record(db, actor.user, verb, workspace_id=actor.workspace_id,
            target=preview(version.body) if version else piece.channel, piece=piece,
-           version=version, from_status=piece.status, to_status=OUTCOME[body.action], comment=body.reason)
-    piece.status = OUTCOME[body.action]
-    notify.post_decided(db, piece, actor.user, VERB[body.action], body.reason)
+           version=version, from_status=piece.status, to_status=to_status, comment=body.reason)
+    piece.status = to_status
+    name, link = notify.post_name(piece), notify.post_link(piece)
+    if to_status == "awaiting_signoff":
+        text = f"{actor.email} approved your {name}; it's waiting for a Manager's sign-off"
+        notify.send(db, [m for m in notify.managers(db, actor.workspace_id) if m != actor.id],
+                    f"{actor.email} approved the {name}. It's ready for your sign-off",
+                    link=f"/review?post={piece.id}")
+    elif signs_off:
+        text = f"{actor.email} signed off your {name}. It's ready to schedule"
+    else:
+        extra = " with a suggested edit" if body.suggestion else ""
+        text = f"{actor.email} {verb} your {name}{extra}: “{body.reason}”"
+    notify.send(db, [notify.author_id(piece)], text, link=link)
     db.commit()
     return _post(db, actor, post_id)
 
@@ -153,12 +196,22 @@ def decide(post_id: int, body: DecisionIn, actor: Member, db: DB):
 @router.post(
     "/posts/{post_id}/comments", status_code=201, response_model=PostOut, responses=errors(401, 403, 404),
     openapi_extra={"x-user-stories": ["US9"]},
-    summary="Comment on a post (any member)",
-    description="The comment is attached to the post's current version, so later edits don't lose what it was about.",
+    summary="Comment on a post, optionally with a suggested edit (any member)",
+    description="The comment is attached to the post's current version, so later edits don't lose what it was "
+                "about. A suggestion is the whole new text; the author applies it with "
+                "POST /pieces/{piece_id}/suggestions/{comment_id}/apply. Suggestions can't be made once a post "
+                "is approved (409).",
 )
 def comment(post_id: int, body: CommentIn, actor: Member, db: DB):
     piece = piece_in_workspace(db, actor, post_id)
-    piece.comments.append(ReviewComment(version_id=piece.current_version_id, author_id=actor.id, body=body.body))
-    notify.post_commented(db, piece, actor.user)
+    if body.suggestion:
+        current = db.get(ContentVersion, piece.current_version_id) if piece.current_version_id else None
+        check_suggestion(piece, current, body.suggestion)
+    piece.comments.append(ReviewComment(version_id=piece.current_version_id, author_id=actor.id, body=body.body,
+                                        suggestion=body.suggestion))
+    if notify.author_id(piece) != actor.id:
+        what = "suggested an edit to" if body.suggestion else "commented on"
+        notify.send(db, [notify.author_id(piece)], f"{actor.email} {what} your {notify.post_name(piece)}",
+                    link=notify.post_link(piece))
     db.commit()
     return _post(db, actor, post_id)

@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import select
 
-from app.models import AuditLog, BrandLogo, Campaign, ContentPiece
+from app.models import AuditLog, BrandLogo, Campaign, ContentPiece, Notification
 
 CAMPAIGNS = "/api/v1/campaigns"
 FULL_BRIEF = {
@@ -30,23 +30,70 @@ def test_list_is_this_workspace_newest_first(client, auth):
     assert campaigns[0]["owner_email"] == "maya@demo.dev"
 
 
-def test_creator_creates_a_campaign(client, db, auth, refs):
-    """201: owned by the caller, duplicate channels removed, the brief check ready, and the creation audited."""
-    res = create(client, auth("creator"), brand_kit_id=refs.brand_kits["vibe"])
+def test_manager_creates_a_campaign_for_a_creator(client, db, auth, refs):
+    """201: assigned to the chosen Creator, constraints pinned, notes kept, duplicate channels removed, the brief
+    check ready, the creation audited, and the Creator told."""
+    res = create(client, auth("manager"), brand_kit_id=refs.brand_kits["vibe"], creator_id=refs.users["maya"],
+                 notes="  Keep it under 100 words.  ", constraints=["Mention free returns", " ", "Mention free returns"])
     assert res.status_code == 201
     body = res.json()
-    assert body["owner_email"] == "creator@demo.dev" and body["can_edit"] is True
+    assert body["owner_email"] == "maya@demo.dev" and body["can_edit"] is True
+    assert body["notes"] == "Keep it under 100 words." and body["pinned"] == ["Mention free returns"]
     assert body["channels"] == ["linkedin", "instagram"] and body["brand_kit"]["name"] == "Vibe Studio"
     assert body["brief_check"] == {"ready": True, "missing": [], "messages": []}
     assert body["pieces"] == []
     row = db.scalar(select(AuditLog).where(AuditLog.verb == "created campaign"))
     assert row.campaign_id == body["id"] and row.target == "Autumn restock"
+    note = db.scalar(select(Notification).where(Notification.user_id == refs.users["maya"])
+                     .order_by(Notification.id.desc()))
+    assert note.text == "manager@demo.dev assigned you the campaign Autumn restock"
+    assert note.link == f"/campaigns/{body['id']}"
+
+
+def test_without_a_creator_the_manager_drafts_it(client, auth):
+    """creator_id left out: the Manager owns the campaign."""
+    assert create(client, auth("manager")).json()["owner_email"] == "manager@demo.dev"
+
+
+@pytest.mark.parametrize("who", ["approver", "platform"])
+def test_only_creators_or_managers_can_be_assigned(client, auth, refs, who):
+    """Assigning an Approver, or someone outside the workspace, is 422."""
+    assert create(client, auth("manager"), creator_id=refs.users[who]).status_code == 422
+
+
+def test_constraints_need_3_to_300_characters(client, auth):
+    assert create(client, auth("manager"), constraints=["ok"]).status_code == 422
+    assert create(client, auth("manager"), constraints=["x" * 301]).status_code == 422
+
+
+def test_reassigning_tells_the_new_creator(client, db, auth, refs):
+    """A Manager moves Spring launch to Maya: she can edit it and is told; the first Creator no longer can."""
+    url = f"{CAMPAIGNS}/{refs.campaigns['spring']}"
+    res = client.patch(url, json={"creator_id": refs.users["maya"]}, headers=auth("manager"))
+    assert res.status_code == 200 and res.json()["owner_email"] == "maya@demo.dev"
+    assert client.patch(url, json={"cta": "Pre-order now"}, headers=auth("maya")).status_code == 200
+    assert client.patch(url, json={"cta": "Pre-order"}, headers=auth("creator")).status_code == 403
+    note = db.scalar(select(Notification).where(Notification.user_id == refs.users["maya"])
+                     .order_by(Notification.id.desc()))
+    assert note.text == "manager@demo.dev assigned you the campaign Spring launch"
+
+
+@pytest.mark.parametrize("change", [{"notes": "Be bold."}, {"creator_id": 5}])
+def test_creators_cant_change_notes_or_assignment(client, auth, refs, change):
+    """The Creator of Spring launch edits the brief but not the Manager's notes or who drafts it (403)."""
+    res = client.patch(f"{CAMPAIGNS}/{refs.campaigns['spring']}", json=change, headers=auth("creator"))
+    assert res.status_code == 403
+
+def test_brief_check_flags_what_generation_needs(client, auth):
+    """A brief saved with only a title, goal and channel is not ready: audience, offer and CTA are listed."""
+    res = client.post(CAMPAIGNS, json={"title": "Quick note", "brief": "Say hello", "channels": ["blog"]},
+                      headers=auth("manager"))
 
 
 def test_brief_check_flags_what_generation_needs(client, auth):
     """A brief saved with only a title, goal and channel is not ready: audience, offer and CTA are listed."""
     res = client.post(CAMPAIGNS, json={"title": "Quick note", "brief": "Say hello", "channels": ["blog"]},
-                      headers=auth("creator"))
+                      headers=auth("manager"))
     check = res.json()["brief_check"]
     assert check["ready"] is False and check["missing"] == ["audience", "offer", "cta"]
     assert "Add who it's for." in check["messages"]
@@ -62,17 +109,18 @@ def test_brief_check_flags_what_generation_needs(client, auth):
 ])
 def test_invalid_briefs_are_422(client, auth, change):
     """A title under 3 characters, an empty brief, no channels or an unknown channel is 422."""
-    assert create(client, auth("creator"), **change).status_code == 422
+    assert create(client, auth("manager"), **change).status_code == 422
 
 
-def test_approvers_cant_create(client, auth):
-    """Creating a campaign as an Approver is 403."""
-    assert create(client, auth("approver")).status_code == 403
+@pytest.mark.parametrize("who", ["creator", "approver"])
+def test_only_managers_create(client, auth, who):
+    """Creating a campaign as a Creator or an Approver is 403: a Manager briefs and assigns campaigns."""
+    assert create(client, auth(who)).status_code == 403
 
 
 def test_another_workspaces_brand_kit_is_422(client, auth, refs):
     """Linking Harbor Coffee's brand kit to a Vibe Studio campaign is 422."""
-    assert create(client, auth("creator"), brand_kit_id=refs.brand_kits["harbor"]).status_code == 422
+    assert create(client, auth("manager"), brand_kit_id=refs.brand_kits["harbor"]).status_code == 422
 
 
 def test_get_campaign_with_posts_and_permissions(client, auth, refs):
@@ -146,9 +194,11 @@ def test_several_logos_and_none_chosen_is_flagged(client, db, auth, refs):
 
 
 def test_delete_campaign_with_drafts_only(client, db, auth, refs):
-    """Back-to-campus has no scheduled or published posts, so Maya deletes it (204) with its posts."""
+    """Back-to-campus has no scheduled or published posts: its Creator can't delete it (403), a Manager can (204),
+    and its posts go with it."""
     campaign_id = refs.campaigns["campus"]
-    assert client.delete(f"{CAMPAIGNS}/{campaign_id}", headers=auth("maya")).status_code == 204
+    assert client.delete(f"{CAMPAIGNS}/{campaign_id}", headers=auth("maya")).status_code == 403
+    assert client.delete(f"{CAMPAIGNS}/{campaign_id}", headers=auth("manager")).status_code == 204
     db.expunge_all()  # forget cached rows, so the checks below read the database
     assert db.get(Campaign, campaign_id) is None
     assert db.scalars(select(ContentPiece).where(ContentPiece.campaign_id == campaign_id)).all() == []
