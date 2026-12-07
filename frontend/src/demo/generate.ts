@@ -3,7 +3,7 @@
  * built from the brief, so the two-stage flow (core message, then three
  * options per channel) can be shown without calling a model.
  */
-import type { BrandKit, Campaign, Channel, CoreMessage } from "./db";
+import type { BrandKit, BriefField, BriefSuggestion, Campaign, Channel, CoreMessage } from "./db";
 
 const LIMITS: Record<Channel, { chars: number; hashtags: number }> = {
   blog: { chars: 6000, hashtags: 0 },
@@ -117,10 +117,27 @@ export function brandCheck(body: string, ch: Channel, kit: BrandKit | undefined)
   return flags;
 }
 
-export function copilotReply(c: Campaign, message: string): string {
-  const m = message.toLowerCase();
-  if (m.includes("audience")) return `Right now the brief targets ${c.audience || "everyone"}. Narrowing it makes the hooks sharper; pin a line if you want every draft to follow it.`;
-  if (m.includes("hashtag")) return "Your brand kit caps hashtags per channel, so I'll keep to the kit's tags and stay under the limit.";
-  if (m.includes("cta") || m.includes("call to action")) return `Every variant will close on “${c.cta || "Learn more"}”. Want a softer version for LinkedIn?`;
-  return "Noted. Pin it if you want me to keep it in every future draft.";
+// What generation needs from a brief, in the order the copilot asks for it (as in the real API).
+const NEEDED: { field: BriefField; label: string }[] = [
+  { field: "brief", label: "the goal" },
+  { field: "audience", label: "the audience" },
+  { field: "offer", label: "the offer" },
+  { field: "cta", label: "the call to action" },
+];
+
+/** The offline copilot: asks for one missing brief field, and offers the creator's answer as that field. */
+export function copilotReply(c: Campaign, message: string): { content: string; suggestions: BriefSuggestion[] } {
+  const missing = NEEDED.filter((n) => !c[n.field]);
+  // If the last reply asked for a field, treat this message as the answer to it.
+  const lastReply = [...c.chat].reverse().find((m) => m.role === "assistant");
+  const asked = missing.find((n) => lastReply?.content.includes(n.label));
+  const suggestions = asked ? [{ field: asked.field, value: message.slice(0, asked.field === "cta" ? 200 : 1000) }] : [];
+  const next = missing.find((n) => n !== asked);
+  const thanks = asked ? `Thanks, that works as ${asked.label}.\n\n` : "";
+  const ask = next
+    ? `Before drafting, the brief still needs **${next.label}**. What should it say?`
+    : asked
+      ? "Once it's added, the brief is ready: press **generate drafts** to write the posts."
+      : "The brief has everything drafts need: press **generate drafts** to write the posts.";
+  return { content: thanks + ask, suggestions };
 }
