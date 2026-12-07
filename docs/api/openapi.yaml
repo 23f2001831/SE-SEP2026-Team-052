@@ -2,9 +2,31 @@
 openapi: 3.1.0
 info:
   title: Vibe Studio API
-  description: 'AI-assisted multi-channel content with human review. Sign in with /api/v1/auth/login and send the
-    access token as `Authorization: Bearer <token>`.'
-  version: 0.3.0
+  description: 'AI-assisted multi-channel content with human review.
+
+
+    **Trying it out**
+
+
+    1. Seed the demo data first (`python -m app.seed`; see the README). Every demo password is `123456`.
+
+    2. `POST /api/v1/auth/login` with, for example, `{"email": "creator@demo.dev", "password": "123456"}`.
+
+    3. Copy `access_token` from the response, press **Authorize** and paste it (the token alone; the `Bearer ` prefix
+    is added for you).
+
+    4. Tokens last 30 minutes. After that, 401 says the session expired: sign in again, or swap the `refresh_token`
+    at `/api/v1/auth/refresh`.
+
+
+    Roles matter: a Manager briefs each campaign and assigns it to a Creator, the Creator drafts its posts and sends
+    them for review, an Approver reviews them, and a Manager gives the final sign-off before anything is scheduled.
+    Managers also run the workspace; the Platform Admin sees only the platform console. A 403 says which role an
+    action needs; a 404 can also mean the item is in another workspace.'
+  version: 0.4.0
+servers:
+- url: http://localhost:8000
+  description: 'The API on your machine (README: Run the app)'
 paths:
   /api/v1/admin/settings:
     get:
@@ -1057,8 +1079,9 @@ paths:
     get:
       tags:
       - calendar
-      summary: Scheduled posts and events in a month
-      description: Posts and events for a month (YYYY-MM, default current month).
+      summary: Scheduled and published posts in a month, with notable dates
+      description: 'month is YYYY-MM (default: this month). Posts from a day either side are included, so a calendar
+        in any timezone can place them.'
       operationId: month_api_v1_calendar_get
       security:
       - HTTPBearer: []
@@ -1087,7 +1110,8 @@ paths:
           description: Successful Response
           content:
             application/json:
-              schema: {}
+              schema:
+                $ref: '#/components/schemas/MonthOut'
         '401':
           description: Not signed in, or the token is missing, invalid or expired.
           content:
@@ -1107,8 +1131,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
-      x-user-stories: []
-      x-sample-data: true
+      x-user-stories:
+      - US8
   /api/v1/calendar/upcoming:
     get:
       tags:
@@ -1142,7 +1166,11 @@ paths:
           description: Successful Response
           content:
             application/json:
-              schema: {}
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CalendarPostOut'
+                title: Response Upcoming Api V1 Calendar Upcoming Get
         '401':
           description: Not signed in, or the token is missing, invalid or expired.
           content:
@@ -1162,8 +1190,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
-      x-user-stories: []
-      x-sample-data: true
+      x-user-stories:
+      - US8
   /api/v1/calendar/unscheduled:
     get:
       tags:
@@ -1188,7 +1216,11 @@ paths:
           description: Successful Response
           content:
             application/json:
-              schema: {}
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CalendarPostOut'
+                title: Response Unscheduled Api V1 Calendar Unscheduled Get
         '401':
           description: Not signed in, or the token is missing, invalid or expired.
           content:
@@ -1208,13 +1240,15 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
-      x-user-stories: []
-      x-sample-data: true
+      x-user-stories:
+      - US8
   /api/v1/calendar/schedule:
     post:
       tags:
       - calendar
-      summary: Schedule an approved post (its Creator or a Manager)
+      summary: Schedule an approved post (the campaign's Creator or a Manager)
+      description: Only approved posts without a time can be scheduled (409 otherwise), and only for the future
+        (422).
       operationId: schedule_api_v1_calendar_schedule_post
       security:
       - HTTPBearer: []
@@ -1240,7 +1274,8 @@ paths:
           description: Successful Response
           content:
             application/json:
-              schema: {}
+              schema:
+                $ref: '#/components/schemas/CalendarPostOut'
         '401':
           description: Not signed in, or the token is missing, invalid or expired.
           content:
@@ -1272,8 +1307,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
-      x-user-stories: []
-      x-sample-data: true
+      x-user-stories:
+      - US8
   /api/v1/campaigns:
     get:
       tags:
@@ -1327,9 +1362,10 @@ paths:
     post:
       tags:
       - campaigns
-      summary: Create a campaign from a brief (Creator or Manager)
-      description: Title, brief and at least one channel are required to save. Generation also needs the audience,
-        offer and call to action; the response's brief_check lists anything still missing.
+      summary: Create a campaign from a brief and assign it to a Creator (Manager)
+      description: Title, brief and at least one channel are required to save. creator_id picks who drafts the posts
+        (the Manager themselves when left out); constraints start as the campaign's pinned context. Generation also
+        needs the audience, offer and call to action; the response's brief_check lists anything still missing.
       operationId: create_campaign_api_v1_campaigns_post
       security:
       - HTTPBearer: []
@@ -1441,7 +1477,8 @@ paths:
       tags:
       - campaigns
       summary: Edit a campaign's brief (its Creator or a Manager)
-      description: Send only the fields to change. Changing the brand kit clears a logo from the old kit.
+      description: Send only the fields to change. Changing the brand kit clears a logo from the old kit. Only a
+        Manager can change notes or creator_id (reassigning tells the new Creator).
       operationId: update_campaign_api_v1_campaigns__campaign_id__patch
       security:
       - HTTPBearer: []
@@ -1505,7 +1542,7 @@ paths:
     delete:
       tags:
       - campaigns
-      summary: Delete a campaign and its posts (its Creator or a Manager)
+      summary: Delete a campaign and its posts (Manager)
       description: Not allowed (409) once any post is scheduled or published, so the record of what went out stays.
         The audit log keeps the campaign's history either way.
       operationId: delete_campaign_api_v1_campaigns__campaign_id__delete
@@ -1652,6 +1689,7 @@ paths:
           - enum:
             - draft
             - in_review
+            - awaiting_signoff
             - changes_requested
             - rejected
             - approved
@@ -2266,6 +2304,80 @@ paths:
                 $ref: '#/components/schemas/HTTPValidationError'
       x-user-stories:
       - US4
+  /api/v1/pieces/{piece_id}/suggestions/{comment_id}/apply:
+    post:
+      tags:
+      - generation
+      summary: Apply a reviewer's suggested edit as a new version
+      description: Saves the suggestion's text as the post's next version and marks it applied; the suggester is
+        told. Only drafts and posts sent back can change (409 otherwise). A suggestion applies once (409).
+      operationId: apply_suggestion_api_v1_pieces__piece_id__suggestions__comment_id__apply_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: piece_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Piece Id
+      - name: comment_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Comment Id
+      - name: x-workspace-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          description: Which workspace to act in, for people in more than one
+          title: X-Workspace-Id
+        description: Which workspace to act in, for people in more than one
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostOut'
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '404':
+          description: Not found, or not in your workspace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '409':
+          description: Conflicts with the current state, for example a duplicate or a post in the wrong status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      x-user-stories:
+      - US9
+      - US4
   /api/v1/pieces/{piece_id}/refine:
     post:
       tags:
@@ -2434,7 +2546,8 @@ paths:
       tags:
       - generation
       summary: Send the post for review
-      description: Approvers and Managers are notified. A post that was sent back must change first (409).
+      description: The workspace's Approvers are notified (its Managers when it has no Approver). A post that was
+        sent back must change first (409).
       operationId: submit_api_v1_pieces__piece_id__submit_post
       security:
       - HTTPBearer: []
@@ -2499,13 +2612,7 @@ paths:
     get:
       tags:
       - insights
-      summary: Reach, engagement and output for the last 7 or 30 days
-      description: 'Sample analytics for the chosen range (stub data).
-
-
-        Managers and Approvers see the whole workspace; Creators see their own work.
-
-        In the mock every post belongs to the one demo creator, so the numbers match.'
+      summary: Output, review speed and estimated reach for the last 7 or 30 days
       operationId: overview_api_v1_insights_overview_get
       security:
       - HTTPBearer: []
@@ -2535,7 +2642,8 @@ paths:
           description: Successful Response
           content:
             application/json:
-              schema: {}
+              schema:
+                $ref: '#/components/schemas/InsightsOut'
         '401':
           description: Not signed in, or the token is missing, invalid or expired.
           content:
@@ -2556,7 +2664,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
       x-user-stories: []
-      x-sample-data: true
+      x-supporting: true
   /api/v1/notifications:
     get:
       tags:
@@ -2620,6 +2728,284 @@ paths:
       - HTTPBearer: []
       x-user-stories:
       - US9
+  /api/v1/platform/overview:
+    get:
+      tags:
+      - platform
+      summary: 'Counts across every workspace: accounts, posts, review, AI use and publishing'
+      operationId: overview_api_v1_platform_overview_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/app__api__v1__platform__OverviewOut'
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+      security:
+      - HTTPBearer: []
+      x-user-stories:
+      - US11
+  /api/v1/platform/users:
+    get:
+      tags:
+      - platform
+      summary: Every account, with its role and workspace
+      operationId: users_api_v1_platform_users_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/UserOut'
+                type: array
+                title: Response Users Api V1 Platform Users Get
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+      security:
+      - HTTPBearer: []
+      x-user-stories:
+      - US11
+  /api/v1/platform/users/{user_id}/status:
+    post:
+      tags:
+      - platform
+      summary: Suspend or reactivate an account
+      description: A suspended account can't sign in, and its tokens stop working on the next request. The platform
+        admin can't suspend themselves (409).
+      operationId: set_user_status_api_v1_platform_users__user_id__status_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: User Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatusIn'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserOut'
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '404':
+          description: Not found, or not in your workspace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '409':
+          description: Conflicts with the current state, for example a duplicate or a post in the wrong status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      x-user-stories:
+      - US11
+  /api/v1/platform/workspaces:
+    get:
+      tags:
+      - platform
+      summary: Every workspace, with its plan, quota, members and campaigns
+      operationId: workspaces_api_v1_platform_workspaces_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/PlatformWorkspaceOut'
+                type: array
+                title: Response Workspaces Api V1 Platform Workspaces Get
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+      security:
+      - HTTPBearer: []
+      x-user-stories:
+      - US11
+  /api/v1/platform/workspaces/{workspace_id}:
+    patch:
+      tags:
+      - platform
+      summary: Suspend or reactivate a workspace, or change its generation quota
+      description: Members of a suspended workspace can still sign in but can't open its content.
+      operationId: update_workspace_api_v1_platform_workspaces__workspace_id__patch
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: workspace_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Workspace Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/app__api__v1__platform__WorkspacePatch'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformWorkspaceOut'
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '404':
+          description: Not found, or not in your workspace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      x-user-stories:
+      - US11
+  /api/v1/platform/audit:
+    get:
+      tags:
+      - platform
+      summary: The 40 most recent audit entries across the platform, without campaign content
+      operationId: audit_api_v1_platform_audit_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/AuditRowOut'
+                type: array
+                title: Response Audit Api V1 Platform Audit Get
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+      security:
+      - HTTPBearer: []
+      x-user-stories:
+      - US11
+  /api/v1/platform/health:
+    get:
+      tags:
+      - platform
+      summary: AI providers, the scheduler and the publisher
+      operationId: health_api_v1_platform_health_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthOut'
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+      security:
+      - HTTPBearer: []
+      x-user-stories:
+      - US11
   /api/v1/review/posts:
     get:
       tags:
@@ -2637,6 +3023,7 @@ paths:
           anyOf:
           - enum:
             - in_review
+            - awaiting_signoff
             - changes_requested
             - approved
             - rejected
@@ -2748,9 +3135,11 @@ paths:
     post:
       tags:
       - review
-      summary: Approve, request changes on or reject a post (Approver or Manager)
-      description: Only posts in review can be decided (409 otherwise). A reason is required for every decision.
-        Nobody can decide a post they wrote any version of (403).
+      summary: 'Decide a post: approve, request changes or reject (Approver or Manager)'
+      description: A post in review is decided by an Approver or a Manager; an Approver's approval sends it to awaiting_signoff,
+        and a Manager's approval signs it off (approved). A post awaiting sign-off is decided by a Manager only.
+        Other posts can't be decided (409). A reason is required for every decision, and a request for changes can
+        carry a suggested edit. Nobody can decide a post they wrote any version of (403).
       operationId: decide_api_v1_review_posts__post_id__decision_post
       security:
       - HTTPBearer: []
@@ -2821,9 +3210,10 @@ paths:
     post:
       tags:
       - review
-      summary: Comment on a post (any member)
+      summary: Comment on a post, optionally with a suggested edit (any member)
       description: The comment is attached to the post's current version, so later edits don't lose what it was
-        about.
+        about. A suggestion is the whole new text; the author applies it with POST /pieces/{piece_id}/suggestions/{comment_id}/apply.
+        Suggestions can't be made once a post is approved (409).
       operationId: comment_api_v1_review_posts__post_id__comments_post
       security:
       - HTTPBearer: []
@@ -3094,7 +3484,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/OverviewOut'
+                $ref: '#/components/schemas/app__schemas__team__OverviewOut'
         '401':
           description: Not signed in, or the token is missing, invalid or expired.
           content:
@@ -3478,6 +3868,49 @@ components:
       - channel
       - at
       title: ActivityOut
+    AuditRowOut:
+      properties:
+        id:
+          type: integer
+          title: Id
+        at:
+          type: string
+          format: date-time
+          title: At
+        actor:
+          type: string
+          title: Actor
+        verb:
+          type: string
+          title: Verb
+        workspace:
+          type: string
+          title: Workspace
+        subject:
+          type: string
+          title: Subject
+          description: What it was about, without any campaign content
+        from_status:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: From Status
+        to_status:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: To Status
+      type: object
+      required:
+      - id
+      - at
+      - actor
+      - verb
+      - workspace
+      - subject
+      - from_status
+      - to_status
+      title: AuditRowOut
     Body_upload_logo_api_v1_brand_kits__kit_id__logos_post:
       properties:
         file:
@@ -3821,6 +4254,49 @@ components:
       - field
       - value
       title: BriefSuggestion
+    CalendarPostOut:
+      properties:
+        id:
+          type: integer
+          title: Id
+          description: The post's id
+        piece_id:
+          type: integer
+          title: Piece Id
+        campaign_id:
+          type: integer
+          title: Campaign Id
+        channel:
+          type: string
+          title: Channel
+        status:
+          type: string
+          title: Status
+        title:
+          type: string
+          title: Title
+          description: The first line of the current version
+        campaign_title:
+          type: string
+          title: Campaign Title
+          description: The campaign the post belongs to
+        scheduled_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Scheduled At
+      type: object
+      required:
+      - id
+      - piece_id
+      - campaign_id
+      - channel
+      - status
+      - title
+      - campaign_title
+      - scheduled_at
+      title: CalendarPostOut
     CampaignFields:
       properties:
         title:
@@ -3863,6 +4339,19 @@ components:
           - type: 'null'
           title: Cta
           description: The call to action
+        notes:
+          anyOf:
+          - type: string
+            maxLength: 2000
+          - type: 'null'
+          title: Notes
+          description: The Manager's notes for the Creator (Managers only)
+        creator_id:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Creator Id
+          description: 'Who drafts the posts: a Creator or Manager in the workspace (Managers only)'
         channels:
           anyOf:
           - items:
@@ -3929,6 +4418,19 @@ components:
           - type: 'null'
           title: Cta
           description: The call to action
+        notes:
+          anyOf:
+          - type: string
+            maxLength: 2000
+          - type: 'null'
+          title: Notes
+          description: The Manager's notes for the Creator (Managers only)
+        creator_id:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Creator Id
+          description: 'Who drafts the posts: a Creator or Manager in the workspace (Managers only)'
         channels:
           items:
             type: string
@@ -3952,6 +4454,14 @@ components:
           - type: 'null'
           title: Logo Id
           description: Which of the brand kit's logos to use
+        constraints:
+          items:
+            type: string
+          type: array
+          maxItems: 10
+          title: Constraints
+          description: Lines every draft must keep; they start as the campaign's pinned context, which the Creator
+            can add to in the copilot
       type: object
       required:
       - title
@@ -3971,6 +4481,7 @@ components:
           - type: integer
           - type: 'null'
           title: Owner Id
+          description: The Creator who drafts the campaign's posts
         owner_email:
           type: string
           title: Owner Email
@@ -3997,6 +4508,10 @@ components:
         cta:
           type: string
           title: Cta
+        notes:
+          type: string
+          title: Notes
+          description: The Manager's notes for the Creator
         channels:
           items:
             type: string
@@ -4061,6 +4576,7 @@ components:
       - audience
       - offer
       - cta
+      - notes
       - channels
       - created_at
       - updated_at
@@ -4086,6 +4602,7 @@ components:
           - type: integer
           - type: 'null'
           title: Owner Id
+          description: The Creator who drafts the campaign's posts
         owner_email:
           type: string
           title: Owner Email
@@ -4112,6 +4629,10 @@ components:
         cta:
           type: string
           title: Cta
+        notes:
+          type: string
+          title: Notes
+          description: The Manager's notes for the Creator
         channels:
           items:
             type: string
@@ -4138,6 +4659,7 @@ components:
       - audience
       - offer
       - cta
+      - notes
       - channels
       - created_at
       - updated_at
@@ -4255,6 +4777,14 @@ components:
           maxLength: 2000
           minLength: 2
           title: Body
+        suggestion:
+          anyOf:
+          - type: string
+            maxLength: 10000
+          - type: 'null'
+          title: Suggestion
+          description: 'A suggested edit: the whole new text you propose. The author can apply it in one step, which
+            saves it as a new version.'
       type: object
       required:
       - body
@@ -4278,6 +4808,18 @@ components:
         body:
           type: string
           title: Body
+        suggestion:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Suggestion
+          description: 'A suggested edit: the whole new text the commenter proposes'
+        applied_in:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Applied In
+          description: The version number that applied the suggestion, once applied
         at:
           type: string
           format: date-time
@@ -4288,6 +4830,8 @@ components:
       - version
       - author
       - body
+      - suggestion
+      - applied_in
       - at
       title: CommentOut
     ContextOut:
@@ -4379,6 +4923,19 @@ components:
       - created_by
       - created_at
       title: CorrectionOut
+    CountRow:
+      properties:
+        key:
+          type: string
+          title: Key
+        count:
+          type: integer
+          title: Count
+      type: object
+      required:
+      - key
+      - count
+      title: CountRow
     DecisionIn:
       properties:
         action:
@@ -4394,6 +4951,14 @@ components:
           minLength: 3
           title: Reason
           description: Why; shown to the author with the decision
+        suggestion:
+          anyOf:
+          - type: string
+            maxLength: 10000
+          - type: 'null'
+          title: Suggestion
+          description: 'A suggested edit: the whole new text you propose. The author can apply it in one step, which
+            saves it as a new version.'
       type: object
       required:
       - action
@@ -4412,6 +4977,7 @@ components:
           type: string
           enum:
           - in_review
+          - awaiting_signoff
           - changes_requested
           - approved
           - rejected
@@ -4465,6 +5031,29 @@ components:
       required:
       - detail
       title: ErrorOut
+    EventOut:
+      properties:
+        id:
+          type: string
+          title: Id
+        date:
+          type: string
+          format: date
+          title: Date
+        title:
+          type: string
+          title: Title
+        kind:
+          type: string
+          title: Kind
+          description: holiday, festival, product_drop or internal
+      type: object
+      required:
+      - id
+      - date
+      - title
+      - kind
+      title: EventOut
     Flag:
       properties:
         kind:
@@ -4528,6 +5117,79 @@ components:
           title: Detail
       type: object
       title: HTTPValidationError
+    HealthOut:
+      properties:
+        providers:
+          items:
+            $ref: '#/components/schemas/ProviderHealth'
+          type: array
+          title: Providers
+        scheduler:
+          $ref: '#/components/schemas/SchedulerHealth'
+        publisher:
+          $ref: '#/components/schemas/PublisherHealth'
+        sample:
+          type: boolean
+          title: Sample
+          default: false
+      type: object
+      required:
+      - providers
+      - scheduler
+      - publisher
+      title: HealthOut
+    InsightsOut:
+      properties:
+        range:
+          type: string
+          enum:
+          - 7d
+          - 30d
+          title: Range
+        sample:
+          type: boolean
+          title: Sample
+          description: True while reach figures are estimates
+        scope:
+          type: string
+          enum:
+          - own
+          - workspace
+          title: Scope
+        kpis:
+          $ref: '#/components/schemas/Kpis'
+        by_status:
+          items:
+            $ref: '#/components/schemas/CountRow'
+          type: array
+          title: By Status
+        by_channel:
+          items:
+            $ref: '#/components/schemas/CountRow'
+          type: array
+          title: By Channel
+        impressions_daily:
+          items:
+            type: integer
+          type: array
+          title: Impressions Daily
+          description: Estimated impressions per day, oldest first
+        top_posts:
+          items:
+            $ref: '#/components/schemas/TopPost'
+          type: array
+          title: Top Posts
+      type: object
+      required:
+      - range
+      - sample
+      - scope
+      - kpis
+      - by_status
+      - by_channel
+      - impressions_daily
+      - top_posts
+      title: InsightsOut
     InviteCreatedOut:
       properties:
         id:
@@ -4645,6 +5307,67 @@ components:
       - expires_at
       - created_at
       title: InviteOut
+    Kpis:
+      properties:
+        posts:
+          type: integer
+          title: Posts
+          description: Posts created in the range
+        approval_rate:
+          type: number
+          title: Approval Rate
+          description: Share of review decisions in the range that approved or signed off (0 to 1)
+        first_pass_rate:
+          type: number
+          title: First Pass Rate
+          description: Share of decided posts approved on their first review
+        avg_hours_to_approval:
+          type: number
+          title: Avg Hours To Approval
+          description: Average hours from sending for review to the Manager's sign-off
+        regeneration_rate:
+          type: number
+          title: Regeneration Rate
+          description: Share of posts regenerated at least once
+        impressions:
+          type: integer
+          title: Impressions
+          description: Estimated until publishing reports real numbers (M5)
+        clicks:
+          type: integer
+          title: Clicks
+          description: Estimated until publishing reports real numbers (M5)
+      type: object
+      required:
+      - posts
+      - approval_rate
+      - first_pass_rate
+      - avg_hours_to_approval
+      - regeneration_rate
+      - impressions
+      - clicks
+      title: Kpis
+    LLMUsage:
+      properties:
+        calls_30d:
+          type: integer
+          title: Calls 30D
+        tokens_30d:
+          type: integer
+          title: Tokens 30D
+        avg_latency_ms:
+          type: integer
+          title: Avg Latency Ms
+        fallback_rate:
+          type: number
+          title: Fallback Rate
+      type: object
+      required:
+      - calls_30d
+      - tokens_30d
+      - avg_latency_ms
+      - fallback_rate
+      title: LLMUsage
     LoginIn:
       properties:
         email:
@@ -4755,6 +5478,28 @@ components:
       - pieces
       - reviews
       title: MemberOut
+    MonthOut:
+      properties:
+        month:
+          type: string
+          title: Month
+        posts:
+          items:
+            $ref: '#/components/schemas/CalendarPostOut'
+          type: array
+          title: Posts
+        events:
+          items:
+            $ref: '#/components/schemas/EventOut'
+          type: array
+          title: Events
+          description: Sample notable dates (demo workspace only)
+      type: object
+      required:
+      - month
+      - posts
+      - events
+      title: MonthOut
     NotificationOut:
       properties:
         id:
@@ -4781,32 +5526,6 @@ components:
       - read
       - at
       title: NotificationOut
-    OverviewOut:
-      properties:
-        members:
-          type: integer
-          title: Members
-        roles:
-          additionalProperties:
-            type: integer
-          type: object
-          title: Roles
-        pending_invites:
-          type: integer
-          title: Pending Invites
-        posts:
-          additionalProperties:
-            type: integer
-          type: object
-          title: Posts
-          description: Posts in review, approved and scheduled
-      type: object
-      required:
-      - members
-      - roles
-      - pending_invites
-      - posts
-      title: OverviewOut
     PieceSummaryOut:
       properties:
         id:
@@ -4868,6 +5587,51 @@ components:
       required:
       - pinned
       title: PinsOut
+    PlatformWorkspaceOut:
+      properties:
+        id:
+          type: integer
+          title: Id
+        name:
+          type: string
+          title: Name
+        status:
+          type: string
+          enum:
+          - active
+          - suspended
+          title: Status
+        plan:
+          type: string
+          title: Plan
+        generation_quota:
+          type: integer
+          title: Generation Quota
+        generations_used:
+          type: integer
+          title: Generations Used
+        members:
+          type: integer
+          title: Members
+        campaigns:
+          type: integer
+          title: Campaigns
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - id
+      - name
+      - status
+      - plan
+      - generation_quota
+      - generations_used
+      - members
+      - campaigns
+      - created_at
+      title: PlatformWorkspaceOut
     PostOut:
       properties:
         id:
@@ -4969,6 +5733,59 @@ components:
       - created_at
       title: PostOut
       description: 'A post with everything a reviewer needs: every version, comments, decisions and brand flags.'
+    ProviderHealth:
+      properties:
+        name:
+          type: string
+          title: Name
+        model:
+          type: string
+          title: Model
+        status:
+          type: string
+          title: Status
+          description: healthy, cooling down, failing, no key, or idle
+        latency_ms:
+          type: integer
+          title: Latency Ms
+        calls_24h:
+          type: integer
+          title: Calls 24H
+        failures_24h:
+          type: integer
+          title: Failures 24H
+      type: object
+      required:
+      - name
+      - model
+      - status
+      - latency_ms
+      - calls_24h
+      - failures_24h
+      title: ProviderHealth
+    PublisherHealth:
+      properties:
+        name:
+          type: string
+          title: Name
+        status:
+          type: string
+          title: Status
+        attempts_30d:
+          type: integer
+          title: Attempts 30D
+        success_rate:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Success Rate
+      type: object
+      required:
+      - name
+      - status
+      - attempts_30d
+      - success_rate
+      title: PublisherHealth
     ReadOut:
       properties:
         marked:
@@ -5062,23 +5879,45 @@ components:
     ScheduleIn:
       properties:
         post_id:
-          type: string
-          title: Post Id
-        date:
-          type: string
-          format: date
-          title: Date
-        hour:
           type: integer
-          maximum: 23.0
-          minimum: 0.0
-          title: Hour
-          default: 10
+          title: Post Id
+        scheduled_at:
+          type: string
+          format: date-time
+          title: Scheduled At
+          description: When to publish, with a timezone, e.g. 2026-12-01T10:00:00+05:30
       type: object
       required:
       - post_id
-      - date
+      - scheduled_at
       title: ScheduleIn
+    SchedulerHealth:
+      properties:
+        status:
+          type: string
+          title: Status
+        last_run:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Last Run
+        due_now:
+          type: integer
+          title: Due Now
+        next_post:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Next Post
+      type: object
+      required:
+      - status
+      - last_run
+      - due_now
+      - next_post
+      title: SchedulerHealth
     SelectIn:
       properties:
         option:
@@ -5111,7 +5950,7 @@ components:
       properties:
         workspace:
           anyOf:
-          - $ref: '#/components/schemas/WorkspacePatch'
+          - $ref: '#/components/schemas/app__schemas__brand__WorkspacePatch'
           - type: 'null'
         brand:
           anyOf:
@@ -5156,6 +5995,18 @@ components:
       - id
       - connected
       title: SocialPatch
+    StatusIn:
+      properties:
+        status:
+          type: string
+          enum:
+          - active
+          - suspended
+          title: Status
+      type: object
+      required:
+      - status
+      title: StatusIn
     TokenOut:
       properties:
         access_token:
@@ -5182,6 +6033,39 @@ components:
       - expires_in
       - user
       title: TokenOut
+    TopPost:
+      properties:
+        piece_id:
+          type: integer
+          title: Piece Id
+        campaign_id:
+          type: integer
+          title: Campaign Id
+        channel:
+          type: string
+          title: Channel
+        status:
+          type: string
+          title: Status
+        title:
+          type: string
+          title: Title
+        impressions:
+          type: integer
+          title: Impressions
+        clicks:
+          type: integer
+          title: Clicks
+      type: object
+      required:
+      - piece_id
+      - campaign_id
+      - channel
+      - status
+      - title
+      - impressions
+      - clicks
+      title: TopPost
     UserOut:
       properties:
         id:
@@ -5329,7 +6213,102 @@ components:
       - generation_quota
       - generations_used
       title: WorkspaceOut
-    WorkspacePatch:
+    WorkspaceSettings:
+      properties:
+        name:
+          type: string
+          title: Name
+        approval_mode:
+          type: string
+          enum:
+          - single
+          - vote
+          title: Approval Mode
+        region:
+          type: string
+          title: Region
+        plan:
+          type: string
+          title: Plan
+      type: object
+      required:
+      - name
+      - approval_mode
+      - region
+      - plan
+      title: WorkspaceSettings
+    app__api__v1__platform__OverviewOut:
+      properties:
+        workspaces:
+          additionalProperties:
+            type: integer
+          type: object
+          title: Workspaces
+          description: active and suspended
+        users:
+          additionalProperties:
+            type: integer
+          type: object
+          title: Users
+          description: total and suspended
+        content_by_channel:
+          items:
+            $ref: '#/components/schemas/CountRow'
+          type: array
+          title: Content By Channel
+        first_pass_approval_rate:
+          type: number
+          title: First Pass Approval Rate
+        regeneration_rate:
+          type: number
+          title: Regeneration Rate
+        brand_flag_rate:
+          type: number
+          title: Brand Flag Rate
+          description: Share of posts whose current version has a brand-kit warning
+        llm:
+          $ref: '#/components/schemas/LLMUsage'
+        publish_success_rate:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Publish Success Rate
+          description: Null until something has been published
+        sample:
+          type: boolean
+          title: Sample
+          default: false
+      type: object
+      required:
+      - workspaces
+      - users
+      - content_by_channel
+      - first_pass_approval_rate
+      - regeneration_rate
+      - brand_flag_rate
+      - llm
+      - publish_success_rate
+      title: OverviewOut
+    app__api__v1__platform__WorkspacePatch:
+      properties:
+        status:
+          anyOf:
+          - type: string
+            enum:
+            - active
+            - suspended
+          - type: 'null'
+          title: Status
+        generation_quota:
+          anyOf:
+          - type: integer
+            maximum: 100000.0
+            minimum: 0.0
+          - type: 'null'
+          title: Generation Quota
+      type: object
+      title: WorkspacePatch
+    app__schemas__brand__WorkspacePatch:
       properties:
         name:
           anyOf:
@@ -5355,30 +6334,32 @@ components:
           title: Region
       type: object
       title: WorkspacePatch
-    WorkspaceSettings:
+    app__schemas__team__OverviewOut:
       properties:
-        name:
-          type: string
-          title: Name
-        approval_mode:
-          type: string
-          enum:
-          - single
-          - vote
-          title: Approval Mode
-        region:
-          type: string
-          title: Region
-        plan:
-          type: string
-          title: Plan
+        members:
+          type: integer
+          title: Members
+        roles:
+          additionalProperties:
+            type: integer
+          type: object
+          title: Roles
+        pending_invites:
+          type: integer
+          title: Pending Invites
+        posts:
+          additionalProperties:
+            type: integer
+          type: object
+          title: Posts
+          description: Posts in review, awaiting sign-off, approved and scheduled
       type: object
       required:
-      - name
-      - approval_mode
-      - region
-      - plan
-      title: WorkspaceSettings
+      - members
+      - roles
+      - pending_invites
+      - posts
+      title: OverviewOut
   securitySchemes:
     HTTPBearer:
       type: http
@@ -5394,21 +6375,29 @@ tags:
 - name: brand kits
   description: Brand guidelines, logo files, saved corrections and the brand check (US3, US10, US12).
 - name: campaigns
-  description: Campaign briefs and the check for what generation still needs (US1).
+  description: Campaign briefs a Manager writes and assigns to a Creator, with constraints and notes, and the check
+    for what generation still needs (US1).
 - name: copilot
   description: The campaign copilot, pinned facts and the exact context a model is given (US12). Calls the GenAI
     APIs in x-integrated-apis.
-- name: generation
-  description: 'Writing posts: the core message, three options per channel, then select, edit, refine, regenerate
-    and send for review (US2, US4 to US8). Calls the GenAI APIs in x-integrated-apis.'
 - name: review
-  description: 'The review board: decisions with reasons, comments and brand flags (US8, US9).'
-- name: notifications
-  description: 'The notification bell: review requests, decisions and comments for the signed-in person (US9).'
+  description: 'The review board: an Approver''s decision, then a Manager''s sign-off, each with a reason; comments,
+    suggested edits and brand flags (US8, US9).'
+- name: generation
+  description: 'Writing posts: the core message, three options per channel, then select, edit, refine, regenerate,
+    apply a reviewer''s suggested edit, and send for review (US2, US4 to US8). Calls the GenAI APIs in x-integrated-apis.'
 - name: calendar
-  description: Sample data for the demo workspace until scheduling moves onto the database in Sprint 2 (M4).
+  description: Scheduled and published posts, and scheduling approved ones. The notable dates are sample data for
+    the demo workspace.
 - name: insights
-  description: Sample data for the demo workspace until reporting moves onto the database in Sprint 2 (M4).
+  description: Output and review figures from the database; reach is estimated until publishing reports real numbers
+    (M5). Supports the product rather than one M1 user story (x-supporting).
+- name: notifications
+  description: Posts sent to you for review or sign-off, campaigns assigned to you, and decisions, comments and
+    suggested edits on yours (US8, US9).
+- name: platform
+  description: 'The platform admin''s console: accounts, workspaces, quotas, the audit log and system health, without
+    campaign content (US11).'
 - name: health
   description: Liveness check.
 x-user-stories:
@@ -5462,6 +6451,7 @@ x-user-stories:
     sprint: Sprint 2 (M4)
     operations:
     - POST /api/v1/pieces/{piece_id}/edit
+    - POST /api/v1/pieces/{piece_id}/suggestions/{comment_id}/apply
   US5:
     story: As a Marketing Executive, I want to regenerate only the part I dislike, so that approved parts are not
       changed unnecessarily.
@@ -5495,6 +6485,10 @@ x-user-stories:
     priority: Must
     sprint: Sprint 2 (M4); review decisions on the database moved up to Sprint 1
     operations:
+    - GET /api/v1/calendar
+    - GET /api/v1/calendar/upcoming
+    - GET /api/v1/calendar/unscheduled
+    - POST /api/v1/calendar/schedule
     - GET /api/v1/content
     - POST /api/v1/pieces/{piece_id}/submit
     - GET /api/v1/review/posts
@@ -5507,6 +6501,7 @@ x-user-stories:
     priority: Should
     sprint: Sprint 2 (M4); comments on the database moved up to Sprint 1
     operations:
+    - POST /api/v1/pieces/{piece_id}/suggestions/{comment_id}/apply
     - GET /api/v1/notifications
     - POST /api/v1/notifications/read
     - GET /api/v1/review/posts/{post_id}
@@ -5548,6 +6543,13 @@ x-user-stories:
     - POST /api/v1/auth/logout
     - GET /api/v1/auth/me
     - GET /api/v1/workspace
+    - GET /api/v1/platform/overview
+    - GET /api/v1/platform/users
+    - POST /api/v1/platform/users/{user_id}/status
+    - GET /api/v1/platform/workspaces
+    - PATCH /api/v1/platform/workspaces/{workspace_id}
+    - GET /api/v1/platform/audit
+    - GET /api/v1/platform/health
     - GET /api/v1/team/members
     - PATCH /api/v1/team/members/{user_id}
     - DELETE /api/v1/team/members/{user_id}
