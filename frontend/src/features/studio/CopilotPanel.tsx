@@ -1,12 +1,22 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
-import { Bot, Pin, PinOff, SendHorizontal } from "lucide-react";
+import { Bot, ClipboardPlus, Pin, PinOff, SendHorizontal } from "lucide-react";
 import { Input } from "../../components/ui/input";
 import { Button } from "../../components/ui/button";
 import { ErrorNote } from "../../components/ui/error";
 import { errMsg } from "../../lib/api";
-import { addPin, campaignKey, chat, removePin, type CampaignDetail } from "./api";
+import { addPin, campaignKey, chat, removePin, updateCampaign, type BriefField, type CampaignDetail } from "./api";
+import { ChatText } from "./ChatText";
+
+/** How each brief field is named on screen, matching the brief form. */
+const FIELD_LABEL: Record<BriefField, string> = {
+  brief: "the goal",
+  objectives: "the objective",
+  audience: "the audience",
+  offer: "the offer",
+  cta: "the call to action",
+};
 
 /** Campaign copilot: chat about the brief, and pin lines every future draft must follow. */
 export function CopilotPanel({ campaign }: { campaign: CampaignDetail }) {
@@ -18,7 +28,15 @@ export function CopilotPanel({ campaign }: { campaign: CampaignDetail }) {
   const send = useMutation({ mutationFn: (m: string) => chat(campaign.id, m), onSuccess: reload });
   const pinIt = useMutation({ mutationFn: (line: string) => addPin(campaign.id, line), onSuccess: reload });
   const unpin = useMutation({ mutationFn: (position: number) => removePin(campaign.id, position), onSuccess: reload });
-  const failed = [send, pinIt, unpin].find((m) => m.error)?.error;
+  // Adding a copilot suggestion saves that field through the normal campaign edit.
+  const fill = useMutation({
+    mutationFn: (changes: Partial<Record<BriefField, string>>) => updateCampaign(campaign.id, changes),
+    onSuccess: (c) => {
+      qc.setQueryData(campaignKey(campaign.id), c);
+      qc.invalidateQueries({ queryKey: ["campaigns"] });
+    },
+  });
+  const failed = [send, pinIt, unpin, fill].find((m) => m.error)?.error;
 
   useEffect(() => {
     // Scroll the chat box only, never the page.
@@ -57,27 +75,53 @@ export function CopilotPanel({ campaign }: { campaign: CampaignDetail }) {
       </div>
 
       <div ref={box} className="scroll-slim mt-4 max-h-80 min-h-[8rem] space-y-2 overflow-y-auto pr-1">
-        {campaign.chat.length === 0 && <p className="text-xs text-muted">Ask about the audience, the CTA or hashtags.</p>}
-        {campaign.chat.map((m) => (
-          <div key={m.id} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
-            <div
-              className={`group max-w-[85%] rounded-2xl px-3 py-2 text-sm ${
-                m.role === "user" ? "bg-fg text-card" : "glass-strong"
-              }`}
-            >
-              {m.content}
+        {campaign.chat.length === 0 && <p className="text-xs text-muted">Tell me about the campaign and I'll help finish the brief. Then press generate drafts to write the posts.</p>}
+        {campaign.chat.map((m) => {
+          // Suggestions the brief doesn't already match; once one is added, its button goes away.
+          const open = (m.suggestions ?? []).filter((s) => (campaign[s.field] ?? "").trim() !== s.value.trim());
+          return (
+            <div key={m.id} className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}>
+              <div className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm ${m.role === "user" ? "bg-fg text-card" : "glass-strong"}`}>
+                {m.role === "user" ? <p className="whitespace-pre-wrap break-words">{m.content}</p> : <ChatText text={m.content} />}
+              </div>
+
               {m.role === "user" && campaign.can_edit && !campaign.pinned.includes(m.content) && (
                 <button
                   type="button"
                   onClick={() => pinIt.mutate(m.content)}
-                  className="ml-2 inline-flex items-center gap-0.5 text-[11px] font-semibold opacity-70 hover:opacity-100"
+                  className="mt-0.5 inline-flex items-center gap-0.5 px-1 text-[11px] font-semibold text-muted hover:text-fg"
                 >
-                  <Pin className="h-3 w-3" /> pin
+                  <Pin className="h-3 w-3" /> pin to every draft
                 </button>
               )}
+
+              {campaign.can_edit && open.length > 0 && (
+                <div className="mt-1.5 w-full max-w-[85%] space-y-1.5">
+                  {open.map((s) => {
+                    const replaces = !!(campaign[s.field] ?? "").trim();
+                    return (
+                      <button
+                        key={s.field}
+                        type="button"
+                        disabled={fill.isPending}
+                        onClick={() => fill.mutate({ [s.field]: s.value })}
+                        className="flex w-full items-start gap-2 rounded-2xl border-2 border-dashed border-grape/50 px-3 py-2 text-left text-xs hover:border-grape hover:bg-grape/5 disabled:opacity-50"
+                      >
+                        <ClipboardPlus className="mt-0.5 h-3.5 w-3.5 shrink-0 text-grape" />
+                        <span>
+                          <span className="font-semibold">
+                            {replaces ? "Replace" : "Add"} {FIELD_LABEL[s.field]} in the brief:
+                          </span>{" "}
+                          {s.value}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       <form

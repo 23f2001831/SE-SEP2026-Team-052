@@ -62,10 +62,17 @@ export interface PieceDetail {
   submitted_at: string;
   scheduled_at: string | null;
 }
+export type BriefField = "brief" | "objectives" | "audience" | "offer" | "cta";
+/** A brief field the copilot suggests filling from what was said in the chat. */
+export interface BriefSuggestion {
+  field: BriefField;
+  value: string;
+}
 export interface ChatMessage {
   id: string;
   role: "user" | "assistant";
   content: string;
+  suggestions?: BriefSuggestion[];
   at: string;
 }
 export interface BriefCheck {
