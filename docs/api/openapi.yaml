@@ -3800,6 +3800,27 @@ components:
       - missing
       - messages
       title: BriefCheckOut
+    BriefSuggestion:
+      properties:
+        field:
+          type: string
+          enum:
+          - brief
+          - objectives
+          - audience
+          - offer
+          - cta
+          title: Field
+          description: The brief field to fill
+        value:
+          type: string
+          title: Value
+          description: What the copilot suggests it should say
+      type: object
+      required:
+      - field
+      - value
+      title: BriefSuggestion
     CampaignFields:
       properties:
         title:
@@ -4146,6 +4167,12 @@ components:
         content:
           type: string
           title: Content
+        suggestions:
+          items:
+            $ref: '#/components/schemas/BriefSuggestion'
+          type: array
+          title: Suggestions
+          description: Brief fields the copilot suggests filling from the chat; always empty for the creator's messages
         author:
           anyOf:
           - type: string

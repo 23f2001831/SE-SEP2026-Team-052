@@ -55,10 +55,16 @@ export interface CoreMessage {
   audience: string;
   cta: string;
 }
+export type BriefField = "brief" | "objectives" | "audience" | "offer" | "cta";
+export interface BriefSuggestion {
+  field: BriefField;
+  value: string;
+}
 export interface ChatMessage {
   id: string;
   role: "user" | "assistant";
   content: string;
+  suggestions?: BriefSuggestion[]; // brief fields the copilot suggests filling, as the real API sends them
   at: string;
 }
 export interface Campaign {

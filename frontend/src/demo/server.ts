@@ -335,8 +335,9 @@ route("POST", "/campaigns/:id/chat", (ctx) => {
   const c = findCampaign(u, ctx.params.id);
   const text = String(ctx.body.message || "").trim();
   if (!text) throw new HttpError(422, "Write a message");
-  c.chat.push({ id: nextId("m"), role: "user", content: text, at: iso(Date.now()) });
-  c.chat.push({ id: nextId("m"), role: "assistant", content: copilotReply(c, text), at: iso(Date.now()) });
+  const reply = copilotReply(c, text); // worked out before the message is added, so it sees the last reply
+  c.chat.push({ id: nextId("m"), role: "user", content: text, suggestions: [], at: iso(Date.now()) });
+  c.chat.push({ id: nextId("m"), role: "assistant", ...reply, at: iso(Date.now()) });
   return campaignOut(c, u);
 });
 // Same paths as the real API: POST /pins adds a line, DELETE /pins/:position removes one.

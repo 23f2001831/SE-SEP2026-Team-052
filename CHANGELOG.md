@@ -35,6 +35,9 @@ Updated at each submission, after the tag is pushed.
 
 | Commit | Branch | Author | Co-authors | PR | Message |
 |---|---|---|---|---|---|
+| `272d314` | `feat/m4/copilot-brief-help` | Agnik | — | #272d314fe1e4a756a07db004a206262c22c47a9f | feat(m4): demo copilot asks for missing fields and suggests them too |
+| `494c226` | `feat/m4/copilot-brief-help` | Agnik | — | #272d314fe1e4a756a07db004a206262c22c47a9f | feat(m4): copilot replies show formatting and add-to-brief buttons |
+| `bf5db72` | `feat/m4/copilot-brief-help` | Agnik | — | #272d314fe1e4a756a07db004a206262c22c47a9f | feat(m4): copilot asks only for missing brief fields and suggests values for them |
 | `327b3e3` | `feat/m4/generation` | Kirandwip Paul | — | #31 | docs(m4): README covers post generation |
 | `7c59779` | `feat/m4/generation` | Kirandwip Paul | — | #31 | feat(m4): the new-campaign form asks for the offer |
 | `375635f` | `feat/m4/generation` | Kirandwip Paul | — | #31 | feat(m4): generate posts, then select, edit, refine, regenerate and submit |
