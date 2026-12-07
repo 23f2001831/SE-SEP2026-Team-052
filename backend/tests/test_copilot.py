@@ -8,6 +8,7 @@ import httpx2
 import pytest
 from sqlalchemy import select
 
+from app.api.v1.copilot import split_suggestions
 from app.main import app
 from app.models import BrandCorrection, BrandKit, Campaign, LLMCall, Workspace
 from app.services import campaign_context
@@ -113,6 +114,40 @@ def test_prompt_carries_the_context_and_history(client, auth, refs, offline_llm)
     assert "Every piece mentions small-batch production" in sent[0]["content"]
     assert [m["role"] for m in sent[1:]] == ["user", "assistant", "user"]
     assert sent[-1]["content"] == "What should the hook be?"
+
+
+def test_copilot_asks_for_room_to_finish_its_reply(client, auth, refs, offline_llm):
+    """The copilot asks the provider for 700 tokens, so a model that thinks first isn't cut off mid-sentence."""
+    calls: list = []
+    offline_llm.providers = [fake_api(200, calls=calls)]
+    chat(client, auth("creator"), refs.campaigns["spring"])
+    assert calls[0]["max_tokens"] == 700
+    assert "never ask the creator about them" in calls[0]["messages"][0]["content"]
+
+
+def test_brief_suggestions_are_split_out_of_the_reply(client, auth, refs, offline_llm):
+    """200: "BRIEF field: value" lines leave the shown text and come back as suggestions, also on reload."""
+    reply = "Got it, thanks.\nPin the date so every post keeps it.\nBRIEF audience: ML engineers building RAG agents"
+    offline_llm.providers = [fake_api(200, text=reply)]
+    campaign_id = refs.campaigns["stories"]
+    last = chat(client, auth("manager"), campaign_id, "It's for ML engineers").json()["messages"][-1]
+    assert last["content"] == "Got it, thanks.\nPin the date so every post keeps it."
+    assert last["suggestions"] == [{"field": "audience", "value": "ML engineers building RAG agents"}]
+    stored = client.get(f"{CAMPAIGNS}/{campaign_id}", headers=auth("manager")).json()["chat"][-1]
+    assert stored["suggestions"] == last["suggestions"]
+    asked = client.get(f"{CAMPAIGNS}/{campaign_id}", headers=auth("manager")).json()["chat"][-2]
+    assert asked["role"] == "user" and asked["suggestions"] == []
+
+
+def test_suggestion_lines_are_read_carefully():
+    """Bold or backticked lines count, a later line wins, an unknown field stays text, a too-long CTA is dropped."""
+    content, found = split_suggestions(
+        "Here you go.\n**BRIEF offer: A free 2-hour session**\n`brief cta: Register now`\n"
+        "BRIEF cta: Save your seat\nBRIEF hashtags: #ai\nBRIEF objectives: " + "x" * 2001
+    )
+    assert content == "Here you go.\nBRIEF hashtags: #ai"
+    assert [(s.field, s.value) for s in found] == [("offer", "A free 2-hour session"), ("cta", "Save your seat")]
+    assert split_suggestions("BRIEF cta: " + "y" * 201) == ("Here's what I'd add to the brief:", [])
 
 
 # ---------- the router: fallback, cooling and logging ----------

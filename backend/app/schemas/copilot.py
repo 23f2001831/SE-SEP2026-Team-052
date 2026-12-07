@@ -20,10 +20,19 @@ class ChatIn(BaseModel):
         return value
 
 
+class BriefSuggestion(BaseModel):
+    field: Literal["brief", "objectives", "audience", "offer", "cta"] = Field(description="The brief field to fill")
+    value: str = Field(description="What the copilot suggests it should say")
+
+
 class ChatMessageOut(BaseModel):
     id: int
     role: Literal["user", "assistant"]
     content: str
+    suggestions: list[BriefSuggestion] = Field(
+        default_factory=list,
+        description="Brief fields the copilot suggests filling from the chat; always empty for the creator's messages",
+    )
     author: str | None = Field(description="Who wrote it; null for the copilot")
     at: datetime
 

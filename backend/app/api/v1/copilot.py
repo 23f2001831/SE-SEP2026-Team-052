@@ -9,6 +9,7 @@ receives, which makes "why did it write that?" answerable.
 
 from __future__ import annotations
 
+import re
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -17,7 +18,7 @@ from sqlalchemy import select
 from app.core.deps import DB, Actor, Member, campaign_in_workspace, can_edit_campaign
 from app.core.errors import errors
 from app.models import Campaign, ChatMessage, User
-from app.schemas.copilot import ChatIn, ChatMessageOut, ChatReplyOut, ContextOut, PinIn, PinsOut
+from app.schemas.copilot import BriefSuggestion, ChatIn, ChatMessageOut, ChatReplyOut, ContextOut, PinIn, PinsOut
 from app.services import campaign_context
 from app.services.audit import record
 from app.services.llm import LLMRouter, Message, get_llm
@@ -26,13 +27,38 @@ router = APIRouter(prefix="/api/v1/campaigns", tags=["copilot"])
 US12 = {"x-user-stories": ["US12"]}
 HISTORY_TURNS = 10
 MAX_PINS = 20
+REPLY_TOKENS = 700  # room for models that think before answering, so replies aren't cut off mid-sentence
+
+# A suggestion line in a copilot reply, e.g. "BRIEF audience: ML engineers building RAG agents".
+# Models sometimes wrap it in ** or backticks, so those are allowed around it.
+SUGGESTION_LINE = re.compile(
+    r"^[\s*`>-]*BRIEF\s+(brief|objectives|audience|offer|cta)\s*:\s*(.+?)[\s*`]*$", re.IGNORECASE
+)
+# The longest value each field accepts (as in CampaignFields), so a suggestion always saves.
+SUGGESTION_LIMITS = {"brief": 4000, "objectives": 2000, "audience": 1000, "offer": 1000, "cta": 200}
 
 SYSTEM_PROMPT = """You are the campaign copilot in a marketing team's content studio.
-Help the creator sharpen this campaign's brief before drafts are generated.
-- Answer in under 120 words, in plain language.
-- Use only facts from the context below. If something needed is missing, ask for it; never invent prices, dates or claims.
-- Follow the brand guidelines and saved corrections.
-- When the creator states something every draft must keep, suggest pinning it.
+Your job is to get the campaign brief ready. The posts themselves are written by the studio's
+"generate drafts" button, from the brief and the pinned facts, so you don't write posts.
+
+How to answer:
+- At most 80 words, in plain language. Short lines or a short list; no headings.
+- Ask at most two questions, and only about the brief fields listed as "Missing" below. Ask nothing else.
+- The brand guidelines are style rules (tone, hashtags, fonts, banned words), not facts about this
+  campaign. Follow them, but never ask the creator about them.
+- Use only facts from the context and this chat. Never invent prices, dates, links or claims.
+- When nothing is missing, say the brief is ready and tell the creator to press "generate drafts".
+- If asked to write a post, say in one line that "generate drafts" writes them, then help finish the brief.
+- When the creator gives a fact every post must keep that is not a brief field (a date, a speaker,
+  a venue), suggest pinning their message.
+
+Filling the brief:
+When the creator's messages give a value for a brief field, put it at the very end of your reply,
+each on its own line, exactly in this form:
+BRIEF <field>: <value>
+<field> is one of: brief (the goal), objectives, audience, offer, cta (the call to action).
+Write the value as it should read in the brief, in one sentence. Suggest each field at most once,
+and never a value the brief already has.
 
 {context}"""
 
@@ -44,12 +70,32 @@ def _editable(db, actor: Actor, campaign_id: int) -> Campaign:
     return campaign
 
 
+def split_suggestions(text: str) -> tuple[str, list[BriefSuggestion]]:
+    """Take the "BRIEF field: value" lines out of a reply: the text to show, and one suggestion per field."""
+    shown, found = [], {}
+    for line in text.splitlines():
+        match = SUGGESTION_LINE.match(line)
+        if not match:
+            shown.append(line)
+            continue
+        field, value = match.group(1).lower(), match.group(2).strip()
+        if value and len(value) <= SUGGESTION_LIMITS[field]:
+            found[field] = value  # a later line for the same field wins
+    content = "\n".join(shown).strip() or "Here's what I'd add to the brief:"
+    return content, [BriefSuggestion(field=f, value=v) for f, v in found.items()]
+
+
 def messages_out(db, campaign: Campaign) -> list[ChatMessageOut]:
     authors = {u.id: u.email for u in db.scalars(
         select(User).where(User.id.in_({m.author_id for m in campaign.messages if m.author_id}))
     )}
-    return [ChatMessageOut(id=m.id, role=m.role, content=m.content, author=authors.get(m.author_id),
-                           at=m.created_at) for m in campaign.messages]
+    out = []
+    for m in campaign.messages:
+        # Replies are stored as the model wrote them; suggestions are split out when they're read.
+        content, suggestions = split_suggestions(m.content) if m.role == "assistant" else (m.content, [])
+        out.append(ChatMessageOut(id=m.id, role=m.role, content=content, suggestions=suggestions,
+                                  author=authors.get(m.author_id), at=m.created_at))
+    return out
 
 
 @router.get(
@@ -72,7 +118,8 @@ def chat(campaign_id: int, body: ChatIn, actor: Member, db: DB, llm: Annotated[L
     context = campaign_context.build(campaign)
     history = [Message(m.role, m.content) for m in campaign.messages[-HISTORY_TURNS:]]
     prompt = [Message("system", SYSTEM_PROMPT.format(context=context.text)), *history, Message("user", body.message)]
-    reply = llm.complete(db, actor.workspace, prompt, purpose="copilot", campaign_id=campaign.id)
+    reply = llm.complete(db, actor.workspace, prompt, purpose="copilot", campaign_id=campaign.id,
+                         max_tokens=REPLY_TOKENS)
     campaign.messages.append(ChatMessage(role="user", content=body.message, author_id=actor.id))
     campaign.messages.append(ChatMessage(role="assistant", content=reply.text))
     db.commit()
