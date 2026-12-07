@@ -257,3 +257,60 @@ def test_skipping_a_cooling_provider_still_counts_as_a_fallback(db, refs):
     router.complete(db, workspace, [Message("user", "one")], purpose="copilot")
     second = router.complete(db, workspace, [Message("user", "two")], purpose="copilot")
     assert second.provider == "fake" and second.fallback_used
+
+
+# ---------- drafting posts from the chat ----------
+
+BRIEF = {
+    "title": "Winter warmers", "brief": "Launch the winter jacket range", "audience": "Students in cold cities",
+    "offer": "15% off with a student card", "cta": "Shop the range", "channels": ["linkedin", "instagram"],
+}
+
+
+def ready_campaign(client, auth, refs, **changes) -> dict:
+    body = {**BRIEF, "brand_kit_id": refs.brand_kits["vibe"], **changes}
+    return client.post(CAMPAIGNS, json=body, headers=auth("creator")).json()
+
+
+def test_asking_for_a_post_drafts_it(client, auth, refs):
+    """'Write a LinkedIn post' drafts only the LinkedIn post, with 3 options, and says so in the chat."""
+    campaign = ready_campaign(client, auth, refs)
+    res = chat(client, auth("creator"), campaign["id"], "Write a LinkedIn post about the launch")
+    assert res.status_code == 200
+    body = res.json()
+    assert len(body["drafted"]) == 1
+    assert body["messages"][-1]["content"].startswith("Done: I drafted 1 post")
+    pieces = client.get(f"{CAMPAIGNS}/{campaign['id']}", headers=auth("creator")).json()["pieces"]
+    assert [(p["channel"], p["status"], len(p["options"])) for p in pieces] == [("linkedin", "draft", 3)]
+
+
+def test_asking_for_posts_without_a_channel_drafts_every_channel(client, auth, refs):
+    """'Create the posts' drafts one post per campaign channel."""
+    campaign = ready_campaign(client, auth, refs)
+    body = chat(client, auth("creator"), campaign["id"], "Create the posts please").json()
+    assert len(body["drafted"]) == 2
+
+
+def test_asking_for_a_post_with_an_incomplete_brief_just_chats(client, auth, refs):
+    """No offer yet: nothing is drafted and the copilot answers as usual."""
+    campaign = ready_campaign(client, auth, refs, offer="")
+    body = chat(client, auth("creator"), campaign["id"], "Write a LinkedIn post").json()
+    assert body["drafted"] == []
+    assert client.get(f"{CAMPAIGNS}/{campaign['id']}", headers=auth("creator")).json()["pieces"] == []
+
+
+def test_a_draft_request_with_no_quota_left_is_answered_in_the_chat(client, db, auth, refs):
+    """The quota message comes back as the copilot's reply, not an error."""
+    campaign = ready_campaign(client, auth, refs)
+    workspace = db.get(Workspace, refs.workspaces["vibe"])
+    workspace.generations_used = workspace.generation_quota
+    db.commit()
+    res = chat(client, auth("creator"), campaign["id"], "Draft an Instagram caption")
+    assert res.status_code == 200 and res.json()["drafted"] == []
+    assert "quota" in res.json()["messages"][-1]["content"]
+
+
+def test_ordinary_questions_are_not_draft_requests(client, auth, refs):
+    """A question about the brief doesn't draft anything."""
+    campaign = ready_campaign(client, auth, refs)
+    assert chat(client, auth("creator"), campaign["id"], "Is the audience clear enough?").json()["drafted"] == []
