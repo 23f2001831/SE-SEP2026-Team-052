@@ -70,6 +70,7 @@ export interface Campaign {
   brief: string;
   objectives: string;
   audience: string;
+  offer?: string;
   cta: string;
   channels: Channel[];
   core_message: CoreMessage | null;

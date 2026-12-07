@@ -252,6 +252,7 @@ route("POST", "/campaigns", (ctx) => {
     brief: String(b.brief).trim(),
     objectives: String(b.objectives || "").trim(),
     audience: String(b.audience || "").trim(),
+    offer: String(b.offer || "").trim(),
     cta: String(b.cta || "").trim(),
     channels,
     core_message: null,
@@ -266,6 +267,32 @@ route("POST", "/campaigns", (ctx) => {
 route("GET", "/campaigns/:id", (ctx) => {
   const u = member(ctx);
   return campaignOut(findCampaign(u, ctx.params.id), u);
+});
+// Edit the brief: only the fields sent change, like the real PATCH /campaigns/{id}.
+route("PATCH", "/campaigns/:id", (ctx) => {
+  const u = member(ctx);
+  const c = findCampaign(u, ctx.params.id);
+  if (!canEdit(u, c)) throw new HttpError(403, "Only the campaign's Creator or a Manager can edit it");
+  const b = ctx.body;
+  if (b.title !== undefined && String(b.title).trim().length < 3) throw new HttpError(422, "Give the campaign a title of at least 3 characters");
+  if (b.channels !== undefined && !b.channels.length) throw new HttpError(422, "Pick at least one channel");
+  for (const k of ["title", "brief", "objectives", "audience", "offer", "cta"] as const) if (b[k] !== undefined) c[k] = String(b[k]).trim();
+  if (b.channels !== undefined) c.channels = b.channels as Channel[];
+  audit(u, "edited campaign", null, { campaign_id: c.id, target: c.title });
+  return campaignOut(c, u);
+});
+// Delete, unless a post is already scheduled or published (409), like the real API.
+route("DELETE", "/campaigns/:id", (ctx) => {
+  const u = member(ctx);
+  const c = findCampaign(u, ctx.params.id);
+  if (!canEdit(u, c)) throw new HttpError(403, "Only the campaign's Creator or a Manager can delete it");
+  const posts = db.pieces.filter((p) => p.campaign_id === c.id);
+  if (posts.some((p) => p.status === "scheduled" || p.status === "published"))
+    throw new HttpError(409, "This campaign has scheduled or published posts, so it can't be deleted");
+  db.pieces = db.pieces.filter((p) => p.campaign_id !== c.id);
+  db.campaigns = db.campaigns.filter((x) => x.id !== c.id);
+  audit(u, "deleted campaign", null, { target: c.title });
+  return null;
 });
 route("POST", "/campaigns/:id/generate", (ctx) => {
   const u = member(ctx);

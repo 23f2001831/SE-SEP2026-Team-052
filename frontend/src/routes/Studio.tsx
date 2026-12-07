@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "motion/react";
-import { ArrowLeft, Megaphone, Palette, Sparkles, Target, UserRound } from "lucide-react";
+import { ArrowLeft, Gift, Megaphone, Palette, PencilLine, Sparkles, Target, Trash2, UserRound } from "lucide-react";
 import { Layout, PageHeader } from "../components/Layout";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
@@ -13,6 +13,8 @@ import { errMsg } from "../lib/api";
 import { campaignKey, generate, getCampaign } from "../features/studio/api";
 import { PieceEditor } from "../features/studio/PieceEditor";
 import { CopilotPanel } from "../features/studio/CopilotPanel";
+import { DeleteCampaignDialog } from "../features/studio/DeleteCampaignDialog";
+import { EditBriefDialog } from "../features/studio/EditBriefDialog";
 
 export function Studio() {
   const { id = "" } = useParams();
@@ -26,6 +28,7 @@ export function Studio() {
     },
   });
   const [tab, setTab] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<"edit" | "delete" | null>(null);
   const c = campaign.data;
   const active = c?.pieces.find((p) => p.id === tab) ?? c?.pieces[0];
 
@@ -40,12 +43,23 @@ export function Studio() {
         <>
           <PageHeader eyebrow="Campaign studio" title={c.title} icon={Sparkles}>
             {c.can_edit && (
-              <Button variant="lime" loading={gen.isPending} onClick={() => gen.mutate()}>
-                <Sparkles className="h-4 w-4" /> {c.core_message ? "regenerate drafts" : "generate drafts"}
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button variant="ghost" onClick={() => setDialog("edit")}>
+                  <PencilLine className="h-4 w-4" /> edit brief
+                </Button>
+                <Button variant="ghost" aria-label="Delete campaign" onClick={() => setDialog("delete")}>
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+                <Button variant="lime" loading={gen.isPending} onClick={() => gen.mutate()}>
+                  <Sparkles className="h-4 w-4" /> {c.core_message ? "regenerate drafts" : "generate drafts"}
+                </Button>
+              </div>
             )}
           </PageHeader>
           <ErrorNote message={gen.error ? errMsg(gen.error) : undefined} />
+          {/* Mounted only while open, so the form starts from the campaign's latest values each time. */}
+          {dialog === "edit" && <EditBriefDialog campaign={c} open onClose={() => setDialog(null)} />}
+          {dialog === "delete" && <DeleteCampaignDialog campaign={c} open onClose={() => setDialog(null)} />}
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
             <div className="min-w-0 space-y-6 lg:col-span-2">
@@ -56,6 +70,9 @@ export function Studio() {
                 <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted">
                   <span className="flex items-center gap-1">
                     <UserRound className="h-3.5 w-3.5" /> {c.audience || "no audience set"}
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <Gift className="h-3.5 w-3.5" /> {c.offer || "no offer set"}
                   </span>
                   <span className="flex items-center gap-1">
                     <Target className="h-3.5 w-3.5" /> {c.cta || "no CTA set"}
@@ -69,6 +86,11 @@ export function Studio() {
                     ))}
                   </span>
                 </div>
+                {c.can_edit && c.brief_check && !c.brief_check.ready && (
+                  <p className="mt-3 rounded-2xl bg-tang-50 px-3 py-2 text-xs font-medium text-tang">
+                    Before generating: {c.brief_check.messages.filter((m) => m.startsWith("Add ")).join(" ")}
+                  </p>
+                )}
               </section>
 
               {c.core_message ? (

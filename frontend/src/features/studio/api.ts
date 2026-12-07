@@ -68,12 +68,18 @@ export interface ChatMessage {
   content: string;
   at: string;
 }
+export interface BriefCheck {
+  ready: boolean; // true when generation has everything it needs
+  missing: string[];
+  messages: string[];
+}
 export interface CampaignDetail {
   id: string;
   title: string;
   brief: string;
   objectives: string;
   audience: string;
+  offer: string;
   cta: string;
   channels: Channel[];
   owner_id: string;
@@ -83,6 +89,7 @@ export interface CampaignDetail {
   chat: ChatMessage[];
   pinned: string[];
   can_edit: boolean;
+  brief_check?: BriefCheck; // the real API sends it; demo mode doesn't
   pieces: PieceDetail[];
   created_at: string;
 }
@@ -101,6 +108,14 @@ export const listBrandKits = async () => (await api.get<BrandKit[]>("/brand-kits
 export const createCampaign = async (body: NewCampaign) => (await api.post<CampaignDetail>("/campaigns", body)).data;
 export const getCampaign = async (id: string) => (await api.get<CampaignDetail>(`/campaigns/${id}`)).data;
 export const generate = async (id: string) => (await api.post<CampaignDetail>(`/campaigns/${id}/generate`)).data;
+// Editing sends only the fields that changed; the API answers with the whole campaign.
+export type BriefFields = Pick<NewCampaign, "title" | "brief" | "objectives" | "audience" | "offer" | "cta" | "channels">;
+export const updateCampaign = async (id: string, changes: Partial<BriefFields>) =>
+  (await api.patch<CampaignDetail>(`/campaigns/${id}`, changes)).data;
+export const deleteCampaign = async (id: string) => {
+  await api.delete(`/campaigns/${id}`);
+};
+
 // Chat and pins answer with only what changed, so the copilot panel reloads the campaign afterwards.
 export const chat = async (id: string, message: string) => (await api.post(`/campaigns/${id}/chat`, { message })).data;
 export const addPin = async (id: string, text: string) => (await api.post(`/campaigns/${id}/pins`, { text })).data;
