@@ -1,6 +1,6 @@
 import { api } from "../../lib/api";
 
-export type ReviewStatus = "in_review" | "changes_requested" | "approved" | "rejected";
+export type ReviewStatus = "in_review" | "awaiting_signoff" | "changes_requested" | "approved" | "rejected";
 export type ReviewAction = "approve" | "request_changes" | "reject";
 
 export interface ReviewEvent {
@@ -15,14 +15,18 @@ export interface ReviewVersion {
   number: number;
   body: string;
   note: string;
-  created_by: string;
+  created_by: string | null;
   created_at: string;
 }
 export interface ReviewComment {
   id: string;
   version: number;
-  author: string;
+  author: string | null;
   body: string;
+  /** A suggested edit: the whole new text the commenter proposes. */
+  suggestion?: string | null;
+  /** The version that applied the suggestion, once the author applies it. */
+  applied_in?: number | null;
   at: string;
 }
 export interface ReviewPost {
@@ -31,7 +35,7 @@ export interface ReviewPost {
   campaign_title: string;
   channel: string;
   status: ReviewStatus;
-  author: string;
+  author: string | null;
   body: string;
   submitted_at: string;
   history: ReviewEvent[];
@@ -42,17 +46,23 @@ export interface ReviewPost {
   flags?: { kind: string; message: string }[];
 }
 
-export const REVIEW_STATUSES: ReviewStatus[] = ["in_review", "changes_requested", "approved", "rejected"];
+export const REVIEW_STATUSES: ReviewStatus[] = ["in_review", "awaiting_signoff", "changes_requested", "approved", "rejected"];
 
 export async function listReviewPosts(status?: ReviewStatus) {
   const { data } = await api.get<ReviewPost[]>("/review/posts", { params: status ? { status } : undefined });
   return data;
 }
-export async function decideReviewPost(id: string, action: ReviewAction, reason: string) {
-  const { data } = await api.post<ReviewPost>(`/review/posts/${id}/decision`, { action, reason });
+/** A decision; a request for changes can carry a suggested edit (the whole new text). */
+export async function decideReviewPost(id: string, action: ReviewAction, reason: string, suggestion?: string) {
+  const { data } = await api.post<ReviewPost>(`/review/posts/${id}/decision`, { action, reason, ...(suggestion ? { suggestion } : {}) });
   return data;
 }
 export async function commentOnPost(id: string, body: string) {
   const { data } = await api.post<ReviewPost>(`/review/posts/${id}/comments`, { body });
+  return data;
+}
+/** The author applies a suggested edit; it becomes the post's next version. */
+export async function applySuggestion(postId: string, commentId: string) {
+  const { data } = await api.post<ReviewPost>(`/pieces/${postId}/suggestions/${commentId}/apply`);
   return data;
 }

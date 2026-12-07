@@ -103,6 +103,12 @@ function editable(u: DUser, p: Piece) {
     throw new HttpError(409, `Posts that are ${p.status.replace("_", " ")} can't be edited; any change needs a new review`);
 }
 const author = (p: Piece) => p.versions[0].created_by;
+const postName = (p: Piece) => `${p.channel[0].toUpperCase()}${p.channel.slice(1)} post in ${campaignOf(p).title}`;
+const postLink = (p: Piece) => `/campaigns/${p.campaign_id}?post=${p.id}`;
+const authorIds = (p: Piece) => [userByEmail(author(p))?.id].filter((x): x is string => !!x);
+const inWorkspace = (wsId: string, role: string) => db.users.filter((x) => x.workspace_id === wsId && x.role === role && x.status === "active").map((x) => x.id);
+/** Who reviews posts: the Approvers, or the Managers when there are none (like services/notify.reviewers). */
+const reviewers = (wsId: string) => (inWorkspace(wsId, "approver").length ? inWorkspace(wsId, "approver") : inWorkspace(wsId, "manager"));
 const kitOf = (c: Campaign) => db.brandKits.find((k) => k.id === c.brand_kit_id);
 
 /* ---------- side effects ---------- */
@@ -124,8 +130,9 @@ function audit(u: DUser, verb: string, p: Piece | null, extra: Partial<AuditEntr
     ...extra,
   });
 }
-function notify(userIds: string[], text: string, link: string) {
+function notify(userIds: string[], text: string, link: string, skip?: string) {
   for (const id of new Set(userIds)) {
+    if (id === skip) continue;
     db.notifications.unshift({ id: nextId("n"), user_id: id, text, link, read: false, at: iso(Date.now()) });
   }
 }
@@ -146,6 +153,7 @@ export const userOut = (u: DUser) => ({
   name: u.name,
   role: u.role,
   workspace_id: u.workspace_id,
+  workspace_name: db.workspaces.find((w) => w.id === u.workspace_id)?.name ?? null,
   is_platform_admin: u.is_platform_admin,
   is_active: u.status === "active",
   status: u.status,
@@ -190,6 +198,7 @@ const calendarOut = (p: Piece) => ({
   channel: p.channel,
   status: p.status,
   title: pieceTitle(p),
+  campaign_title: campaignOf(p).title,
   scheduled_at: p.scheduled_at,
 });
 const campaignOut = (c: Campaign, u: DUser) => ({
@@ -235,9 +244,20 @@ route("GET", "/brand-kits", (ctx) => {
   const u = member(ctx);
   return db.brandKits.filter((k) => k.workspace_id === u.workspace_id);
 });
+/** A campaign is drafted by a Creator or Manager of the workspace (creator_id). */
+function checkDrafter(u: DUser, id: string) {
+  const d = userById(id);
+  if (!d || d.workspace_id !== u.workspace_id || !["creator", "manager"].includes(d.role))
+    throw new HttpError(422, "creator_id: pick a Creator or Manager in your workspace");
+}
+function tellCreator(u: DUser, c: Campaign) {
+  if (c.owner_id !== u.id) notify([c.owner_id], `${u.email} assigned you the campaign ${c.title}`, `/campaigns/${c.id}`);
+}
 route("POST", "/campaigns", (ctx) => {
-  const u = roles(ctx, "creator", "manager");
+  const u = roles(ctx, "manager");
   const b = ctx.body;
+  const ownerId = b.creator_id ? String(b.creator_id) : u.id;
+  checkDrafter(u, ownerId);
   const title = String(b.title || "").trim();
   const channels = (Array.isArray(b.channels) ? b.channels : []) as Channel[];
   if (title.length < 3) throw new HttpError(422, "Give the campaign a title (at least 3 characters)");
@@ -246,7 +266,7 @@ route("POST", "/campaigns", (ctx) => {
   const c: Campaign = {
     id: nextId("c"),
     workspace_id: u.workspace_id!,
-    owner_id: u.id,
+    owner_id: ownerId,
     brand_kit_id: b.brand_kit_id || null,
     title,
     brief: String(b.brief).trim(),
@@ -257,11 +277,13 @@ route("POST", "/campaigns", (ctx) => {
     channels,
     core_message: null,
     chat: [],
-    pinned: [],
+    pinned: [...new Set(((b.constraints ?? []) as string[]).map((x) => String(x).trim()).filter(Boolean))],
+    notes: String(b.notes || "").trim(),
     created_at: iso(Date.now()),
   };
   db.campaigns.unshift(c);
   audit(u, "created campaign", null, { campaign_id: c.id, target: c.title });
+  tellCreator(u, c);
   return campaignOut(c, u);
 });
 route("GET", "/campaigns/:id", (ctx) => {
@@ -276,8 +298,15 @@ route("PATCH", "/campaigns/:id", (ctx) => {
   const b = ctx.body;
   if (b.title !== undefined && String(b.title).trim().length < 3) throw new HttpError(422, "Give the campaign a title of at least 3 characters");
   if (b.channels !== undefined && !b.channels.length) throw new HttpError(422, "Pick at least one channel");
-  for (const k of ["title", "brief", "objectives", "audience", "offer", "cta"] as const) if (b[k] !== undefined) c[k] = String(b[k]).trim();
+  if ((b.notes !== undefined || b.creator_id !== undefined) && u.role !== "manager")
+    throw new HttpError(403, "Only a Manager can change the notes or who drafts the campaign");
+  if (b.creator_id !== undefined) checkDrafter(u, String(b.creator_id));
+  for (const k of ["title", "brief", "objectives", "audience", "offer", "cta", "notes"] as const) if (b[k] !== undefined) c[k] = String(b[k] ?? "").trim();
   if (b.channels !== undefined) c.channels = b.channels as Channel[];
+  if (b.creator_id !== undefined && String(b.creator_id) !== c.owner_id) {
+    c.owner_id = String(b.creator_id);
+    tellCreator(u, c);
+  }
   audit(u, "edited campaign", null, { campaign_id: c.id, target: c.title });
   return campaignOut(c, u);
 });
@@ -285,7 +314,7 @@ route("PATCH", "/campaigns/:id", (ctx) => {
 route("DELETE", "/campaigns/:id", (ctx) => {
   const u = member(ctx);
   const c = findCampaign(u, ctx.params.id);
-  if (!canEdit(u, c)) throw new HttpError(403, "Only the campaign's Creator or a Manager can delete it");
+  if (u.role !== "manager") throw new HttpError(403, "Only a Manager can delete a campaign");
   const posts = db.pieces.filter((p) => p.campaign_id === c.id);
   if (posts.some((p) => p.status === "scheduled" || p.status === "published"))
     throw new HttpError(409, "This campaign has scheduled or published posts, so it can't be deleted");
@@ -414,17 +443,33 @@ route("POST", "/pieces/:id/submit", (ctx) => {
   p.status = "in_review";
   p.submitted_at = iso(Date.now());
   audit(u, "sent for review", p, { from_status: from });
-  const c = campaignOf(p);
-  notify(
-    db.users.filter((x) => x.workspace_id === c.workspace_id && ["approver", "manager"].includes(x.role) && x.id !== u.id).map((x) => x.id),
-    `${u.email} sent a ${p.channel} post from ${c.title} for review`,
-    "/review"
-  );
+  notify(reviewers(campaignOf(p).workspace_id), `${u.email} sent the ${postName(p)} for review`, `/review?post=${p.id}`, u.id);
+  return pieceOut(p);
+});
+
+// Apply a reviewer's suggested edit: a new version, once (like POST /pieces/{id}/suggestions/{cid}/apply).
+route("POST", "/pieces/:id/suggestions/:cid/apply", (ctx) => {
+  const u = member(ctx);
+  const p = findPiece(u, ctx.params.id);
+  editable(u, p);
+  const cm = p.comments.find((x) => x.id === ctx.params.cid && x.suggestion);
+  if (!cm) throw new HttpError(404, "This post has no suggested edit with that id");
+  if (cm.applied_in != null) throw new HttpError(409, `That suggestion is already applied, in v${cm.applied_in}`);
+  addVersion(u, p, cm.suggestion!, `applied ${cm.author}'s suggestion`);
+  cm.applied_in = current(p).number;
+  audit(u, "applied a suggestion to", p);
+  const by = userByEmail(cm.author);
+  if (by) notify([by.id], `${u.email} applied your suggested edit to the ${postName(p)}`, postLink(p), u.id);
   return pieceOut(p);
 });
 
 /* ================= review ================= */
-const REVIEWABLE = ["in_review", "changes_requested", "approved", "rejected"];
+const REVIEWABLE = ["in_review", "awaiting_signoff", "changes_requested", "approved", "rejected"];
+const SUGGESTABLE: PieceStatus[] = ["draft", "in_review", "awaiting_signoff", "changes_requested", "rejected"];
+function checkSuggestion(p: Piece, suggestion: string) {
+  if (!SUGGESTABLE.includes(p.status)) throw new HttpError(409, `This post is ${p.status.replace("_", " ")}, so edits can't be suggested`);
+  if (suggestion === current(p).body.trim()) throw new HttpError(422, "suggestion: it's the same as the current text; change something first");
+}
 route("GET", "/review/posts", (ctx) => {
   const u = member(ctx);
   return wsPieces(u)
@@ -438,28 +483,48 @@ route("POST", "/review/posts/:id/decision", (ctx) => {
   const u = member(ctx);
   const action = ctx.body.action as keyof typeof VERDICT;
   const reason = String(ctx.body.reason || "").trim();
+  const suggestion = String(ctx.body.suggestion || "").trim();
   if (!VERDICT[action]) throw new HttpError(422, "Unknown action");
   if (reason.length < 3) throw new HttpError(422, "A reason is required (at least 3 characters)");
   if (!["approver", "manager"].includes(u.role)) throw new HttpError(403, "Only an Approver or Manager can review posts");
   const p = findPiece(u, ctx.params.id);
-  if (p.status !== "in_review") throw new HttpError(409, `Only posts in review can be decided (status=${p.status})`);
-  if (author(p).toLowerCase() === u.email.toLowerCase()) throw new HttpError(403, "You cannot review your own post");
-  const status = VERDICT[action];
+  if (p.status === "awaiting_signoff" && u.role !== "manager") throw new HttpError(403, "This post is approved and waiting for a Manager's sign-off");
+  if (p.status !== "in_review" && p.status !== "awaiting_signoff")
+    throw new HttpError(409, `Only posts in review or awaiting sign-off can be decided (status=${p.status})`);
+  if (p.versions.some((v) => v.created_by.toLowerCase() === u.email.toLowerCase())) throw new HttpError(403, "You cannot review a post you wrote");
+  const signsOff = action === "approve" && u.role === "manager";
+  const status = action === "approve" ? (signsOff ? "approved" : "awaiting_signoff") : VERDICT[action];
+  const verb = action === "approve" ? (signsOff ? "signed off" : "approved") : action === "reject" ? "rejected" : "requested changes on";
+  if (suggestion) {
+    checkSuggestion(p, suggestion);
+    p.comments.push({ id: nextId("cm"), version: current(p).number, author: u.email, body: reason, suggestion, applied_in: null, at: iso(Date.now()) });
+  }
+  const from = p.status;
   p.history.push({ action, status, reason, by: u.email, at: iso(Date.now()), version: current(p).number });
   p.status = status;
-  audit(u, action === "approve" ? "approved" : action === "reject" ? "rejected" : "requested changes on", p, { from_status: "in_review", to_status: status });
-  const a = userByEmail(author(p));
-  if (a) notify([a.id], `${u.email} ${action === "approve" ? "approved" : action === "reject" ? "rejected" : "requested changes on"} your ${p.channel} post in ${campaignOf(p).title}: “${reason}”`, `/campaigns/${p.campaign_id}`);
+  audit(u, verb, p, { from_status: from, to_status: status });
+  const name = postName(p);
+  let text: string;
+  if (status === "awaiting_signoff") {
+    text = `${u.email} approved your ${name}; it's waiting for a Manager's sign-off`;
+    notify(inWorkspace(campaignOf(p).workspace_id, "manager"), `${u.email} approved the ${name}. It's ready for your sign-off`, `/review?post=${p.id}`, u.id);
+  } else if (signsOff) {
+    text = `${u.email} signed off your ${name}. It's ready to schedule`;
+  } else {
+    text = `${u.email} ${verb} your ${name}${suggestion ? " with a suggested edit" : ""}: “${reason}”`;
+  }
+  notify(authorIds(p), text, postLink(p));
   return pieceOut(p);
 });
 route("POST", "/review/posts/:id/comments", (ctx) => {
   const u = member(ctx);
   const p = findPiece(u, ctx.params.id);
   const body = String(ctx.body.body || "").trim();
+  const suggestion = String(ctx.body.suggestion || "").trim();
   if (body.length < 2) throw new HttpError(422, "Write a comment");
-  p.comments.push({ id: nextId("cm"), version: current(p).number, author: u.email, body, at: iso(Date.now()) });
-  const a = userByEmail(author(p));
-  if (a && a.id !== u.id) notify([a.id], `${u.email} commented on your ${p.channel} post in ${campaignOf(p).title}`, "/review");
+  if (suggestion) checkSuggestion(p, suggestion);
+  p.comments.push({ id: nextId("cm"), version: current(p).number, author: u.email, body, suggestion: suggestion || null, applied_in: null, at: iso(Date.now()) });
+  notify(authorIds(p), `${u.email} ${suggestion ? "suggested an edit to" : "commented on"} your ${postName(p)}`, postLink(p), u.id);
   return pieceOut(p);
 });
 
@@ -495,10 +560,7 @@ route("POST", "/calendar/schedule", (ctx) => {
   const p = findPiece(u, String(ctx.body.post_id));
   if (u.role === "creator" && campaignOf(p).owner_id !== u.id) throw new HttpError(403, "Creators can only schedule posts from their own campaigns");
   if (p.status !== "approved" || p.scheduled_at) throw new HttpError(409, "Only approved, unscheduled posts can be scheduled");
-  const [y, m, d] = String(ctx.body.date).split("-").map(Number);
-  const hour = Number(ctx.body.hour ?? 10);
-  if (!(hour >= 0 && hour <= 23)) throw new HttpError(422, "Hour must be 0-23");
-  const when = new Date(y, m - 1, d, hour);
+  const when = new Date(String(ctx.body.scheduled_at || ""));
   if (Number.isNaN(when.getTime())) throw new HttpError(422, "Invalid date");
   if (when.getTime() <= Date.now()) throw new HttpError(422, "Pick a time in the future");
   p.scheduled_at = when.toISOString();
@@ -524,10 +586,11 @@ route("GET", "/insights/overview", (ctx) => {
     return [...m].map(([k, n]) => ({ key: k, count: n }));
   };
   const decisions = scope.flatMap((p) => p.history.map((h) => ({ h, p })));
-  const approvals = decisions.filter(({ h }) => h.status === "approved");
-  const firstPass = scope.filter((p) => p.history[0]?.status === "approved").length;
+  const approvals = decisions.filter(({ h }) => h.action === "approve");
+  const signOffs = decisions.filter(({ h }) => h.status === "approved");
+  const firstPass = scope.filter((p) => p.history[0]?.action === "approve").length;
   const decided = scope.filter((p) => p.history.length > 0).length;
-  const hours = approvals.map(({ h, p }) => Math.max(0.5, (Date.parse(h.at) - Date.parse(p.submitted_at ?? p.created_at)) / 3_600_000));
+  const hours = signOffs.map(({ h, p }) => Math.max(0.5, (Date.parse(h.at) - Date.parse(p.submitted_at ?? p.created_at)) / 3_600_000));
   const factor = own ? 0.6 : 1;
   const daily = SPARK[range].map((n) => Math.round(n * factor));
   const impressions = daily.reduce((a, b) => a + b, 0);
@@ -577,8 +640,8 @@ route("GET", "/team/overview", (ctx) => {
   return {
     members: team.length,
     roles: roleCounts,
-    pending_invites: db.invites.filter((i) => i.workspace_id === u.workspace_id).length,
-    posts: { in_review: n("in_review"), approved: n("approved"), scheduled: n("scheduled") },
+    pending_invites: db.invites.filter((i) => i.workspace_id === u.workspace_id && i.status === "pending").length,
+    posts: { in_review: n("in_review"), awaiting_signoff: n("awaiting_signoff"), approved: n("approved"), scheduled: n("scheduled") },
   };
 });
 route("GET", "/team/activity", (ctx) => {
@@ -590,7 +653,7 @@ route("GET", "/team/activity", (ctx) => {
 });
 route("GET", "/team/invites", (ctx) => {
   const u = member(ctx);
-  return db.invites.filter((i) => i.workspace_id === u.workspace_id);
+  return db.invites.filter((i) => i.workspace_id === u.workspace_id && i.status === "pending").map(({ token: _token, ...i }) => i); // eslint-disable-line @typescript-eslint/no-unused-vars
 });
 route("POST", "/team/invites", (ctx) => {
   const u = member(ctx);
@@ -600,10 +663,24 @@ route("POST", "/team/invites", (ctx) => {
   if (u.role !== "manager") throw new HttpError(403, "Only a Manager can invite people");
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new HttpError(422, "Enter a valid email");
   if (userByEmail(email) || db.invites.some((i) => i.email === email)) throw new HttpError(409, "That person is already a member or invited");
-  const inv = { id: nextId("i"), workspace_id: u.workspace_id!, email, role, invited_by: u.email, status: "pending", created_at: iso(Date.now()) };
+  const token = `demo-invite-${Math.random().toString(36).slice(2, 12)}`;
+  const inv = { id: nextId("i"), workspace_id: u.workspace_id!, email, role, invited_by: u.email, status: "pending", token, created_at: iso(Date.now()) };
   db.invites.push(inv);
   audit(u, `invited ${role}`, null, { target: email });
   return inv;
+});
+// Accept an invite with its token: the new member is signed in (like POST /team/invites/accept).
+route("POST", "/team/invites/accept", ({ body }) => {
+  const inv = db.invites.find((i) => i.token && i.token === String(body.token || "").trim());
+  if (!inv) throw new HttpError(404, "Invite not found");
+  if (inv.status !== "pending") throw new HttpError(409, `This invite was already ${inv.status}`);
+  if (userByEmail(inv.email)) throw new HttpError(409, "You're already in this workspace");
+  if (String(body.password || "").length < 8) throw new HttpError(422, "Choose a password of at least 8 characters");
+  const u: DUser = { id: nextId("u"), email: inv.email, name: String(body.name || "").trim() || inv.email.split("@")[0], role: inv.role as DUser["role"], workspace_id: inv.workspace_id, is_platform_admin: false, is_active: true, status: "active", created_at: iso(Date.now()) };
+  db.users.push(u);
+  inv.status = "accepted";
+  db.audit.unshift({ id: nextId("a"), workspace_id: inv.workspace_id, actor: u.email, verb: `joined as ${inv.role}`, target: u.email, piece_id: null, campaign_id: null, channel: null, from_status: null, to_status: null, version: null, at: iso(Date.now()) });
+  return { access_token: `demo:${u.id}`, refresh_token: `demo:${u.id}`, token_type: "bearer", user: userOut(u) };
 });
 
 /* ================= workspace settings (brand kit) ================= */
