@@ -39,6 +39,18 @@ def database_url(raw: str) -> str:
     return f"{DRIVER_FOR_SCHEME.get(scheme.lower(), scheme)}://{rest}"
 
 
+def _anchored(url: str) -> str:
+    """A relative SQLite path, such as sqlite:///./vibe.db, made relative to backend/ instead of the current
+    folder, so alembic, the seed and the API use the same file wherever they're started from."""
+    prefix = "sqlite:///"
+    if not url.startswith(prefix):
+        return url
+    path = url[len(prefix):]
+    if not path or path.startswith(":memory:") or path.startswith("file:") or Path(path).is_absolute():
+        return url
+    return prefix + str((BACKEND_DIR / path).resolve())
+
+
 def _load_dotenv(path: Path) -> None:
     """Read KEY=VALUE lines from backend/.env without overriding real env vars.
 
@@ -107,13 +119,14 @@ def load_settings() -> Settings:
     _load_dotenv(BACKEND_DIR / ".env")
     settings = Settings(
         app_env=_str("APP_ENV", "development").lower(),
-        database_url=database_url(_str("DATABASE_URL", f"sqlite:///{BACKEND_DIR / 'vibe.db'}")),
+        database_url=_anchored(database_url(_str("DATABASE_URL", f"sqlite:///{BACKEND_DIR / 'vibe.db'}"))),
         secret_key=_str("SECRET_KEY", DEV_SECRET),
         access_token_minutes=_int("ACCESS_TOKEN_MINUTES", 30),
         refresh_token_days=_int("REFRESH_TOKEN_DAYS", 14),
         invite_days=_int("INVITE_DAYS", 7),
-        cors_origins=_list("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"),
-        upload_dir=Path(_str("UPLOAD_DIR", str(BACKEND_DIR / "uploads"))),
+        cors_origins=_list("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173,http://localhost:8000,"
+                                            "http://127.0.0.1:8000"),
+        upload_dir=BACKEND_DIR / _str("UPLOAD_DIR", "uploads"),
         max_logo_bytes=_int("MAX_LOGO_BYTES", 2 * 1024 * 1024),
         # Tried in this order; providers without an API key are skipped, and
         # "fake" (offline, deterministic) always answers last.
