@@ -153,6 +153,30 @@ def edit(piece_id: int, body: EditIn, actor: Member, db: DB):
 
 
 @router.post(
+    "/pieces/{piece_id}/suggestions/{comment_id}/apply", response_model=PostOut,
+    responses=errors(401, 403, 404, 409), openapi_extra={"x-user-stories": ["US9", "US4"]},
+    summary="Apply a reviewer's suggested edit as a new version",
+    description="Saves the suggestion's text as the post's next version and marks it applied; the suggester is "
+                "told. Only drafts and posts sent back can change (409 otherwise). A suggestion applies once (409).",
+)
+def apply_suggestion(piece_id: int, comment_id: int, actor: Member, db: DB):
+    piece = _editable_piece(db, actor, piece_id)
+    comment = next((c for c in piece.comments if c.id == comment_id and c.suggestion), None)
+    if comment is None:
+        raise HTTPException(404, "This post has no suggested edit with that id")
+    if comment.applied_in is not None:
+        raise HTTPException(409, f"That suggestion is already applied, in v{comment.applied_in}")
+    by = comment.author.email if comment.author else "a reviewer"
+    version = _add_version(db, piece, comment.suggestion, f"applied {by}'s suggestion", actor)
+    comment.applied_in = version.number
+    record(db, actor.user, "applied a suggestion to", workspace_id=actor.workspace_id,
+           target=preview(comment.suggestion), piece=piece, version=version, comment=f"suggested by {by}")
+    notify.send(db, [comment.author_id], f"{actor.email} applied your suggested edit to the {notify.post_name(piece)}",
+                notify.post_link(piece), skip=actor.id)
+    return _post(db, piece)
+
+
+@router.post(
     "/pieces/{piece_id}/refine", response_model=PostOut, responses=errors(401, 403, 404, 409, 429),
     openapi_extra={"x-user-stories": ["US5"], "x-integrated-apis": ["OpenRouter", "Groq", "Gemini"]},
     summary="Rewrite the post one way: shorter, punchier, more formal or with a stat",
@@ -185,7 +209,8 @@ def regenerate(piece_id: int, body: RegenerateIn, actor: Member, db: DB, llm: LL
 @router.post(
     "/pieces/{piece_id}/submit", response_model=PostOut, responses=errors(401, 403, 404, 409),
     openapi_extra={"x-user-stories": ["US8"]}, summary="Send the post for review",
-    description="Approvers and Managers are notified. A post that was sent back must change first (409).",
+    description="The workspace's Approvers are notified (its Managers when it has no Approver). A post that was "
+                "sent back must change first (409).",
 )
 def submit(piece_id: int, actor: Member, db: DB):
     piece = _editable_piece(db, actor, piece_id)
@@ -199,5 +224,6 @@ def submit(piece_id: int, actor: Member, db: DB):
            piece=piece, version=piece.current_version, from_status=piece.status, to_status="in_review")
     piece.status = "in_review"
     piece.submitted_at = utcnow()
-    notify.post_submitted(db, piece, actor.user)
+    notify.send(db, notify.reviewers(db, actor.workspace_id), f"{actor.email} sent the {notify.post_name(piece)} for review",
+                f"/review?post={piece.id}", skip=actor.id)
     return _post(db, piece)

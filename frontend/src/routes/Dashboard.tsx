@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ClipboardCheck, FilePlus2, Gauge, History, Inbox, LayoutGrid, Megaphone, RotateCcw } from "lucide-react";
 import { Layout, PageHeader } from "../components/Layout";
@@ -17,13 +17,12 @@ import { Section } from "../features/home/Section";
 import { CampaignGrid } from "../features/home/CampaignGrid";
 import { QueueList, WaitingNote } from "../features/home/QueueList";
 import { Pipeline, QuotaBar } from "../features/home/Pipeline";
-import { PlatformConsole } from "../features/platform/Console";
+import { handle } from "../lib/handle";
 
-const handle = (email: string) => "@" + email.split("@")[0];
 
 export function Dashboard() {
   const { user } = useAuth();
-  if (user?.is_platform_admin) return <PlatformConsole />;
+  if (user?.is_platform_admin) return <Navigate to="/platform/reports" replace />;
   return <WorkspaceHome />;
 }
 
@@ -68,7 +67,7 @@ function WorkspaceHome() {
 
   return (
     <Layout>
-      <PageHeader eyebrow="Home" title={title} icon={LayoutGrid}>
+      <PageHeader title={title} icon={LayoutGrid}>
         {newButton}
       </PageHeader>
       {(campaigns.isLoading || posts.isLoading) && <Skeleton className="h-32 w-full" />}
@@ -149,7 +148,7 @@ function WorkspaceHome() {
         <Section title={role === "creator" ? "My campaigns" : "Campaigns"} icon={role === "approver" ? ClipboardCheck : Megaphone}>
           {campaigns.data && mine.length === 0 ? (
             <Empty icon={Megaphone} title="No campaigns yet">
-              {canCreate ? "Start one with “new campaign”." : "Campaigns appear here once a Creator or Manager starts one."}
+              {canCreate ? "Start one with “new campaign”." : "Campaigns appear here once a Manager assigns you one."}
             </Empty>
           ) : (
             <CampaignGrid campaigns={mine} pieces={pieces.data ?? []} />

@@ -9,6 +9,7 @@ import { ThemeToggle } from "./ThemeToggle";
 import { RoleSwitcher } from "./RoleSwitcher";
 import { NotificationBell } from "./NotificationBell";
 import { DEMO_MODE } from "../demo/config";
+import { PLATFORM_SECTIONS } from "../features/platform/sections";
 
 const NAV: { to: string; label: string; icon: LucideIcon; end?: boolean }[] = [
   { to: "/dashboard", label: "Home", icon: LayoutGrid, end: true },
@@ -18,6 +19,12 @@ const NAV: { to: string; label: string; icon: LucideIcon; end?: boolean }[] = [
   { to: "/team", label: "Team", icon: Users },
   { to: "/admin", label: "Settings", icon: Settings2 },
 ];
+
+/** The platform admin's navbar: one item per console section, styled like everyone else's. */
+const PLATFORM_NAV = PLATFORM_SECTIONS.map((x) => ({ to: `/platform/${x.id}`, label: x.label, icon: x.icon, end: false }));
+
+/** Every icon box in the app has the same border: black in light mode, white in dark mode. */
+export const ICON_BOX = "border-2 border-fg";
 
 const roleColor: Record<string, string> = {
   creator: "bg-tang",
@@ -36,12 +43,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
       </div>
       <header className="glass sticky top-0 z-40 border-x-0 border-t-0">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 md:flex-nowrap">
-          <Link to="/dashboard" aria-label="Home">
+          <Link to={user?.is_platform_admin ? "/platform/reports" : "/dashboard"} aria-label="Home">
             <Logo />
           </Link>
           <nav className="glass-strong order-last flex w-full items-center justify-between gap-1 rounded-full p-1 md:order-none md:w-auto md:justify-start">
-            {NAV.filter((item) => !user?.is_platform_admin || item.end).map(({ to, label: navLabel, icon: Icon, end }) => {
-              const label = user?.is_platform_admin && end ? "Console" : navLabel;
+            {(user?.is_platform_admin ? PLATFORM_NAV : NAV).map(({ to, label, icon: Icon, end }) => {
               return (
               <NavLink key={to} to={to} end={end} className="relative rounded-full px-3 py-1.5 text-sm font-semibold">
                 {({ isActive }) => (
@@ -70,8 +76,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
               <RoleSwitcher />
             ) : (
             <>
-            <span className="hidden items-center gap-2 rounded-full border-2 border-line bg-card py-1 pl-1 pr-3 xl:flex">
-              <span className={`flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold uppercase text-white ${roleColor[user?.role || ""] || "bg-muted"}`}>
+            <span className="hidden items-center gap-2 rounded-full border-2 border-fg bg-card py-1 pl-1 pr-3 xl:flex">
+              <span className={`flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold uppercase text-white ${ICON_BOX} ${roleColor[user?.role || ""] || "bg-muted"}`}>
                 {user?.email?.[0]}
               </span>
               <span className="max-w-[140px] truncate font-medium">{user?.email}</span>
@@ -80,7 +86,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             <motion.button
               whileHover={{ scale: 1.08 }}
               whileTap={{ scale: 0.92 }}
-              className="rounded-full border-2 border-line bg-card p-2 text-muted hover:border-bubble hover:text-bubble"
+              className={`rounded-full ${ICON_BOX} bg-card p-2 text-muted hover:text-bubble`}
               title="Sign out"
               aria-label="Sign out"
               onClick={() => {
@@ -96,10 +102,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
         </div>
       </header>
       <motion.main
-        initial={{ opacity: 0, y: 16, filter: "blur(6px)" }}
-        animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-        exit={{ opacity: 0, y: -12, filter: "blur(6px)" }}
-        transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
         className="mx-auto max-w-6xl px-4 py-8"
       >
         {children}
@@ -108,17 +113,23 @@ export function Layout({ children }: { children: React.ReactNode }) {
   );
 }
 
+/**
+ * A page's heading. The small line above the title names where you are (the workspace, or the
+ * platform console), so it never repeats the navbar label; the title names the page.
+ */
 export function PageHeader({
   eyebrow,
   title,
   icon: Icon,
   children,
 }: {
-  eyebrow: string;
+  eyebrow?: string;
   title: React.ReactNode;
   icon: LucideIcon;
   children?: React.ReactNode;
 }) {
+  const { user } = useAuth();
+  const where = eyebrow ?? (user?.is_platform_admin ? "Platform console" : user?.workspace_name || "Your workspace");
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div className="flex items-center gap-3">
@@ -131,7 +142,7 @@ export function PageHeader({
           <Icon className="h-6 w-6" />
         </motion.span>
         <div>
-          <p className="eyebrow">{eyebrow}</p>
+          <p className="eyebrow">{where}</p>
           <h1 className="font-display text-3xl font-bold tracking-tight">{title}</h1>
         </div>
       </div>

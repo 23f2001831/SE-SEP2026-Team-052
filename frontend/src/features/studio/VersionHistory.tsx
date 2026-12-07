@@ -4,8 +4,8 @@ import { ChevronDown, GitCompare } from "lucide-react";
 import { parseDate, spring } from "../../lib/motion";
 import { DiffView } from "./DiffView";
 import type { Version } from "./api";
+import { handle } from "../../lib/handle";
 
-const handle = (email: string) => "@" + email.split("@")[0];
 
 /** Every version is kept; pick one to see what it changed from the version before it. */
 export function VersionHistory({ versions, reviewed }: { versions: Version[]; reviewed?: number[] }) {

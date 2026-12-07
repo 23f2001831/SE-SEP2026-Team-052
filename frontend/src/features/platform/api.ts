@@ -8,7 +8,7 @@ export interface PlatformOverview {
   regeneration_rate: number;
   brand_flag_rate: number;
   llm: { calls_30d: number; tokens_30d: number; avg_latency_ms: number; fallback_rate: number };
-  publish_success_rate: number;
+  publish_success_rate: number | null; // null until something has been published
   sample: boolean;
 }
 export interface PlatformUser extends User {
@@ -39,8 +39,8 @@ export interface AuditRow {
 }
 export interface Health {
   providers: { name: string; model: string; status: string; latency_ms: number; calls_24h: number; failures_24h: number }[];
-  scheduler: { status: string; last_run: string; due_now: number; next_post: string | null };
-  publisher: { name: string; status: string; attempts_30d: number; success_rate: number };
+  scheduler: { status: string; last_run: string | null; due_now: number; next_post: string | null };
+  publisher: { name: string; status: string; attempts_30d: number; success_rate: number | null };
   sample: boolean;
 }
 

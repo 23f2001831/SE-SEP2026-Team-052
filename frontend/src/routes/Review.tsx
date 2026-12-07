@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import { ClipboardCheck, Inbox } from "lucide-react";
@@ -9,9 +10,9 @@ import { Skeleton } from "../components/ui/skeleton";
 import { ErrorNote } from "../components/ui/error";
 import { errMsg } from "../lib/api";
 import { useAuth } from "../lib/auth-context";
-import { REVIEWER_ROLES } from "../lib/roles";
 import { spring } from "../lib/motion";
-import { listReviewPosts, REVIEW_STATUSES, type ReviewAction, type ReviewPost, type ReviewStatus } from "../features/review/api";
+import { listReviewPosts, REVIEW_STATUSES, type ReviewPost, type ReviewStatus } from "../features/review/api";
+import { canDecide, type DecisionKind } from "../features/review/DecisionBar";
 import { PostCard } from "../features/review/PostCard";
 import { DecisionDialog } from "../features/review/DecisionDialog";
 
@@ -19,10 +20,18 @@ type Filter = ReviewStatus | "all";
 
 export function Review() {
   const { user } = useAuth();
-  const canReview = REVIEWER_ROLES.includes(user?.role || "");
-  const [filter, setFilter] = useState<Filter>("in_review");
-  const [pending, setPending] = useState<{ post: ReviewPost; action: ReviewAction } | null>(null);
+  const [params] = useSearchParams();
+  const focus = params.get("post"); // a notification opens the board on one post
+  // Managers start on what waits for their sign-off; everyone else on what waits for review.
+  const [filter, setFilter] = useState<Filter>(focus ? "all" : user?.role === "manager" ? "awaiting_signoff" : "in_review");
+  const [pending, setPending] = useState<{ post: ReviewPost; kind: DecisionKind } | null>(null);
   const posts = useQuery({ queryKey: ["review", "posts"], queryFn: () => listReviewPosts() });
+  useEffect(() => {
+    if (focus) setFilter("all");
+  }, [focus]);
+  useEffect(() => {
+    if (focus && posts.data) document.getElementById(`post-${focus}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [focus, posts.data]);
 
   const counts = Object.fromEntries(REVIEW_STATUSES.map((s) => [s, posts.data?.filter((p) => p.status === s).length ?? 0]));
   const shown = posts.data?.filter((p) => filter === "all" || p.status === filter) ?? [];
@@ -30,7 +39,7 @@ export function Review() {
 
   return (
     <Layout>
-      <PageHeader eyebrow="Review" title="Review board" icon={ClipboardCheck} />
+      <PageHeader title="Review board" icon={ClipboardCheck} />
 
       <LayoutGroup>
         <div role="tablist" aria-label="filter by status" className="glass mb-6 inline-flex flex-wrap gap-1 rounded-full p-1">
@@ -70,18 +79,25 @@ export function Review() {
           {shown.map((p, i) => (
             <motion.div
               key={p.id}
+              id={`post-${p.id}`}
               layout
               initial={{ opacity: 0, y: 14, scale: 0.97 }}
               animate={{ opacity: 1, y: 0, scale: 1, transition: { ...spring, delay: i * 0.05 } }}
               exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.18 } }}
             >
-              <PostCard post={p} canReview={canReview && p.author !== user?.email} onDecide={(action) => setPending({ post: p, action })} />
+              <PostCard
+                post={p}
+                role={user?.role ?? ""}
+                canReview={canDecide(p, user)}
+                highlight={String(p.id) === focus}
+                onDecide={(kind) => setPending({ post: p, kind })}
+              />
             </motion.div>
           ))}
         </AnimatePresence>
       </motion.div>
 
-      <DecisionDialog post={pending?.post ?? null} action={pending?.action ?? null} onClose={() => setPending(null)} />
+      <DecisionDialog post={pending?.post ?? null} kind={pending?.kind ?? null} onClose={() => setPending(null)} />
     </Layout>
   );
 }

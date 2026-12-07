@@ -57,9 +57,9 @@ export function RoleSwitcher() {
         onClick={() => setOpen((o) => !o)}
         aria-haspopup="menu"
         aria-expanded={open}
-        className="flex items-center gap-2 rounded-full border-2 border-line bg-card py-1 pl-1 pr-2.5 text-sm font-semibold hover:border-fg"
+        className="flex items-center gap-2 rounded-full border-2 border-fg bg-card py-1 pl-1 pr-2.5 text-sm font-semibold"
       >
-        <span className={`flex h-6 w-6 items-center justify-center rounded-full text-white ${meta.cls}`}>
+        <span className={`flex h-6 w-6 items-center justify-center rounded-full border-2 border-fg text-white ${meta.cls}`}>
           <Icon className="h-3.5 w-3.5" />
         </span>
         <span className="hidden flex-col items-start leading-tight sm:flex">
@@ -91,7 +91,7 @@ export function RoleSwitcher() {
                   onClick={() => void pick(a.email)}
                   className="flex w-full items-center gap-2.5 rounded-2xl px-2 py-2 text-left text-sm hover:bg-haze"
                 >
-                  <span className={`flex h-7 w-7 items-center justify-center rounded-xl text-white ${m.cls}`}>
+                  <span className={`flex h-7 w-7 items-center justify-center rounded-xl border-2 border-fg text-white ${m.cls}`}>
                     <I className="h-3.5 w-3.5" />
                   </span>
                   <span className="flex-1">

@@ -29,7 +29,7 @@ export function Insights() {
 
   return (
     <Layout>
-      <PageHeader eyebrow="Insights" title="Performance" icon={BarChart3}>
+      <PageHeader title="Performance" icon={BarChart3}>
         <div role="group" aria-label="Date range" className="glass relative flex rounded-full p-1">
           {RANGES.map((r) => (
             <button

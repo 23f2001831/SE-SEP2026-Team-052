@@ -58,7 +58,7 @@ export function Admin() {
 
   return (
     <Layout>
-      <PageHeader eyebrow="Settings" title="Workspace settings" icon={Settings2}>
+      <PageHeader title="Workspace settings" icon={Settings2}>
         {isManager && tab !== "socials" && (
           <Button onClick={onSave} loading={save.isPending} disabled={!dirty} aria-label="save settings">
             <Save className="h-4 w-4" /> save changes

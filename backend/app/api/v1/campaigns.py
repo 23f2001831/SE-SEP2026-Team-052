@@ -1,9 +1,11 @@
 """Campaign briefs and their posts (US1).
 
-Creators and Managers create campaigns; a Creator edits only their own, a
-Manager any in the workspace. Every member can read them. The brief check
-lists what generation still needs, so gaps are flagged before anything is
-generated (US1's acceptance criterion).
+A Manager creates a campaign: the brief, constraints every draft must keep,
+notes for the Creator, and which Creator drafts it. That Creator, or any
+Manager, then edits the brief and works on the posts; only Managers change the
+notes, reassign the campaign or delete it. Every member can read campaigns. The
+brief check lists what generation still needs, so gaps are flagged before
+anything is generated (US1's acceptance criterion).
 """
 
 from __future__ import annotations
@@ -15,7 +17,7 @@ from sqlalchemy import select
 
 from app.core.deps import DB, Actor, Member, campaign_in_workspace, can_edit_campaign, require_roles
 from app.core.errors import errors
-from app.models import PIECE_STATUSES, BrandKit, BrandLogo, Campaign, ContentPiece
+from app.models import PIECE_STATUSES, BrandKit, BrandLogo, Campaign, ContentPiece, Membership
 from app.schemas.campaigns import (
     REQUIRED_FOR_GENERATION,
     BrandKitRef,
@@ -30,6 +32,7 @@ from app.schemas.campaigns import (
 )
 from app.api.v1.copilot import messages_out
 from app.api.v1.review import posts_out
+from app.services import notify
 from app.services.audit import record
 
 router = APIRouter(prefix="/api/v1", tags=["campaigns"])
@@ -37,6 +40,8 @@ router = APIRouter(prefix="/api/v1", tags=["campaigns"])
 PieceStatus = Literal[PIECE_STATUSES]  # type: ignore[valid-type]
 US1 = {"x-user-stories": ["US1"]}
 LOCKED_STATUSES = ("scheduled", "published")
+MANAGER_ONLY = ("notes", "creator_id")
+DRAFTING_ROLES = ("creator", "manager")
 
 
 def brief_check(campaign: Campaign) -> BriefCheckOut:
@@ -74,7 +79,18 @@ def campaign_out(db, campaign: Campaign, actor: Actor) -> CampaignOut:
 
 def _apply(db, actor: Actor, campaign: Campaign, fields: CampaignFields) -> list[str]:
     """Copy the sent fields onto the campaign after checking the kit and logo belong to this workspace."""
-    data = fields.model_dump(exclude_unset=True)
+    data = fields.model_dump(exclude_unset=True, exclude={"constraints"})
+    if actor.role != "manager" and any(name in data for name in MANAGER_ONLY):
+        raise HTTPException(403, "Only a Manager can change the notes or who drafts the campaign")
+    if "creator_id" in data:
+        creator_id = data.pop("creator_id")
+        if creator_id is None:
+            raise HTTPException(422, "creator_id: pick who drafts the campaign")
+        role = db.scalar(select(Membership.role).where(Membership.workspace_id == actor.workspace_id,
+                                                       Membership.user_id == creator_id))
+        if role not in DRAFTING_ROLES:
+            raise HTTPException(422, "creator_id: pick a Creator or Manager in your workspace")
+        data["owner_id"] = creator_id
     for name in ("title", "brief", "channels"):
         if name in data and data[name] is None:
             raise HTTPException(422, f"{name} can't be removed")
@@ -94,6 +110,12 @@ def _apply(db, actor: Actor, campaign: Campaign, fields: CampaignFields) -> list
     return sorted(data)
 
 
+def _tell_creator(db, actor: Actor, campaign: Campaign) -> None:
+    if campaign.owner_id and campaign.owner_id != actor.id:
+        notify.send(db, [campaign.owner_id], f"{actor.email} assigned you the campaign {campaign.title}",
+                    link=f"/campaigns/{campaign.id}")
+
+
 @router.get(
     "/campaigns", response_model=list[CampaignSummaryOut], responses=errors(401, 403), openapi_extra=US1,
     summary="Campaigns in your workspace, newest first",
@@ -107,18 +129,21 @@ def list_campaigns(actor: Member, db: DB):
 
 @router.post(
     "/campaigns", status_code=201, response_model=CampaignOut, responses=errors(401, 403), openapi_extra=US1,
-    summary="Create a campaign from a brief (Creator or Manager)",
-    description="Title, brief and at least one channel are required to save. Generation also needs the "
-                "audience, offer and call to action; the response's brief_check lists anything still missing.",
+    summary="Create a campaign from a brief and assign it to a Creator (Manager)",
+    description="Title, brief and at least one channel are required to save. creator_id picks who drafts the "
+                "posts (the Manager themselves when left out); constraints start as the campaign's pinned "
+                "context. Generation also needs the audience, offer and call to action; the response's "
+                "brief_check lists anything still missing.",
 )
-def create_campaign(body: CampaignIn, db: DB, actor: Actor = require_roles("creator", "manager")):
+def create_campaign(body: CampaignIn, db: DB, actor: Actor = require_roles("manager")):
     campaign = Campaign(workspace_id=actor.workspace_id, owner_id=actor.id, title=body.title, brief=body.brief,
-                        channels=list(body.channels))
+                        channels=list(body.channels), pinned=list(body.constraints))
     _apply(db, actor, campaign, body)
     db.add(campaign)
     db.flush()
     record(db, actor.user, "created campaign", workspace_id=actor.workspace_id, target=campaign.title,
            campaign=campaign)
+    _tell_creator(db, actor, campaign)
     db.commit()
     db.refresh(campaign)
     return campaign_out(db, campaign, actor)
@@ -135,16 +160,20 @@ def get_campaign(campaign_id: int, actor: Member, db: DB):
 @router.patch(
     "/campaigns/{campaign_id}", response_model=CampaignOut, responses=errors(401, 403, 404), openapi_extra=US1,
     summary="Edit a campaign's brief (its Creator or a Manager)",
-    description="Send only the fields to change. Changing the brand kit clears a logo from the old kit.",
+    description="Send only the fields to change. Changing the brand kit clears a logo from the old kit. Only "
+                "a Manager can change notes or creator_id (reassigning tells the new Creator).",
 )
 def update_campaign(campaign_id: int, body: CampaignFields, actor: Member, db: DB):
     campaign = campaign_in_workspace(db, actor, campaign_id)
     if not can_edit_campaign(actor, campaign):
         raise HTTPException(403, "Only the campaign's Creator or a Manager can edit it")
+    before = campaign.owner_id
     changed = _apply(db, actor, campaign, body)
     if changed:
         record(db, actor.user, "edited campaign", workspace_id=actor.workspace_id, target=campaign.title,
                campaign=campaign, comment=", ".join(changed))
+        if campaign.owner_id != before:
+            _tell_creator(db, actor, campaign)
         db.commit()
         db.refresh(campaign)
     return campaign_out(db, campaign, actor)
@@ -153,14 +182,14 @@ def update_campaign(campaign_id: int, body: CampaignFields, actor: Member, db: D
 @router.delete(
     "/campaigns/{campaign_id}", status_code=204, response_class=Response, responses=errors(401, 403, 404, 409),
     openapi_extra=US1,
-    summary="Delete a campaign and its posts (its Creator or a Manager)",
+    summary="Delete a campaign and its posts (Manager)",
     description="Not allowed (409) once any post is scheduled or published, so the record of what went out "
                 "stays. The audit log keeps the campaign's history either way.",
 )
 def delete_campaign(campaign_id: int, actor: Member, db: DB):
     campaign = campaign_in_workspace(db, actor, campaign_id)
-    if not can_edit_campaign(actor, campaign):
-        raise HTTPException(403, "Only the campaign's Creator or a Manager can delete it")
+    if actor.role != "manager":
+        raise HTTPException(403, "Only a Manager can delete a campaign")
     if any(p.status in LOCKED_STATUSES for p in campaign.pieces):
         raise HTTPException(409, "This campaign has scheduled or published posts, so it can't be deleted")
     record(db, actor.user, "deleted campaign", workspace_id=actor.workspace_id, target=campaign.title)

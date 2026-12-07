@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy import select
 
 from app.main import app
-from app.models import LLMCall, Notification, Workspace
+from app.models import LLMCall, Notification, ReviewComment, Workspace
 from app.services.generation import fit, parse_json
 from app.services.llm import LLMRouter, OpenAICompatibleProvider, get_llm
 
@@ -47,8 +47,9 @@ def use_model(answers: list[dict], calls: list | None = None):
 
 
 def new_campaign(client, auth, refs, **changes) -> dict:
-    body = {**BRIEF, "brand_kit_id": refs.brand_kits["vibe"], **changes}
-    return client.post(CAMPAIGNS, json=body, headers=auth("creator")).json()
+    """A Manager briefs a campaign and assigns it to the Creator, who then works on its posts."""
+    body = {**BRIEF, "brand_kit_id": refs.brand_kits["vibe"], "creator_id": refs.users["creator"], **changes}
+    return client.post(CAMPAIGNS, json=body, headers=auth("manager")).json()
 
 
 def generate(client, auth, campaign_id, who="creator"):
@@ -207,12 +208,12 @@ def test_an_approver_cant_change_posts(client, auth, refs):
 
 
 def test_submit_sends_for_review_and_tells_the_reviewers(client, db, auth, refs):
-    """The draft goes to in_review with a time; every Approver and Manager is notified, the author isn't."""
+    """The draft goes to in_review with a time; the workspace's Approvers are notified, the author isn't."""
     post = first_post(client, auth, refs)
     res = client.post(f"{PIECES}/{post['id']}/submit", headers=auth("creator"))
     assert res.status_code == 200 and res.json()["status"] == "in_review" and res.json()["submitted_at"]
-    told = set(db.scalars(select(Notification.user_id)))
-    assert told == {refs.users["approver"], refs.users["manager"], refs.users["dev"]}
+    told = set(db.scalars(select(Notification.user_id).where(Notification.link == f"/review?post={post['id']}")))
+    assert told == {refs.users["approver"], refs.users["dev"]}
 
 
 def test_a_post_sent_back_must_change_before_review(client, auth, refs):
@@ -224,13 +225,16 @@ def test_a_post_sent_back_must_change_before_review(client, auth, refs):
 
 
 def test_the_whole_flow_from_brief_to_approval(client, auth, refs):
-    """Generate, pick option 3, edit, submit, then the Approver approves: the post ends approved on version 3."""
+    """Generate, pick option 3, edit, submit; the Approver approves and the Manager signs off: approved on v3."""
     post = first_post(client, auth, refs)
     client.post(f"{PIECES}/{post['id']}/select", json={"option": 2}, headers=auth("creator"))
     client.post(f"{PIECES}/{post['id']}/edit", json={"body": "Final words. Shop the range"}, headers=auth("creator"))
     client.post(f"{PIECES}/{post['id']}/submit", headers=auth("creator"))
     res = client.post(f"/api/v1/review/posts/{post['id']}/decision",
                       json={"action": "approve", "reason": "Ready to go"}, headers=auth("approver"))
+    assert res.json()["status"] == "awaiting_signoff"
+    res = client.post(f"/api/v1/review/posts/{post['id']}/decision",
+                      json={"action": "approve", "reason": "Signed off"}, headers=auth("manager"))
     assert res.json()["status"] == "approved" and res.json()["history"][-1]["version"] == 3
 
 
@@ -248,3 +252,68 @@ def test_parse_json_reads_fenced_answers():
     """The JSON object is found inside ```json fences or after a sentence; plain text gives None."""
     assert parse_json('Sure!\n```json\n{"text": "ok"}\n```') == {"text": "ok"}
     assert parse_json("no json here") is None
+
+
+# ---------- applying a suggested edit ----------
+
+APPLY = "POST /api/v1/pieces/{piece_id}/suggestions/{comment_id}/apply"
+
+
+def suggestion_on(db, refs, key="instagram_changes"):
+    return db.scalar(select(ReviewComment).where(ReviewComment.piece_id == refs.pieces[key],
+                                                 ReviewComment.suggestion.is_not(None)))
+
+
+@pytest.mark.api(APPLY)
+def test_apply_a_suggested_edit(client, db, auth, refs):
+    """200: the suggestion becomes the next version, noted as the reviewer's; the comment says which version
+    applied it; the reviewer is told; and the post can go back for review."""
+    comment = suggestion_on(db, refs)
+    post_id = refs.pieces["instagram_changes"]
+    res = client.post(f"/api/v1/pieces/{post_id}/suggestions/{comment.id}/apply", headers=auth("creator"))
+    assert res.status_code == 200, res.text
+    post = res.json()
+    assert post["body"] == comment.suggestion and post["current_version"] == 2
+    assert post["versions"][-1]["note"] == "applied approver@demo.dev's suggestion"
+    assert post["versions"][-1]["created_by"] == "creator@demo.dev"
+    assert [c["applied_in"] for c in post["comments"] if c["suggestion"]] == [2]
+    assert post["flags"] == []
+    note = db.scalar(select(Notification).where(Notification.user_id == refs.users["approver"])
+                     .order_by(Notification.id.desc()))
+    assert note.text == "creator@demo.dev applied your suggested edit to the Instagram post in Spring launch"
+    assert client.post(f"{PIECES}/{post_id}/submit", headers=auth("creator")).json()["status"] == "in_review"
+
+
+def test_a_suggestion_applies_once(client, db, auth, refs):
+    """Applying the same suggestion again is 409 and names the version that applied it."""
+    comment = suggestion_on(db, refs)
+    url = f"/api/v1/pieces/{refs.pieces['instagram_changes']}/suggestions/{comment.id}/apply"
+    assert client.post(url, headers=auth("creator")).status_code == 200
+    res = client.post(url, headers=auth("creator"))
+    assert res.status_code == 409 and "v2" in res.json()["detail"]
+
+
+def test_only_the_campaigns_editors_apply(client, db, auth, refs):
+    """The Approver who suggested it, or another Creator, can't apply it (403)."""
+    comment = suggestion_on(db, refs)
+    url = f"/api/v1/pieces/{refs.pieces['instagram_changes']}/suggestions/{comment.id}/apply"
+    for who in ("approver", "maya"):
+        assert client.post(url, headers=auth(who)).status_code == 403
+
+
+def test_no_applying_while_in_review(client, db, auth, refs):
+    """A suggestion made while the post is in review waits for the decision: applying it now is 409."""
+    post_id = refs.pieces["linkedin_review"]
+    res = client.post(f"/api/v1/review/posts/{post_id}/comments",
+                      json={"body": "Try this", "suggestion": "A new line. #vibestudio"}, headers=auth("approver"))
+    comment_id = res.json()["comments"][-1]["id"]
+    assert client.post(f"/api/v1/pieces/{post_id}/suggestions/{comment_id}/apply",
+                       headers=auth("creator")).status_code == 409
+
+
+def test_unknown_suggestion_is_404(client, db, auth, refs):
+    """A comment without a suggestion, or another post's comment, is 404."""
+    plain = db.scalar(select(ReviewComment.id).where(ReviewComment.suggestion.is_(None)))
+    url = f"/api/v1/pieces/{refs.pieces['instagram_changes']}/suggestions"
+    assert client.post(f"{url}/{plain}/apply", headers=auth("creator")).status_code == 404
+    assert client.post(f"{url}/999999/apply", headers=auth("creator")).status_code == 404

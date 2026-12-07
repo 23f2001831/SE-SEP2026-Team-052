@@ -71,6 +71,7 @@ export interface User {
   role: string;
   workspace_id?: string | null;
   is_platform_admin?: boolean;
+  workspace_name?: string | null;
   is_active?: boolean;
   created_at: string;
 }
@@ -106,6 +107,12 @@ export async function register(payload: { email: string; password: string; role?
 }
 export async function login(email: string, password: string) {
   const { data } = await api.post<TokenPair>("/auth/login", { email, password });
+  setTokens(data.access_token, data.refresh_token);
+  return data;
+}
+/** Accept a workspace invite with its one-time token; signs the person in. */
+export async function acceptInvite(payload: { token: string; password: string; name?: string }) {
+  const { data } = await api.post<TokenPair>("/team/invites/accept", payload);
   setTokens(data.access_token, data.refresh_token);
   return data;
 }

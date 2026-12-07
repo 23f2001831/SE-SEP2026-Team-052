@@ -1,17 +1,19 @@
-"""The review board on the database: decisions, reasons, history, comments and brand flags (US8, US9)."""
+"""The review board on the database: decisions, the Manager's sign-off, reasons, history, comments, suggested
+edits and brand flags (US8, US9)."""
 
 import pytest
 from sqlalchemy import select
 
-from app.models import AuditLog, ContentPiece, ContentVersion
+from app.models import AuditLog, ContentPiece, ContentVersion, Notification
 
 POSTS = "/api/v1/review/posts"
 DECIDE = "POST /api/v1/review/posts/{post_id}/decision"
 COMMENT = "POST /api/v1/review/posts/{post_id}/comments"
 
 
-def decide(client, headers, post_id, action="approve", reason="Looks good to me."):
-    return client.post(f"{POSTS}/{post_id}/decision", json={"action": action, "reason": reason}, headers=headers)
+def decide(client, headers, post_id, action="approve", reason="Looks good to me.", **extra):
+    return client.post(f"{POSTS}/{post_id}/decision", json={"action": action, "reason": reason, **extra},
+                       headers=headers)
 
 
 def get(client, headers, post_id):
@@ -27,10 +29,12 @@ def test_posts_need_auth(client, refs):
 
 
 def test_board_lists_reviewable_posts_newest_first(client, auth, refs):
-    """The five posts in review, sent back, approved or rejected; the most recently submitted comes first."""
+    """The six posts in review, awaiting sign-off, sent back, approved or rejected; the most recently submitted
+    comes first."""
     posts = client.get(POSTS, headers=auth("approver")).json()
-    assert len(posts) == 5
-    assert {p["status"] for p in posts} == {"in_review", "changes_requested", "approved", "rejected"}
+    assert len(posts) == 6
+    assert {p["status"] for p in posts} == {"in_review", "awaiting_signoff", "changes_requested", "approved",
+                                            "rejected"}
     assert posts[0]["id"] == refs.pieces["linkedin_review"]
 
 
@@ -110,8 +114,54 @@ def test_request_changes_records_the_decision(client, db, auth, refs):
     assert (row.from_status, row.to_status, row.version_id) == ("in_review", "changes_requested", current)
 
 
-def test_manager_can_approve(client, auth, refs):
-    """A Manager's approval is 200 and recorded under their email."""
+@pytest.mark.api(DECIDE)
+def test_approvers_approval_waits_for_a_managers_sign_off(client, db, auth, refs):
+    """An Approver's approval moves the post to awaiting_signoff (not approved), tells the author it's waiting and
+    tells the Managers it's ready for sign-off; it can't be scheduled yet."""
+    piece_id = refs.pieces["campus_instagram_review"]
+    res = decide(client, auth("approver"), piece_id, reason="Fun and clear.")
+    assert res.status_code == 200 and res.json()["status"] == "awaiting_signoff"
+    assert res.json()["history"][-1] == {**res.json()["history"][-1], "action": "approve",
+                                         "status": "awaiting_signoff", "by": "approver@demo.dev"}
+    texts = {n.user_id: n.text for n in db.scalars(select(Notification).order_by(Notification.id.desc()).limit(2))}
+    assert texts[refs.users["manager"]] == ("approver@demo.dev approved the Instagram post in Back-to-campus. It's "
+                                            "ready for your sign-off")
+    assert texts[refs.users["maya"]].endswith("it's waiting for a Manager's sign-off")
+    res = client.post("/api/v1/calendar/schedule", json={"post_id": piece_id, "scheduled_at": "2099-01-01T10:00:00Z"},
+                      headers=auth("manager"))
+    assert res.status_code == 409
+
+
+@pytest.mark.api(DECIDE)
+def test_manager_signs_off(client, db, auth, refs):
+    """A Manager's approval of a post awaiting sign-off makes it approved, recorded as "signed off"."""
+    piece_id = refs.pieces["campus_linkedin_signoff"]
+    res = decide(client, auth("manager"), piece_id, reason="Ship it.")
+    assert res.status_code == 200 and res.json()["status"] == "approved"
+    assert [(h["action"], h["status"], h["by"]) for h in res.json()["history"]] == [
+        ("approve", "awaiting_signoff", "approver@demo.dev"), ("approve", "approved", "manager@demo.dev")]
+    row = db.scalar(select(AuditLog).where(AuditLog.piece_id == piece_id, AuditLog.verb == "signed off"))
+    assert (row.from_status, row.to_status) == ("awaiting_signoff", "approved")
+    note = db.scalar(select(Notification).where(Notification.user_id == refs.users["maya"])
+                     .order_by(Notification.id.desc()))
+    assert note.text == "manager@demo.dev signed off your Linkedin post in Back-to-campus. It's ready to schedule"
+
+
+@pytest.mark.parametrize("action, status", [("request_changes", "changes_requested"), ("reject", "rejected")])
+def test_manager_can_send_back_at_sign_off(client, auth, refs, action, status):
+    """At sign-off a Manager can still send the post back or reject it."""
+    res = decide(client, auth("manager"), refs.pieces["campus_linkedin_signoff"], action, "Not this week.")
+    assert res.status_code == 200 and res.json()["status"] == status
+
+
+@pytest.mark.parametrize("who", ["approver", "dev"])
+def test_approvers_cant_sign_off(client, auth, refs, who):
+    """A post awaiting sign-off is the Managers' call: an Approver deciding it gets 403."""
+    assert decide(client, auth(who), refs.pieces["campus_linkedin_signoff"]).status_code == 403
+
+
+def test_a_managers_own_review_is_the_sign_off(client, auth, refs):
+    """A Manager who reviews a post in review signs it off in the same step."""
     res = decide(client, auth("manager"), refs.pieces["campus_instagram_review"], reason="Good to go.")
     assert res.status_code == 200
     assert res.json()["status"] == "approved" and res.json()["history"][-1]["by"] == "manager@demo.dev"
@@ -141,8 +191,9 @@ def test_creators_cannot_decide(client, auth, refs, who):
 
 
 def test_decided_post_cannot_be_decided_again(client, auth, refs):
-    """A decision on a post already sent back is 409."""
+    """A decision on a post already sent back, or already signed off, is 409."""
     assert decide(client, auth("approver"), refs.pieces["instagram_changes"]).status_code == 409
+    assert decide(client, auth("manager"), refs.pieces["stories_linkedin_approved"]).status_code == 409
 
 
 @pytest.mark.api(DECIDE)
@@ -205,3 +256,56 @@ def test_comment_on_foreign_post_is_404(client, auth, refs):
     res = client.post(f"{POSTS}/{refs.pieces['linkedin_review']}/comments", json={"body": "Hello there"},
                       headers=auth("omar"))
     assert res.status_code == 404
+
+
+# ---------- suggested edits ----------
+
+SUGGESTED = "Our spring line is live: lighter linen, bolder colours, made in small batches. #vibestudio"
+
+
+@pytest.mark.api(COMMENT)
+def test_comment_with_a_suggested_edit(client, db, auth, refs):
+    """201: the comment carries the whole suggested text, not yet applied, and the author is told."""
+    res = client.post(f"{POSTS}/{refs.pieces['linkedin_review']}/comments",
+                      json={"body": "Name the fabric like this?", "suggestion": f"  {SUGGESTED}\n"},
+                      headers=auth("approver"))
+    assert res.status_code == 201
+    comment = res.json()["comments"][-1]
+    assert (comment["suggestion"], comment["applied_in"], comment["version"]) == (SUGGESTED, None, 2)
+    note = db.scalar(select(Notification).where(Notification.user_id == refs.users["creator"])
+                     .order_by(Notification.id.desc()))
+    assert note.text == "approver@demo.dev suggested an edit to your Linkedin post in Spring launch"
+    assert note.link == f"/campaigns/{refs.campaigns['spring']}?post={refs.pieces['linkedin_review']}"
+
+
+def test_suggestion_must_change_something(client, auth, refs):
+    """Suggesting the current text is 422."""
+    body = get(client, auth("approver"), refs.pieces["linkedin_review"])["body"]
+    res = client.post(f"{POSTS}/{refs.pieces['linkedin_review']}/comments",
+                      json={"body": "Same?", "suggestion": body}, headers=auth("approver"))
+    assert res.status_code == 422
+
+
+def test_no_suggestions_once_approved(client, auth, refs):
+    """A suggested edit on a post that's already approved is 409; a plain comment is still fine."""
+    url = f"{POSTS}/{refs.pieces['stories_linkedin_approved']}/comments"
+    assert client.post(url, json={"body": "Hm", "suggestion": "New"}, headers=auth("approver")).status_code == 409
+    assert client.post(url, json={"body": "Nice one"}, headers=auth("approver")).status_code == 201
+
+
+@pytest.mark.api(DECIDE)
+def test_request_changes_with_a_suggested_edit(client, auth, refs):
+    """A request for changes can carry a suggestion; it's kept as a comment with the reason, on the decided
+    version."""
+    res = decide(client, auth("approver"), refs.pieces["linkedin_review"], "request_changes", "Name the fabric.",
+                 suggestion=SUGGESTED)
+    assert res.status_code == 200 and res.json()["status"] == "changes_requested"
+    comment = res.json()["comments"][-1]
+    assert (comment["body"], comment["suggestion"], comment["version"]) == ("Name the fabric.", SUGGESTED, 2)
+
+
+@pytest.mark.parametrize("action", ["approve", "reject"])
+def test_suggestions_only_go_with_request_changes(client, auth, refs, action):
+    """A suggestion with an approval or a rejection is 422: the author couldn't apply it."""
+    assert decide(client, auth("approver"), refs.pieces["linkedin_review"], action, "Hm.",
+                  suggestion=SUGGESTED).status_code == 422
