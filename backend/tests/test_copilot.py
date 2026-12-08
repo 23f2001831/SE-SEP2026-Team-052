@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 
 import httpx2
 import pytest
@@ -49,7 +50,8 @@ def chat(client, headers, campaign_id, message="Can we make the CTA softer for L
 
 
 def test_chat_answers_and_keeps_the_conversation(client, db, auth, refs):
-    """200: the reply and the question are stored after the seeded turns; one generation is used and logged."""
+    """200: the reply and the question are stored after the seeded turns; the call is logged, and the
+    offline answer uses no generation."""
     used = db.get(Workspace, refs.workspaces["vibe"]).generations_used
     res = chat(client, auth("creator"), refs.campaigns["spring"])
     assert res.status_code == 200
@@ -59,7 +61,7 @@ def test_chat_answers_and_keeps_the_conversation(client, db, auth, refs):
     assert body["messages"][2]["author"] == "creator@demo.dev" and body["messages"][3]["author"] is None
     workspace = db.get(Workspace, refs.workspaces["vibe"])
     db.refresh(workspace)
-    assert workspace.generations_used == used + 1
+    assert workspace.generations_used == used
     call = db.scalar(select(LLMCall).where(LLMCall.campaign_id == refs.campaigns["spring"])
                      .order_by(LLMCall.id.desc()))
     assert call.purpose == "copilot" and call.success
@@ -165,6 +167,45 @@ def test_router_falls_back_and_logs_each_attempt(db, refs):
     assert [(r.provider, r.success, r.fallback_used) for r in rows] == [("api429", False, False),
                                                                        ("api200", True, True)]
     assert rows[1].prompt_tokens == 50 and rows[1].completion_tokens == 9
+
+
+def test_a_real_answer_uses_one_generation(db, refs):
+    workspace = db.get(Workspace, refs.workspaces["vibe"])
+    used = workspace.generations_used
+    LLMRouter(providers=[fake_api(200)]).complete(db, workspace, [Message("user", "hi")], purpose="copilot")
+    assert workspace.generations_used == used + 1
+
+
+def test_slots_take_turns(db, refs):
+    """Each call starts at the next model, so the calls spread over the free models' rate limits."""
+    workspace = db.get(Workspace, refs.workspaces["vibe"])
+    first, second = fake_api(200, "first"), fake_api(200, "second")
+    second.model = "other-model"
+    router = LLMRouter(providers=[first, second])
+    answers = [router.complete(db, workspace, [Message("user", "hi")], purpose="copilot").text for _ in range(3)]
+    assert answers == ["first", "second", "first"]
+
+
+def test_retry_after_sets_the_cooldown(db, refs):
+    """A 429 with Retry-After: 300 keeps the model aside for about five minutes, not the default minute."""
+    workspace = db.get(Workspace, refs.workspaces["vibe"])
+    client = httpx2.Client(transport=httpx2.MockTransport(
+        lambda r: httpx2.Response(429, headers={"Retry-After": "300"}, json={})))
+    limited = OpenAICompatibleProvider("limited", "https://example.test", "key", "m", client)
+    router = LLMRouter(providers=[limited])
+    router.complete(db, workspace, [Message("user", "hi")], purpose="copilot")
+    left = router._cooling_until["limited/m"] - time.monotonic()
+    assert 290 < left <= 300
+
+
+def test_openrouter_names_its_backup_models(db, refs):
+    """An OpenRouter request lists the slot's model first and its backups after, for OpenRouter's own fallback."""
+    workspace = db.get(Workspace, refs.workspaces["vibe"])
+    sent: list = []
+    provider = fake_api(200, calls=sent)
+    provider.name, provider.backups = "openrouter", ["b:free", "c:free"]
+    LLMRouter(providers=[provider]).complete(db, workspace, [Message("user", "hi")], purpose="copilot")
+    assert sent[0]["models"] == ["test-model", "b:free", "c:free"] and sent[0]["model"] == "test-model"
 
 
 def test_failed_provider_cools_down(db, refs):
