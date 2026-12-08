@@ -1,8 +1,7 @@
 import { Link, Navigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ClipboardCheck, FilePlus2, Gauge, History, Inbox, LayoutGrid, Megaphone, RotateCcw } from "lucide-react";
+import { ClipboardCheck, Gauge, History, Inbox, LayoutGrid, Megaphone, RotateCcw } from "lucide-react";
 import { Layout, PageHeader } from "../components/Layout";
-import { Button } from "../components/ui/button";
 import { Badge } from "../components/ui/badge";
 import { Empty } from "../components/ui/empty";
 import { Skeleton } from "../components/ui/skeleton";
@@ -17,6 +16,7 @@ import { Section } from "../features/home/Section";
 import { CampaignGrid } from "../features/home/CampaignGrid";
 import { QueueList, WaitingNote } from "../features/home/QueueList";
 import { Pipeline, QuotaBar } from "../features/home/Pipeline";
+import { StartCards } from "../features/home/StartCards";
 import { handle } from "../lib/handle";
 
 
@@ -48,13 +48,6 @@ function WorkspaceHome() {
   const myDrafts = (pieces.data ?? []).filter((p) => p.status === "draft" && mine.some((c) => c.id === p.campaign_id)).length;
 
   const title = role === "approver" ? "Your review queue" : role === "manager" ? "Workspace overview" : "Your work";
-  const newButton = canCreate && (
-    <Link to="/campaigns/new" tabIndex={-1}>
-      <Button variant="lime">
-        <FilePlus2 className="h-4 w-4" /> new campaign
-      </Button>
-    </Link>
-  );
   const queue = (
     <Section title="Waiting for review" icon={Inbox} action={<Link to="/review" className="text-xs font-semibold text-muted hover:text-fg">open review board →</Link>}>
       {waiting.length ? (
@@ -67,13 +60,13 @@ function WorkspaceHome() {
 
   return (
     <Layout>
-      <PageHeader title={title} icon={LayoutGrid}>
-        {newButton}
-      </PageHeader>
+      <PageHeader title={title} icon={LayoutGrid} />
       {(campaigns.isLoading || posts.isLoading) && <Skeleton className="h-32 w-full" />}
       <ErrorNote message={campaigns.error ? errMsg(campaigns.error) : posts.error ? errMsg(posts.error) : undefined} />
 
       <div className="space-y-8">
+        {role !== "approver" && <StartCards canCreate={canCreate} campaigns={mine.length} drafts={myDrafts} />}
+
         {role === "creator" && (
           <>
             <Section title="Needs your attention" icon={RotateCcw}>
@@ -145,6 +138,7 @@ function WorkspaceHome() {
           </>
         )}
 
+        <div id="campaigns" className="scroll-mt-24" />
         <Section title={role === "creator" ? "My campaigns" : "Campaigns"} icon={role === "approver" ? ClipboardCheck : Megaphone}>
           {campaigns.data && mine.length === 0 ? (
             <Empty icon={Megaphone} title="No campaigns yet">
