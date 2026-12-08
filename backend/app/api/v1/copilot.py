@@ -17,11 +17,23 @@ from sqlalchemy import select
 
 from app.core.deps import DB, Actor, Member, campaign_in_workspace, can_edit_campaign
 from app.core.errors import errors
-from app.models import Campaign, ChatMessage, User
+from app.models import Campaign, ChatMessage, ContentPiece, LLMCall, User
+from app.schemas.campaigns import preview
 from app.schemas.copilot import BriefSuggestion, ChatIn, ChatMessageOut, ChatReplyOut, ContextOut, PinIn, PinsOut
 from app.services import campaign_context
 from app.services.audit import record
 from app.services.llm import LLMRouter, Message, get_llm
+
+
+def draft_posts(*args, **kwargs):
+    # Imported when called: campaigns and generation import this module, so a top-level import would loop.
+    from app.api.v1.generation import draft_posts as _draft_posts
+    return _draft_posts(*args, **kwargs)
+
+
+def brief_ready(campaign) -> bool:
+    from app.api.v1.campaigns import brief_check
+    return brief_check(campaign).ready
 
 router = APIRouter(prefix="/api/v1/campaigns", tags=["copilot"])
 US12 = {"x-user-stories": ["US12"]}
@@ -38,8 +50,8 @@ SUGGESTION_LINE = re.compile(
 SUGGESTION_LIMITS = {"brief": 4000, "objectives": 2000, "audience": 1000, "offer": 1000, "cta": 200}
 
 SYSTEM_PROMPT = """You are the campaign copilot in a marketing team's content studio.
-Your job is to get the campaign brief ready. The posts themselves are written by the studio's
-"generate drafts" button, from the brief and the pinned facts, so you don't write posts.
+Your job is to get the campaign brief ready. When the creator asks for a post, the studio drafts it
+for them right away (and so does the "generate drafts" button), so you don't write posts in the chat.
 
 How to answer:
 - At most 80 words, in plain language. Short lines or a short list; no headings.
@@ -48,7 +60,10 @@ How to answer:
   campaign. Follow them, but never ask the creator about them.
 - Use only facts from the context and this chat. Never invent prices, dates, links or claims.
 - When nothing is missing, say the brief is ready and tell the creator to press "generate drafts".
-- If asked to write a post, say in one line that "generate drafts" writes them, then help finish the brief.
+- If asked to write a post, say in one line that you'll draft it as soon as the brief is complete.
+- If asked to change a post, say what you'd change in a line or two, and point to the post's Refine and
+  Regenerate buttons, or tell them to ask "write a new <channel> post" for a fresh draft.
+- Questions about the drafted posts are answered from "Current posts" below.
 - When the creator gives a fact every post must keep that is not a brief field (a date, a speaker,
   a venue), suggest pinning their message.
 
@@ -61,6 +76,73 @@ Write the value as it should read in the brief, in one sentence. Suggest each fi
 and never a value the brief already has.
 
 {context}"""
+
+
+# "write a linkedin post", "draft posts for instagram and x", "create a tweet", "generate content"...
+DRAFT_VERBS = re.compile(r"\b(write|create|draft|make|generate|produce|prepare|come up with|give me)\b", re.IGNORECASE)
+DRAFT_NOUNS = re.compile(r"\b(posts?|drafts?|captions?|copy|tweets?|content|newsletter|article|blog)\b", re.IGNORECASE)
+# "don't write posts yet", "no need to draft", "before you write anything": the creator is not asking for drafts.
+NEGATION = re.compile(r"\b(don'?t|do not|doesn'?t|not yet|no need|never|without|before (?:you |we )?(?:write|draft))\b",
+                      re.IGNORECASE)
+# "what content should we create?", "should the post mention the price?": a question, not a request.
+# "can/could/would you write..." is a polite request and still drafts.
+QUESTION_START = re.compile(r"^\s*(what|which|why|how|when|where|who|whom|whose|should|shall|is|are|was|were|does|do|"
+                            r"did|has|have|will|would (?!you)|could (?!you)|can (?!you))\b", re.IGNORECASE)
+# "make the copy shorter", "tweak the caption": a change to the current post, which the studio's refine does.
+EDITING = re.compile(r"\b(shorter|longer|softer|punchier|warmer|formal|casual|rephrase|reword|tweak|edit|change|fix|"
+                     r"improve|polish|shorten|lengthen|tone)\b", re.IGNORECASE)
+CHANNEL_WORDS = {
+    "linkedin": r"linked\s?in",
+    "instagram": r"instagram|insta|\big\b",
+    "facebook": r"facebook|\bfb\b",
+    "x": r"\bx\b|twitter|tweets?",
+    "blog": r"\bblog",
+    "email": r"e-?mail|newsletter",
+}
+
+
+def draft_request(message: str, campaign: Campaign) -> list[str] | None:
+    """The campaign channels the message asks to draft (all of them if it names none); None if it isn't a request.
+
+    A request is a drafting verb followed by something to draft ("write a LinkedIn post"). A negation, a question
+    ("what should we create?") or a change to the current post ("make the copy shorter") goes to the copilot
+    instead, which answers it in the chat.
+    """
+    verb = DRAFT_VERBS.search(message)
+    noun = DRAFT_NOUNS.search(message, verb.end()) if verb else None
+    if not (verb and noun):
+        return None
+    if NEGATION.search(message) or QUESTION_START.search(message) or EDITING.search(message):
+        return None
+    named = [ch for ch, pattern in CHANNEL_WORDS.items() if re.search(pattern, message, re.IGNORECASE)]
+    return [ch for ch in campaign.channels if ch in named] or list(campaign.channels)
+
+
+def _drafted_reply(pieces: list[ContentPiece]) -> str:
+    lines = [f"Done: I drafted {len(pieces)} post{'s' if len(pieces) != 1 else ''}. Each has three options to choose from."]
+    for piece in pieces:
+        body = piece.current_version.body if piece.current_version else ""
+        lines.append(f"- {CHANNEL_NAMES.get(piece.channel, piece.channel)}: {preview(body)}")
+    lines.append("Pick an option, edit or refine it, then send it for review.")
+    return "\n".join(lines)
+
+
+CHANNEL_NAMES = {"linkedin": "LinkedIn", "instagram": "Instagram", "facebook": "Facebook", "x": "X", "blog": "Blog",
+                 "email": "Email"}
+
+
+POST_CONTEXT_CHARS = 400  # per post, so a long blog post doesn't crowd out the brief
+
+
+def posts_context(campaign: Campaign) -> str:
+    """The campaign's posts as the copilot sees them, so it can answer follow-up questions about the drafts."""
+    lines = []
+    for piece in campaign.pieces:
+        body = " ".join((piece.current_version.body if piece.current_version else "").split())
+        if body:
+            body = body if len(body) <= POST_CONTEXT_CHARS else body[: POST_CONTEXT_CHARS - 1] + "…"
+            lines.append(f"- {CHANNEL_NAMES.get(piece.channel, piece.channel)} ({piece.status}): {body}")
+    return "\n\nCurrent posts:\n" + "\n".join(lines) if lines else ""
 
 
 def _editable(db, actor: Actor, campaign_id: int) -> Campaign:
@@ -115,9 +197,13 @@ def get_chat(campaign_id: int, actor: Member, db: DB):
 )
 def chat(campaign_id: int, body: ChatIn, actor: Member, db: DB, llm: Annotated[LLMRouter, Depends(get_llm)]):
     campaign = _editable(db, actor, campaign_id)
+    channels = draft_request(body.message, campaign)
+    if channels is not None and brief_ready(campaign):
+        return _draft_from_chat(db, actor, campaign, channels, body.message, llm)
     context = campaign_context.build(campaign)
     history = [Message(m.role, m.content) for m in campaign.messages[-HISTORY_TURNS:]]
-    prompt = [Message("system", SYSTEM_PROMPT.format(context=context.text)), *history, Message("user", body.message)]
+    system = SYSTEM_PROMPT.format(context=context.text) + posts_context(campaign)
+    prompt = [Message("system", system), *history, Message("user", body.message)]
     reply = llm.complete(db, actor.workspace, prompt, purpose="copilot", campaign_id=campaign.id,
                          max_tokens=REPLY_TOKENS)
     campaign.messages.append(ChatMessage(role="user", content=body.message, author_id=actor.id))
@@ -125,6 +211,26 @@ def chat(campaign_id: int, body: ChatIn, actor: Member, db: DB, llm: Annotated[L
     db.commit()
     return ChatReplyOut(messages=messages_out(db, campaign), provider=reply.provider, model=reply.model,
                         fallback_used=reply.fallback_used)
+
+
+def _draft_from_chat(db, actor: Actor, campaign: Campaign, channels: list[str], message: str,
+                     llm: LLMRouter) -> ChatReplyOut:
+    """Draft the posts the creator asked for, and answer in the chat with what was written."""
+    try:
+        pieces = draft_posts(db, llm, actor, campaign, channels, request=message)
+        reply = _drafted_reply(pieces)
+    except HTTPException as exc:
+        if exc.status_code not in (409, 422, 429):
+            raise
+        pieces, reply = [], f"I couldn't draft that: {exc.detail}"
+    campaign.messages.append(ChatMessage(role="user", content=message, author_id=actor.id))
+    campaign.messages.append(ChatMessage(role="assistant", content=reply))
+    db.commit()
+    last = db.scalars(select(LLMCall).where(LLMCall.campaign_id == campaign.id, LLMCall.success.is_(True))
+                      .order_by(LLMCall.id.desc())).first()
+    return ChatReplyOut(messages=messages_out(db, campaign), provider=last.provider if last and pieces else "none",
+                        model=last.model if last and pieces else "", fallback_used=bool(last and last.fallback_used),
+                        drafted=[p.id for p in pieces])
 
 
 @router.post(
