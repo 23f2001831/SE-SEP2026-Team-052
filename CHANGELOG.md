@@ -36,6 +36,8 @@ Updated at each submission, after the tag is pushed.
 
 | Commit | Branch | Author | Reviewers | PR | Message |
 |---|---|---|---|---|---|
+| `acb2808` | `feat/m4/studio-flow` | Rishav Bairagya | — | #39 | feat(m4): home starts with create a campaign or manage campaigns |
+| `e7f72fe` | `feat/m4/studio-flow` | Rishav Bairagya | — | #39 | feat(m4): three-column studio with posts, dates, editor and copilot |
 | `3b7304f` | `feat/m4/post-visuals` | Rishav Bairagya | — | #38 | feat(m4): visual editor puts the headline on a gradient or AI picture |
 | `25a4949` | `feat/m4/post-visuals` | Rishav Bairagya | — | #38 | feat(m4): upload, remove and AI-background routes for post visuals |
 | `1c344ea` | `feat/m4/manager-signoff` | Raunak Dey | — | #35 | chore(m4): ledger credits PR reviewers and maps names with .mailmap |
