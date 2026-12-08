@@ -1,19 +1,25 @@
+import { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { Login } from "./routes/Login";
 import { Register } from "./routes/Register";
 import { Join } from "./routes/Join";
-import { Dashboard } from "./routes/Dashboard";
 import { Landing } from "./routes/Landing";
-import { Review } from "./routes/Review";
-import { Calendar } from "./routes/Calendar";
-import { Insights } from "./routes/Insights";
-import { Team } from "./routes/Team";
-import { Admin } from "./routes/Admin";
-import { Studio } from "./routes/Studio";
-import { NewCampaign } from "./routes/NewCampaign";
-import { PlatformConsole } from "./features/platform/Console";
 import { RequireAuth } from "./routes/guards";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { Skeleton } from "./components/ui/skeleton";
+
+// Signed-in pages load when first opened, so the landing and sign-in pages download less.
+const page = <K extends string>(load: () => Promise<Record<K, React.ComponentType>>, name: K) =>
+  lazy(() => load().then((m) => ({ default: m[name] })));
+const Dashboard = page(() => import("./routes/Dashboard"), "Dashboard");
+const Review = page(() => import("./routes/Review"), "Review");
+const Calendar = page(() => import("./routes/Calendar"), "Calendar");
+const Insights = page(() => import("./routes/Insights"), "Insights");
+const Team = page(() => import("./routes/Team"), "Team");
+const Admin = page(() => import("./routes/Admin"), "Admin");
+const Studio = page(() => import("./routes/Studio"), "Studio");
+const NewCampaign = page(() => import("./routes/NewCampaign"), "NewCampaign");
+const PlatformConsole = page(() => import("./features/platform/Console"), "PlatformConsole");
 
 export function App() {
   return (
@@ -31,6 +37,7 @@ function PageRoutes() {
   const location = useLocation();
   return (
     <ErrorBoundary resetKey={location.pathname}>
+      <Suspense fallback={<div className="mx-auto max-w-6xl px-4 py-24"><Skeleton className="h-40 w-full" /></div>}>
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
@@ -48,6 +55,7 @@ function PageRoutes() {
         <Route path="/platform/:section" element={<RequireAuth platform><PlatformConsole /></RequireAuth>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </Suspense>
     </ErrorBoundary>
   );
 }
