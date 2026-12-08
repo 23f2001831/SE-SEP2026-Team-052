@@ -44,13 +44,13 @@ export function CopilotPanel({ campaign }: { campaign: CampaignDetail }) {
   }, [campaign.chat.length]);
 
   return (
-    <aside className="glass flex min-w-0 flex-col self-start rounded-3xl p-5 lg:sticky lg:top-24" aria-label="Campaign copilot">
+    <aside className="glass flex min-w-0 flex-col self-start rounded-3xl p-4 lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)]" aria-label="Campaign copilot">
       <h2 className="flex items-center gap-2 font-display text-lg font-bold">
         <Bot className="h-5 w-5" /> Copilot
       </h2>
 
-      <div className="mt-3">
-        <p className="eyebrow mb-1.5">Pinned context</p>
+      <div className="scroll-slim mt-3 max-h-40 shrink-0 overflow-y-auto">
+        <p className="eyebrow mb-1.5">Pinned for every draft</p>
         {campaign.pinned.length === 0 && <p className="text-xs text-muted">Nothing pinned. Pinned lines are added to every generation.</p>}
         <ul className="space-y-1.5">
           <AnimatePresence initial={false}>
@@ -74,8 +74,8 @@ export function CopilotPanel({ campaign }: { campaign: CampaignDetail }) {
         </ul>
       </div>
 
-      <div ref={box} className="scroll-slim mt-4 max-h-80 min-h-[8rem] space-y-2 overflow-y-auto pr-1">
-        {campaign.chat.length === 0 && <p className="text-xs text-muted">Tell me about the campaign and I'll help finish the brief. Then press generate drafts to write the posts.</p>}
+      <div ref={box} className="scroll-slim mt-4 max-h-96 min-h-[8rem] space-y-2 overflow-y-auto pr-1 lg:max-h-none lg:flex-1">
+        {campaign.chat.length === 0 && <p className="text-xs text-muted">Tell me about the campaign and I'll help finish the brief. Once it's complete, ask me to write a post (e.g. "write a LinkedIn post") or press generate drafts.</p>}
         {campaign.chat.map((m) => {
           // Suggestions the brief doesn't already match; once one is added, its button goes away.
           const open = (m.suggestions ?? []).filter((s) => (campaign[s.field] ?? "").trim() !== s.value.trim());

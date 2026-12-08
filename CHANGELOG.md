@@ -36,6 +36,10 @@ Updated at each submission, after the tag is pushed.
 
 | Commit | Branch | Author | Reviewers | PR | Message |
 |---|---|---|---|---|---|
+| `acb2808` | `feat/m4/studio-flow` | Rishav Bairagya | — | #39 | feat(m4): home starts with create a campaign or manage campaigns |
+| `e7f72fe` | `feat/m4/studio-flow` | Rishav Bairagya | — | #39 | feat(m4): three-column studio with posts, dates, editor and copilot |
+| `3b7304f` | `feat/m4/post-visuals` | Rishav Bairagya | — | #38 | feat(m4): visual editor puts the headline on a gradient or AI picture |
+| `25a4949` | `feat/m4/post-visuals` | Rishav Bairagya | — | #38 | feat(m4): upload, remove and AI-background routes for post visuals |
 | `1c344ea` | `feat/m4/manager-signoff` | Raunak Dey | — | #35 | chore(m4): ledger credits PR reviewers and maps names with .mailmap |
 | `99d8d9a` | `feat/m4/manager-signoff` | Raunak Dey | — | #35 | chore(m4): remove a duplicate test stub and an unused seed variable |
 
@@ -43,23 +47,26 @@ Updated at each submission, after the tag is pushed.
 
 | Commit | Branch | Author | Reviewers | PR | Message |
 |---|---|---|---|---|---|
-| `e94a2b6` | `feat/m4/manager-signoff` | Kirandwip Paul | — | #35 | docs(m4): setup for WSL, Fedora and macOS, live mode first, how a post gets approved |
-| `4a6ff29` | `feat/m4/manager-signoff` | Kirandwip Paul | — | #35 | build(m4): scripts/dev.sh sets up and runs the API and the app |
-| `0ccc92d` | `feat/m4/manager-signoff` | Kirandwip Paul | — | #35 | ci(m4): Node 22 for Vite 8, npm audit and the demo build |
-| `9aae367` | `feat/m4/manager-signoff` | Kirandwip Paul | — | #35 | build(m4): pin frontend versions, npm audit clean, dev:demo and build:demo scripts |
-| `f683aac` | `feat/m4/manager-signoff` | Kirandwip Paul | — | #35 | style(m4): identical icon borders and headings that don't repeat the navbar |
-| `07e11f0` | `feat/m4/manager-signoff` | Kirandwip Paul | — | #35 | feat(m4): platform console pages, role redirects, invite link and join page, error boundary |
-| `1a6010d` | `feat/m4/manager-signoff` | Kirandwip Paul | — | #35 | feat(m4): decision bar, sign-off and suggested edits in the review board, studio and demo |
-| `1b73993` | `feat/m4/manager-signoff` | Kirandwip Paul | — | #35 | build(m4): bump backend packages to current patch releases |
-| `c0f9da6` | `feat/m4/manager-signoff` | Kirandwip Paul | — | #35 | docs(m4): API document lists the local server and a Trying it out section |
-| `2e3541f` | `feat/m4/manager-signoff` | Kirandwip Paul | — | #35 | fix(m4): accept pasted Bearer tokens, distinct 401 messages, SQLite path relative to backend |
-| `c236811` | `feat/m4/manager-signoff` | Kirandwip Paul | — | #35 | feat(m4): platform console API, calendar and insights on the database, invite tokens |
-| `03f60c5` | `feat/m4/manager-signoff` | Kirandwip Paul | — | #35 | feat(m4): manager-led campaigns, manager sign-off and suggested edits in the API |
+| `e51c860` | `feat/m4/ai-images-copilot-drafts` | Rishav Bairagya | — | #34 | feat(m4): copilot drafts posts when asked in the chat |
+| `6eac6fa` | `feat/m4/ai-images-copilot-drafts` | Rishav Bairagya | — | #34 | feat(m4): post images from Cloudflare Workers AI (FLUX.1 schnell) |
+| `0527b1d` | `feat/m4/ai-images-copilot-drafts` | Rishav Bairagya | — | #34 | fix(m4): free OpenRouter reasoning models answer instead of thinking out the budget |
+| `272d314` | `feat/m4/copilot-brief-help` | Agnik | — | #272d314fe1e4a756a07db004a206262c22c47a9f | feat(m4): demo copilot asks for missing fields and suggests them too |
+| `494c226` | `feat/m4/copilot-brief-help` | Agnik | — | #272d314fe1e4a756a07db004a206262c22c47a9f | feat(m4): copilot replies show formatting and add-to-brief buttons |
+| `bf5db72` | `feat/m4/copilot-brief-help` | Agnik | — | #272d314fe1e4a756a07db004a206262c22c47a9f | feat(m4): copilot asks only for missing brief fields and suggests values for them |
+| `e94a2b6` | `feat/m4/manager-signoff` | Kirandwip Paul | Raunak Dey | #35 | docs(m4): setup for WSL, Fedora and macOS, live mode first, how a post gets approved |
+| `4a6ff29` | `feat/m4/manager-signoff` | Kirandwip Paul | Raunak Dey | #35 | build(m4): scripts/dev.sh sets up and runs the API and the app |
+| `0ccc92d` | `feat/m4/manager-signoff` | Kirandwip Paul | Raunak Dey | #35 | ci(m4): Node 22 for Vite 8, npm audit and the demo build |
+| `9aae367` | `feat/m4/manager-signoff` | Kirandwip Paul | Raunak Dey | #35 | build(m4): pin frontend versions, npm audit clean, dev:demo and build:demo scripts |
+| `f683aac` | `feat/m4/manager-signoff` | Kirandwip Paul | Raunak Dey | #35 | style(m4): identical icon borders and headings that don't repeat the navbar |
+| `07e11f0` | `feat/m4/manager-signoff` | Kirandwip Paul | Raunak Dey | #35 | feat(m4): platform console pages, role redirects, invite link and join page, error boundary |
+| `1a6010d` | `feat/m4/manager-signoff` | Kirandwip Paul | Raunak Dey | #35 | feat(m4): decision bar, sign-off and suggested edits in the review board, studio and demo |
+| `1b73993` | `feat/m4/manager-signoff` | Kirandwip Paul | Raunak Dey | #35 | build(m4): bump backend packages to current patch releases |
+| `c0f9da6` | `feat/m4/manager-signoff` | Kirandwip Paul | Raunak Dey | #35 | docs(m4): API document lists the local server and a Trying it out section |
+| `2e3541f` | `feat/m4/manager-signoff` | Kirandwip Paul | Raunak Dey | #35 | fix(m4): accept pasted Bearer tokens, distinct 401 messages, SQLite path relative to backend |
+| `c236811` | `feat/m4/manager-signoff` | Kirandwip Paul | Raunak Dey | #35 | feat(m4): platform console API, calendar and insights on the database, invite tokens |
+| `03f60c5` | `feat/m4/manager-signoff` | Kirandwip Paul | Raunak Dey | #35 | feat(m4): manager-led campaigns, manager sign-off and suggested edits in the API |
 | `07ed87b` | `feat/m4/campaign-edit` | Kirandwip Paul | — | #32 | fix(m4): dialogs scroll when they are taller than the screen |
 | `4df850d` | `feat/m4/campaign-edit` | Kirandwip Paul | — | #32 | feat(m4): edit and delete a campaign from the studio |
-| `272d314` | `feat/m4/copilot-brief-help` | Kirandwip Paul | Raunak Dey | #33 | feat(m4): demo copilot asks for missing fields and suggests them too |
-| `494c226` | `feat/m4/copilot-brief-help` | Kirandwip Paul | Raunak Dey | #33 | feat(m4): copilot replies show formatting and add-to-brief buttons |
-| `bf5db72` | `feat/m4/copilot-brief-help` | Kirandwip Paul | Raunak Dey | #33 | feat(m4): copilot asks only for missing brief fields and suggests values for them |
 | `327b3e3` | `feat/m4/generation` | Kirandwip Paul | — | #31 | docs(m4): README covers post generation |
 | `7c59779` | `feat/m4/generation` | Kirandwip Paul | — | #31 | feat(m4): the new-campaign form asks for the offer |
 | `375635f` | `feat/m4/generation` | Kirandwip Paul | — | #31 | feat(m4): generate posts, then select, edit, refine, regenerate and submit |
