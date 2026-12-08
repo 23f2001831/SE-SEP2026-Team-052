@@ -60,7 +60,7 @@ def generate(client, auth, campaign_id, who="creator"):
 
 
 def test_generate_makes_a_core_message_and_three_options_per_channel(client, db, auth, refs):
-    """200: a core message, one draft per channel with 3 options, version 1 is option 1; 2 generations used."""
+    """200: a core message, one draft per channel with 3 options, version 1 is option 1; offline drafts are free."""
     used = db.get(Workspace, refs.workspaces["vibe"]).generations_used
     campaign = new_campaign(client, auth, refs)
     res = generate(client, auth, campaign["id"])
@@ -73,13 +73,15 @@ def test_generate_makes_a_core_message_and_three_options_per_channel(client, db,
         assert post["body"] == post["options"][0] and post["versions"][0]["note"] == "option 1"
     workspace = db.get(Workspace, refs.workspaces["vibe"])
     db.refresh(workspace)
-    assert workspace.generations_used == used + 2
+    assert workspace.generations_used == used
     purposes = db.scalars(select(LLMCall.purpose).where(LLMCall.campaign_id == campaign["id"])).all()
     assert purposes == ["core_message", "variants"]
 
 
-def test_generate_uses_the_models_answer(client, auth, refs):
-    """When a provider answers with JSON, its core message and options are used, trimmed to channel limits."""
+def test_generate_uses_the_models_answer(client, db, auth, refs):
+    """When a provider answers with JSON, its core message and options are used, trimmed to channel limits;
+    the two model calls use two generations."""
+    used = db.get(Workspace, refs.workspaces["vibe"]).generations_used
     core = {"headline": "Stay warm this winter", "key_points": ["Light", "Warm", "15% off"],
             "audience": "Students", "cta": "Shop the range"}
     many_tags = "Warm jacket, cold city. Shop the range #a #b #c #d #e"
@@ -88,6 +90,9 @@ def test_generate_uses_the_models_answer(client, auth, refs):
     assert body["core_message"] == core
     assert body["pieces"][0]["options"] == ["L1", "L2", "L3"]
     assert body["pieces"][1]["body"] == "Warm jacket, cold city. Shop the range #a #b #c"  # Instagram allows 3
+    workspace = db.get(Workspace, refs.workspaces["vibe"])
+    db.refresh(workspace)
+    assert workspace.generations_used == used + 2
 
 
 def test_the_prompt_carries_the_brand_and_the_pinned_facts(client, auth, refs):

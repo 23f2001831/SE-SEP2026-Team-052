@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.models import Campaign, LLMCall, Workspace
+from app.services.llm import charge
 
 CLOUDFLARE_URL = "https://api.cloudflare.com/client/v4/accounts/{account}/ai/run/{model}"
 PROMPT_LIMIT = 2000  # FLUX.1 schnell accepts at most 2048 characters
@@ -116,7 +117,7 @@ class ImageGenerator:
             raise HTTPException(502, "The image service could not make a picture; try again shortly") from exc
         db.add(LLMCall(workspace_id=workspace.id, campaign_id=campaign_id, purpose="image",
                        provider=self.provider.name, model=image.model, latency_ms=_ms(started), success=True))
-        workspace.generations_used += 1
+        charge(db, workspace)
         return image.data
 
 
