@@ -43,6 +43,12 @@ Updated at each submission, after the tag is pushed.
 
 | Commit | Branch | Author | Reviewers | PR | Message |
 |---|---|---|---|---|---|
+| `e51c860` | `feat/m4/ai-images-copilot-drafts` | Rishav Bairagya | Claude Sonnet 5.5 | #34 | feat(m4): copilot drafts posts when asked in the chat |
+| `6eac6fa` | `feat/m4/ai-images-copilot-drafts` | Rishav Bairagya | Claude Sonnet 5.5 | #34 | feat(m4): post images from Cloudflare Workers AI (FLUX.1 schnell) |
+| `0527b1d` | `feat/m4/ai-images-copilot-drafts` | Rishav Bairagya | Claude Sonnet 5.5 | #34 | fix(m4): free OpenRouter reasoning models answer instead of thinking out the budget |
+| `272d314` | `feat/m4/copilot-brief-help` | Agnik | — | #272d314fe1e4a756a07db004a206262c22c47a9f | feat(m4): demo copilot asks for missing fields and suggests them too |
+| `494c226` | `feat/m4/copilot-brief-help` | Agnik | — | #272d314fe1e4a756a07db004a206262c22c47a9f | feat(m4): copilot replies show formatting and add-to-brief buttons |
+| `bf5db72` | `feat/m4/copilot-brief-help` | Agnik | — | #272d314fe1e4a756a07db004a206262c22c47a9f | feat(m4): copilot asks only for missing brief fields and suggests values for them |
 | `e94a2b6` | `feat/m4/manager-signoff` | Kirandwip Paul | — | #35 | docs(m4): setup for WSL, Fedora and macOS, live mode first, how a post gets approved |
 | `4a6ff29` | `feat/m4/manager-signoff` | Kirandwip Paul | — | #35 | build(m4): scripts/dev.sh sets up and runs the API and the app |
 | `0ccc92d` | `feat/m4/manager-signoff` | Kirandwip Paul | — | #35 | ci(m4): Node 22 for Vite 8, npm audit and the demo build |

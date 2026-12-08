@@ -149,7 +149,7 @@ To use a real model, put at least one key in `backend/.env` (`OPENROUTER_API_KEY
 
 | Provider | Default model |
 |---|---|
-| OpenRouter | `meta-llama/llama-3.3-70b-instruct:free` |
+| OpenRouter | `nvidia/nemotron-3.5-lightning:free` |
 | Groq | `openai/gpt-oss-20b` |
 | Gemini | `gemini-3.6-flash` |
 
