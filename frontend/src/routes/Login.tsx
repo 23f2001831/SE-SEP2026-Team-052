@@ -54,11 +54,11 @@ export function Login() {
       >
         <div className="relative">
           <Mail className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-          <Input type="email" required placeholder="you@studio.com" value={email} onChange={(e) => setEmail(e.target.value)} className="pl-10" />
+          <Input type="email" required autoComplete="email" aria-label="Email" placeholder="you@studio.com" value={email} onChange={(e) => setEmail(e.target.value)} className="pl-10" />
         </div>
         <div className="relative">
           <Lock className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-          <Input type="password" required={!DEMO_MODE} placeholder={DEMO_MODE ? "Password (not needed in demo mode)" : "Password"} value={password} onChange={(e) => setPassword(e.target.value)} className="pl-10" />
+          <Input type="password" autoComplete="current-password" aria-label="Password" required={!DEMO_MODE} placeholder={DEMO_MODE ? "Password (not needed in demo mode)" : "Password"} value={password} onChange={(e) => setPassword(e.target.value)} className="pl-10" />
         </div>
         <ErrorNote message={error} />
         <Button type="submit" loading={busy} size="lg" className="w-full">

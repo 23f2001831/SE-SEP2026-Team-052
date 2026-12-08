@@ -50,11 +50,11 @@ export function Join() {
         >
           <div className="relative">
             <UserRound className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-            <Input placeholder="Your name (optional)" value={name} onChange={(e) => setName(e.target.value)} className="pl-10" />
+            <Input autoComplete="name" aria-label="Your name" placeholder="Your name (optional)" value={name} onChange={(e) => setName(e.target.value)} className="pl-10" />
           </div>
           <div className="relative">
             <Lock className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-            <Input type="password" required placeholder="Password (at least 8 characters)" value={password} onChange={(e) => setPassword(e.target.value)} className="pl-10" />
+            <Input type="password" autoComplete="new-password" aria-label="Password" required placeholder="Password (at least 8 characters)" value={password} onChange={(e) => setPassword(e.target.value)} className="pl-10" />
           </div>
           <ErrorNote message={error || undefined} />
           <Button type="submit" variant="lime" loading={busy} className="w-full">
