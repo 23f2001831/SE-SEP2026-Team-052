@@ -92,7 +92,7 @@ export function Login() {
                 onClick={() => void doLogin(e, DEMO_PASSWORD)}
                 className="flex flex-col items-center gap-1.5 rounded-2xl border-2 border-line bg-card p-3 text-xs font-bold hover:border-fg disabled:opacity-50"
               >
-                <span className={`flex h-8 w-8 items-center justify-center rounded-xl text-white ${cls}`}>
+                <span className={`flex h-8 w-8 items-center justify-center rounded-xl border-2 border-fg text-white ${cls}`}>
                   <Icon className="h-4 w-4" />
                 </span>
                 <span className="font-bold">{role}</span>

@@ -60,7 +60,8 @@ def test_chat_answers_and_keeps_the_conversation(client, db, auth, refs):
     workspace = db.get(Workspace, refs.workspaces["vibe"])
     db.refresh(workspace)
     assert workspace.generations_used == used + 1
-    call = db.scalar(select(LLMCall).where(LLMCall.campaign_id == refs.campaigns["spring"]))
+    call = db.scalar(select(LLMCall).where(LLMCall.campaign_id == refs.campaigns["spring"])
+                     .order_by(LLMCall.id.desc()))
     assert call.purpose == "copilot" and call.success
 
 
@@ -160,7 +161,7 @@ def test_router_falls_back_and_logs_each_attempt(db, refs):
     result = router.complete(db, workspace, [Message("user", "hi")], purpose="copilot")
     db.commit()
     assert result.provider == "api200" and result.fallback_used and result.text == "From the real provider."
-    rows = db.scalars(select(LLMCall).order_by(LLMCall.id)).all()
+    rows = db.scalars(select(LLMCall).where(LLMCall.provider != "fake").order_by(LLMCall.id)).all()
     assert [(r.provider, r.success, r.fallback_used) for r in rows] == [("api429", False, False),
                                                                        ("api200", True, True)]
     assert rows[1].prompt_tokens == 50 and rows[1].completion_tokens == 9
@@ -268,8 +269,8 @@ BRIEF = {
 
 
 def ready_campaign(client, auth, refs, **changes) -> dict:
-    body = {**BRIEF, "brand_kit_id": refs.brand_kits["vibe"], **changes}
-    return client.post(CAMPAIGNS, json=body, headers=auth("creator")).json()
+    body = {**BRIEF, "brand_kit_id": refs.brand_kits["vibe"], "creator_id": refs.users["creator"], **changes}
+    return client.post(CAMPAIGNS, json=body, headers=auth("manager")).json()
 
 
 def test_asking_for_a_post_drafts_it(client, auth, refs):

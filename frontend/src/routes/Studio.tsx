@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "motion/react";
-import { ArrowLeft, Gift, Megaphone, Palette, PencilLine, Sparkles, Target, Trash2, UserRound } from "lucide-react";
+import { ArrowLeft, Gift, Megaphone, NotebookPen, Palette, PencilLine, Sparkles, Target, Trash2, UserRound, UserRoundCheck } from "lucide-react";
 import { Layout, PageHeader } from "../components/Layout";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
@@ -10,6 +10,7 @@ import { Empty } from "../components/ui/empty";
 import { ErrorNote } from "../components/ui/error";
 import { Skeleton } from "../components/ui/skeleton";
 import { errMsg } from "../lib/api";
+import { useAuth } from "../lib/auth-context";
 import { campaignKey, generate, getCampaign } from "../features/studio/api";
 import { PieceEditor } from "../features/studio/PieceEditor";
 import { CopilotPanel } from "../features/studio/CopilotPanel";
@@ -18,6 +19,8 @@ import { EditBriefDialog } from "../features/studio/EditBriefDialog";
 
 export function Studio() {
   const { id = "" } = useParams();
+  const [params] = useSearchParams();
+  const { user } = useAuth();
   const qc = useQueryClient();
   const campaign = useQuery({ queryKey: campaignKey(id), queryFn: () => getCampaign(id) });
   const gen = useMutation({
@@ -27,10 +30,12 @@ export function Studio() {
       qc.invalidateQueries({ queryKey: ["content"] });
     },
   });
-  const [tab, setTab] = useState<string | null>(null);
+  // A notification can open the studio on one post (?post=<id>).
+  const [tab, setTab] = useState<string | null>(params.get("post"));
   const [dialog, setDialog] = useState<"edit" | "delete" | null>(null);
   const c = campaign.data;
-  const active = c?.pieces.find((p) => p.id === tab) ?? c?.pieces[0];
+  const active = c?.pieces.find((p) => String(p.id) === String(tab)) ?? c?.pieces[0];
+  const isManager = user?.role === "manager";
 
   return (
     <Layout>
@@ -47,9 +52,11 @@ export function Studio() {
                 <Button variant="ghost" onClick={() => setDialog("edit")}>
                   <PencilLine className="h-4 w-4" /> edit brief
                 </Button>
-                <Button variant="ghost" aria-label="Delete campaign" onClick={() => setDialog("delete")}>
-                  <Trash2 className="h-4 w-4" />
-                </Button>
+                {isManager && (
+                  <Button variant="outline" aria-label="Delete campaign" title="Delete campaign" onClick={() => setDialog("delete")}>
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                )}
                 <Button variant="lime" loading={gen.isPending} onClick={() => gen.mutate()}>
                   <Sparkles className="h-4 w-4" /> {c.core_message ? "regenerate drafts" : "generate drafts"}
                 </Button>
@@ -64,7 +71,12 @@ export function Studio() {
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
             <div className="min-w-0 space-y-6 lg:col-span-2">
               <section className="glass rounded-3xl p-5" aria-label="Brief">
-                <p className="eyebrow">Brief</p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="eyebrow">Brief</p>
+                  <span className="flex items-center gap-1 text-xs text-muted">
+                    <UserRoundCheck className="h-3.5 w-3.5" /> drafted by {c.owner_email || "nobody yet"}
+                  </span>
+                </div>
                 <p className="mt-1 text-sm">{c.brief}</p>
                 {c.objectives && <p className="mt-2 text-sm text-muted">Goal: {c.objectives}</p>}
                 <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted">
@@ -86,6 +98,14 @@ export function Studio() {
                     ))}
                   </span>
                 </div>
+                {c.notes && (
+                  <div className="mt-3 rounded-2xl border border-grape/30 bg-grape-50 px-3 py-2 text-sm">
+                    <p className="flex items-center gap-1.5 text-xs font-semibold text-grape-700 dark:text-grape-100">
+                      <NotebookPen className="h-3.5 w-3.5" /> Notes from the Manager
+                    </p>
+                    <p className="mt-0.5">{c.notes}</p>
+                  </div>
+                )}
                 {c.can_edit && c.brief_check && !c.brief_check.ready && (
                   <p className="mt-3 rounded-2xl bg-tang-50 px-3 py-2 text-xs font-medium text-tang">
                     Before generating: {c.brief_check.messages.filter((m) => m.startsWith("Add ")).join(" ")}

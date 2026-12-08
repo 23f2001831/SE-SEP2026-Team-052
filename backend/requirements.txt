@@ -2,10 +2,10 @@
 # Upgrade deliberately, in a build(mN) commit that says why.
 
 # Web framework
-fastapi==0.162.7
+fastapi==0.165.0
 starlette==1.10.0
-pydantic==2.14.3
-email-validator==2.3.0
+pydantic==2.14.4
+email-validator==2.4.0
 uvicorn[standard]==0.54.0
 python-multipart==0.0.34
 
@@ -19,10 +19,10 @@ argon2-cffi==25.1.0
 PyJWT==2.15.1
 
 # HTTP client for the LLM providers, and Starlette's TestClient
-httpx2==2.16.0
+httpx2==2.16.2
 
 # Exporting the OpenAPI document as YAML
-PyYAML==6.0.3
+PyYAML==6.0.4
 
 # Tests
 pytest==9.2.0

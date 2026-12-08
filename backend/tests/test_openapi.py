@@ -27,12 +27,13 @@ OPERATIONS = list(operations())
 
 @pytest.mark.parametrize("name, path, op", OPERATIONS, ids=[name for name, *_ in OPERATIONS])
 def test_every_operation_is_described(name, path, op):
-    """Each operation has a summary, names known user stories (or says it is sample data) and documents its errors."""
+    """Each operation has a summary, names known user stories (or says it supports the product without serving one)
+    and documents its errors."""
     assert op.get("summary"), "no summary"
     stories = op.get("x-user-stories")
     assert stories is not None, "no x-user-stories"
     assert set(stories) <= set(USER_STORIES)
-    assert stories or op.get("x-sample-data") or path == "/health"
+    assert stories or op.get("x-supporting") or op.get("x-sample-data") or path == "/health"
     if path not in SIGNED_OUT:
         assert "401" in op["responses"] and "403" in op["responses"]
 
@@ -61,6 +62,18 @@ def test_genai_calls_are_declared():
     assert schema["x-integrated-apis"] == INTEGRATED_APIS
 
 
+def test_generation_declares_the_genai_apis():
+    """Generating, refining and regenerating call the same GenAI APIs as the copilot."""
+    paths = app.openapi()["paths"]
+    for path in ("/api/v1/campaigns/{campaign_id}/generate", "/api/v1/pieces/{piece_id}/refine",
+                 "/api/v1/pieces/{piece_id}/regenerate"):
+        assert paths[path]["post"]["x-integrated-apis"] == ["OpenRouter", "Groq", "Gemini"], path
+
+
+def test_document_names_the_local_server():
+    """Tools that import the YAML know where the API runs."""
+    assert app.openapi()["servers"][0]["url"] == "http://localhost:8000"
+
 
 def test_genai_default_models_match_the_settings():
     """Each GenAI API's default model in the document is the one the backend calls when no *_MODEL is set."""
@@ -68,6 +81,7 @@ def test_genai_default_models_match_the_settings():
     models = {**settings.provider_models, "cloudflare workers ai": settings.image_model}
     assert {api["name"].lower(): api["default_model"] for api in INTEGRATED_APIS} == {
         name: models[name] for name in ("openrouter", "groq", "gemini", "cloudflare workers ai")}
+
 
 def test_yaml_file_is_up_to_date():
     """docs/api/openapi.yaml matches the routes; if not, run python scripts/export_openapi.py."""

@@ -57,7 +57,7 @@ export function NotificationBell() {
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}
-        className="relative rounded-full border-2 border-line bg-card p-2 text-muted hover:border-fg hover:text-fg"
+        className="relative rounded-full border-2 border-fg bg-card p-2 text-muted hover:text-fg"
       >
         <Bell className="h-4 w-4" />
         {unread > 0 && (

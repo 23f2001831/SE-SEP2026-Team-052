@@ -22,14 +22,16 @@ export interface Version {
   number: number;
   body: string;
   note: string;
-  created_by: string;
+  created_by: string | null;
   created_at: string;
 }
 export interface Comment {
   id: string;
   version: number;
-  author: string;
+  author: string | null;
   body: string;
+  suggestion?: string | null; // a reviewer's suggested edit: the whole new text
+  applied_in?: number | null; // the version that applied it
   at: string;
 }
 export interface Decision {
@@ -50,7 +52,7 @@ export interface PieceDetail {
   campaign_title: string;
   channel: Channel;
   status: string;
-  author: string;
+  author: string | null;
   body: string;
   current_version: number;
   options: string[];
@@ -91,6 +93,7 @@ export interface CampaignDetail {
   channels: Channel[];
   owner_id: string;
   owner_email: string;
+  notes?: string; // the Manager's notes for the Creator
   brand_kit: BrandKit | null;
   core_message: CoreMessage | null;
   chat: ChatMessage[];
@@ -109,6 +112,10 @@ export interface NewCampaign {
   cta: string;
   channels: Channel[];
   brand_kit_id: string | null;
+  // Set by the Manager who briefs the campaign:
+  creator_id?: string | null; // who drafts the posts
+  notes?: string; // notes for that Creator
+  constraints?: string[]; // lines every draft must keep (they start as the pinned context)
 }
 
 export const listBrandKits = async () => (await api.get<BrandKit[]>("/brand-kits")).data;
@@ -117,7 +124,9 @@ export const getCampaign = async (id: string) => (await api.get<CampaignDetail>(
 export const generate = async (id: string) => (await api.post<CampaignDetail>(`/campaigns/${id}/generate`)).data;
 // Editing sends only the fields that changed; the API answers with the whole campaign.
 export type BriefFields = Pick<NewCampaign, "title" | "brief" | "objectives" | "audience" | "offer" | "cta" | "channels">;
-export const updateCampaign = async (id: string, changes: Partial<BriefFields>) =>
+/** What only a Manager changes: who drafts the campaign and the notes for them. */
+export type ManagerFields = { creator_id?: string; notes?: string };
+export const updateCampaign = async (id: string, changes: Partial<BriefFields> & ManagerFields) =>
   (await api.patch<CampaignDetail>(`/campaigns/${id}`, changes)).data;
 export const deleteCampaign = async (id: string) => {
   await api.delete(`/campaigns/${id}`);

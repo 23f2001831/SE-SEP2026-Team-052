@@ -29,9 +29,22 @@ async def lifespan(api: FastAPI):
 app = FastAPI(
     lifespan=lifespan,
     title="Vibe Studio API",
-    version="0.3.0",
-    description="AI-assisted multi-channel content with human review. Sign in with /api/v1/auth/login and send "
-                "the access token as `Authorization: Bearer <token>`.",
+    version="0.4.0",
+    description=(
+        "AI-assisted multi-channel content with human review.\n\n"
+        "**Trying it out**\n\n"
+        "1. Seed the demo data first (`python -m app.seed`; see the README). Every demo password is `123456`.\n"
+        "2. `POST /api/v1/auth/login` with, for example, `{\"email\": \"creator@demo.dev\", \"password\": "
+        "\"123456\"}`.\n"
+        "3. Copy `access_token` from the response, press **Authorize** and paste it (the token alone; the "
+        "`Bearer ` prefix is added for you).\n"
+        "4. Tokens last 30 minutes. After that, 401 says the session expired: sign in again, or swap the "
+        "`refresh_token` at `/api/v1/auth/refresh`.\n\n"
+        "Roles matter: a Manager briefs each campaign and assigns it to a Creator, the Creator drafts its posts and "
+        "sends them for review, an Approver reviews them, and a Manager gives the final sign-off before anything "
+        "is scheduled. Managers also run the workspace; the Platform Admin sees only the platform console. A 403 "
+        "says which role an action needs; a 404 can also mean the item is in another workspace."
+    ),
 )
 
 app.add_middleware(

@@ -14,7 +14,7 @@ export function ThemeToggle({ className = "" }: { className?: string }) {
         setTheme(next);
         setT(next);
       }}
-      className={`relative overflow-hidden rounded-full border-2 border-line bg-card p-2 text-muted hover:border-grape hover:text-grape ${className}`}
+      className={`relative overflow-hidden rounded-full border-2 border-fg bg-card p-2 text-muted hover:text-grape ${className}`}
       title={`Switch to ${next} mode`}
       aria-label={`Switch to ${next} mode`}
     >

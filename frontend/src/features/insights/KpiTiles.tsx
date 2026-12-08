@@ -23,7 +23,7 @@ export function KpiTiles({ kpis }: { kpis: InsightsKpis }) {
       {tiles.map((t) => (
         <motion.div key={t.key} variants={fadeUp}>
           <TiltCard className="glass h-full rounded-3xl p-4">
-            <span className={`flex h-9 w-9 items-center justify-center rounded-xl ${t.tint}`}>
+            <span className={`flex h-9 w-9 items-center justify-center rounded-xl border-2 border-fg ${t.tint}`}>
               <t.icon className="h-4 w-4" aria-hidden />
             </span>
             <p className="mt-3 font-display text-2xl font-bold tabular-nums">

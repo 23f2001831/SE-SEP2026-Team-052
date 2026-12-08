@@ -5,8 +5,8 @@ import { Badge } from "../../components/ui/badge";
 import { fadeUp, stagger } from "../../lib/motion";
 import { waited } from "../../lib/time";
 import type { ReviewPost } from "../review/api";
+import { handle } from "../../lib/handle";
 
-const handle = (email: string) => "@" + email.split("@")[0];
 
 /** Compact list of posts; `note` decides the right-hand detail for each row. */
 export function QueueList({ posts, to, note }: { posts: ReviewPost[]; to: (p: ReviewPost) => string; note: (p: ReviewPost) => React.ReactNode }) {

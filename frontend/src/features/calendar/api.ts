@@ -9,6 +9,7 @@ export interface CalendarPost {
   channel: string;
   status: string;
   title: string;
+  campaign_title?: string;
   scheduled_at: string | null;
 }
 export interface CalendarEvent {
@@ -35,8 +36,11 @@ export async function getUnscheduled() {
   const { data } = await api.get<CalendarPost[]>("/calendar/unscheduled");
   return data;
 }
+/** Schedule for `date` (YYYY-MM-DD) at `hour` local time; the API takes a timezone-aware moment. */
 export async function schedulePost(post_id: string, date: string, hour = 10) {
-  const { data } = await api.post<CalendarPost>("/calendar/schedule", { post_id, date, hour });
+  const [y, m, d] = date.split("-").map(Number);
+  const scheduled_at = new Date(y, m - 1, d, hour).toISOString();
+  const { data } = await api.post<CalendarPost>("/calendar/schedule", { post_id, scheduled_at });
   return data;
 }
 

@@ -40,14 +40,19 @@ def decode_access_token(token: str) -> int:
     """The user id inside a valid access token, or InvalidToken."""
     try:
         payload = jwt.decode(token, settings.secret_key, algorithms=[ALGORITHM], options={"require": ["exp", "sub"]})
+    except jwt.ExpiredSignatureError as exc:
+        raise InvalidToken("Your session has expired; sign in again, or swap your refresh_token for new tokens "
+                           "at /api/v1/auth/refresh") from exc
     except jwt.PyJWTError as exc:
-        raise InvalidToken(str(exc)) from exc
+        raise InvalidToken("That token isn't valid (it may be from before the API restarted with a new "
+                           "SECRET_KEY, or cut short when pasting); sign in again and send the whole "
+                           "access_token") from exc
     if payload.get("typ") != "access":
-        raise InvalidToken("not an access token")
+        raise InvalidToken("That isn't an access token; send the access_token, not the refresh_token")
     try:
         return int(payload["sub"])
     except (TypeError, ValueError) as exc:
-        raise InvalidToken("bad subject") from exc
+        raise InvalidToken("That token isn't valid; sign in again") from exc
 
 
 def new_secret_token() -> str:

@@ -35,7 +35,7 @@ from app.services.audit import record
 
 router = APIRouter(prefix="/api/v1/team", tags=["team"])
 
-DECISION_VERBS = ("approved", "rejected", "requested changes on")
+DECISION_VERBS = ("approved", "signed off", "rejected", "requested changes on")
 US10_11 = {"x-user-stories": ["US10", "US11"]}
 US11 = {"x-user-stories": ["US11"]}
 Manager = require_roles("manager")
@@ -165,7 +165,7 @@ def overview(actor: Member, db: DB):
         members=len(team),
         roles=roles,
         pending_invites=len(_pending_invites(db, actor.workspace_id)),
-        posts={s: statuses.get(s, 0) for s in ("in_review", "approved", "scheduled")},
+        posts={s: statuses.get(s, 0) for s in ("in_review", "awaiting_signoff", "approved", "scheduled")},
     )
 
 

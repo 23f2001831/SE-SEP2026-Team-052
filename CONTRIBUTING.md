@@ -18,13 +18,13 @@ If a rule gets in the way, raise it in the next stand-up and change this file th
 
 ## Team and roles
 
-| Member | Primary role | Secondary role | Co-author email |
-|---|---|---|---|
-| Rishav Bairagya | Product Manager | Scrum Master | `132845700+Vahsir7@users.noreply.github.com` |
-| Kirandwip Paul | Backend Developer | Frontend Developer | `134923465+23f2001831@users.noreply.github.com` |
-| Shaurya Rathi | Tester | Backend Developer | `156876183+Bravery-08@users.noreply.github.com` |
-| Sohini Singha Chowdhury | Backend Developer | Product Manager | `170139810+23f2005416@users.noreply.github.com` |
-| Raunak Dey | Code Reviewer | Tester | `raunakdey.07@gmail.com` |
+| Member | Primary role | Secondary role | Co-author email | GitHub |
+|---|---|---|---|---|
+| Rishav Bairagya | Product Manager | Scrum Master | `132845700+Vahsir7@users.noreply.github.com` | `Vahsir7` |
+| Kirandwip Paul | Backend Developer | Frontend Developer | `134923465+23f2001831@users.noreply.github.com` | `23f2001831` |
+| Shaurya Rathi | Tester | Backend Developer | `156876183+Bravery-08@users.noreply.github.com` | `Bravery-08` |
+| Sohini Singha Chowdhury | Backend Developer | Product Manager | `170139810+23f2005416@users.noreply.github.com` | `23f2005416` |
+| Raunak Dey | Code Reviewer | Tester | `raunakdey.07@gmail.com` | `raunakdey-07` |
 
 The **Code Reviewer** is the default reviewer on every PR.
 
@@ -131,14 +131,14 @@ Co-authored-by: Kirandwip Paul <134923465+23f2001831@users.noreply.github.com>
 
 - Put trailers at the very end, after one blank line, one per person.
 - Copy the name and email from the **Team and roles** table, so GitHub links the commit to their profile.
-- **Reviewing a PR is not co-authoring.** Reviews are credited through GitHub's review record.
+- **Reviewing a PR is not co-authoring.** Reviewers are credited in the ledger's **Reviewers** column, read from GitHub's review record.
 - **Only Team 052 members can be co-authors.** Never add tools, AI assistants or bots. If a tool inserts a trailer automatically, delete it before you commit.
 
-The ledger's **Co-authors** column is filled in from these trailers automatically.
+In the ledger, co-authors are listed after the author, as `Name (with Name)`, from these trailers.
 
 ## The CHANGELOG ledger
 
-[CHANGELOG.md](CHANGELOG.md) is the team's ledger. It has one row for every non-merge commit, grouped by date with the newest first: short commit id, branch, author, co-authors, PR and message. It's the quick answer to "who did what, when, and where".
+[CHANGELOG.md](CHANGELOG.md) is the team's ledger. It has one row for every non-merge commit, grouped by date with the newest first: short commit id, branch, author (with any co-authors), the PR's reviewers, PR and message. It's the quick answer to "who did what, when, and where".
 
 **Rules:**
 
@@ -150,8 +150,10 @@ The ledger's **Co-authors** column is filled in from these trailers automaticall
 3. **Commit the ledger update on its own**, as `docs(changelog): record <branch> commits`. Commits that only touch `CHANGELOG.md` aren't listed, because a commit can't contain its own id.
 4. **If you amend or rebase unpushed commits, rerun `add`.** It removes your branch's rows for commits that are no longer on the branch.
 5. **If `CHANGELOG.md` conflicts when you merge `develop` in,** keep both sides and run `python scripts/changelog.py sort`. `.gitattributes` makes git merge this file by keeping both sides, so conflicts should be rare.
-6. **Never rewrite or delete other people's rows.** The ledger is append-only history.
+6. **Never rewrite or delete other people's rows.** The ledger is append-only history. The script fills in the Reviewers and PR columns on any row; that's the only exception.
 7. **Merge commits aren't listed.** The PR number on each row tells you where it was merged.
+8. **Reviewers fill themselves in.** `add` reads every PR's reviewers from GitHub with the GitHub CLI (`gh`), so a PR reviewed after its rows were added gets its names in the next ledger update. Reviewers are everyone who reviewed or commented, except the PR's author and bots. Without `gh`, run `python scripts/changelog.py reviewers` later on a machine that has it.
+9. **Commit under your own name.** Set `git config user.name` to your name as it is in **Team and roles**. If commits already went out under another name, add `Your Name <the commit's email>` to `.mailmap`, and the ledger uses that name.
 
 The **Milestones** table at the top of the ledger is updated at each submission (see "Milestones and submissions").
 

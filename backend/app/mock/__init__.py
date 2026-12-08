@@ -1,8 +1,7 @@
-"""Sample data for the tabs whose endpoints move onto the database later.
+"""Sample data that has no table yet: the calendar's notable dates.
 
-Until then, the sample posts and numbers belong to the seed's first workspace
-(Vibe Studio). Every other workspace sees none of it, so sample data never
-leaks between workspaces.
+It belongs to the seed's first workspace (Vibe Studio). Every other workspace
+sees none of it, so sample data never leaks between workspaces.
 """
 
 DEMO_WORKSPACE_ID = 1
