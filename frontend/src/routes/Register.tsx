@@ -35,11 +35,11 @@ export function Register() {
       <form onSubmit={submit} className="space-y-3">
         <div className="relative">
           <Mail className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-          <Input type="email" required placeholder="you@studio.com" value={email} onChange={(e) => setEmail(e.target.value)} className="pl-10" />
+          <Input type="email" required autoComplete="email" aria-label="Email" placeholder="you@studio.com" value={email} onChange={(e) => setEmail(e.target.value)} className="pl-10" />
         </div>
         <div className="relative">
           <Lock className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-          <Input type="password" required minLength={6} placeholder="Password (min 6 chars)" value={password} onChange={(e) => setPassword(e.target.value)} className="pl-10" />
+          <Input type="password" autoComplete="new-password" aria-label="Password" required minLength={6} placeholder="Password (min 6 chars)" value={password} onChange={(e) => setPassword(e.target.value)} className="pl-10" />
         </div>
         <div className="flex gap-3 rounded-2xl border-2 border-line bg-card p-3 text-xs text-muted">
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-grape text-white"><Crown className="h-4 w-4" /></span>

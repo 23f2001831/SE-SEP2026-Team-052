@@ -35,6 +35,7 @@ SETTINGS_ENV = (
     "APP_ENV", "DATABASE_URL", "SECRET_KEY", "ACCESS_TOKEN_MINUTES", "REFRESH_TOKEN_DAYS", "INVITE_DAYS",
     "CORS_ORIGINS", "UPLOAD_DIR", "MAX_LOGO_BYTES", "LLM_PROVIDERS", "LLM_TIMEOUT_SECONDS",
     "OPENROUTER_API_KEY", "OPENROUTER_MODEL", "GROQ_API_KEY", "GROQ_MODEL", "GEMINI_API_KEY", "GEMINI_MODEL",
+    "CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN", "IMAGE_MODEL", "IMAGE_TIMEOUT_SECONDS",
 )
 for _name in SETTINGS_ENV:
     os.environ.pop(_name, None)
@@ -45,6 +46,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy.orm import Session, sessionmaker  # noqa: E402
 from sqlalchemy.pool import StaticPool  # noqa: E402
 
+from app.core.deps import ai_requests  # noqa: E402
 from app.core.rate_limit import login_failures  # noqa: E402
 from app.core.security import create_access_token  # noqa: E402
 from app.db import get_db, make_engine  # noqa: E402
@@ -116,8 +118,10 @@ def auth(refs):
 @pytest.fixture(autouse=True)
 def _fresh_login_limiter():
     login_failures.clear()
+    ai_requests.clear()
     yield
     login_failures.clear()
+    ai_requests.clear()
 
 
 # ---------- recording requests for the test-case table ----------

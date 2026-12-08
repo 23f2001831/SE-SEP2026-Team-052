@@ -77,6 +77,9 @@ class OpenAICompatibleProvider:
             "max_tokens": max_tokens,
             "temperature": 0.7,
         }
+        if self.name == "openrouter":
+            # Free reasoning models otherwise spend the whole token budget thinking and return no content.
+            payload["reasoning"] = {"enabled": False}
         try:
             res = self._client.post(self.url, json=payload, headers={"Authorization": f"Bearer {self._api_key}"})
         except httpx2.HTTPError as exc:

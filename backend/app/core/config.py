@@ -100,6 +100,11 @@ class Settings:
     llm_timeout_seconds: int
     provider_keys: dict[str, str] = field(default_factory=dict)
     provider_models: dict[str, str] = field(default_factory=dict)
+    cloudflare_account_id: str = ""
+    cloudflare_api_token: str = ""
+    image_model: str = "@cf/black-forest-labs/flux-1-schnell"
+    image_timeout_seconds: int = 60
+    ai_requests_per_minute: int = 20
 
     @property
     def is_production(self) -> bool:
@@ -112,6 +117,15 @@ class Settings:
             found.append("SECRET_KEY is the development default or shorter than 32 characters")
         if "*" in self.cors_origins:
             found.append("CORS_ORIGINS allows every origin")
+        return found
+
+    def warnings(self) -> list[str]:
+        """Settings that work in production but are probably not what was meant."""
+        found = []
+        if self.database_url.startswith("sqlite"):
+            found.append("DATABASE_URL is SQLite; use PostgreSQL when more than one person uses the app")
+        if not any(self.provider_keys.values()):
+            found.append("no AI provider key is set, so every answer comes from the offline writer")
         return found
 
 
@@ -138,10 +152,18 @@ def load_settings() -> Settings:
             "gemini": _str("GEMINI_API_KEY", ""),
         },
         provider_models={
-            "openrouter": _str("OPENROUTER_MODEL", "meta-llama/llama-3.3-70b-instruct:free"),
+            "openrouter": _str("OPENROUTER_MODEL", "nvidia/nemotron-3.5-lightning:free"),
             "groq": _str("GROQ_MODEL", "openai/gpt-oss-20b"),
             "gemini": _str("GEMINI_MODEL", "gemini-3.6-flash"),
         },
+        # Post images: Cloudflare Workers AI. Without both values, image generation answers 503.
+        cloudflare_account_id=_str("CLOUDFLARE_ACCOUNT_ID", ""),
+        cloudflare_api_token=_str("CLOUDFLARE_API_TOKEN", ""),
+        image_model=_str("IMAGE_MODEL", "@cf/black-forest-labs/flux-1-schnell"),
+        image_timeout_seconds=_int("IMAGE_TIMEOUT_SECONDS", 60),
+        # Per person, across the copilot, generation, refine, regenerate and images, so one script or a stuck
+        # button can't spend the workspace's quota or the free models' rate limits in a minute.
+        ai_requests_per_minute=_int("AI_REQUESTS_PER_MINUTE", 20),
     )
     if settings.is_production and settings.problems():
         raise RuntimeError("Refusing to start in production: " + "; ".join(settings.problems()))

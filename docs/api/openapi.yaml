@@ -2608,6 +2608,153 @@ paths:
                 $ref: '#/components/schemas/HTTPValidationError'
       x-user-stories:
       - US8
+  /api/v1/pieces/{piece_id}/image:
+    post:
+      tags:
+      - generation
+      summary: Generate (or replace) the post's image from the brief and the post's text
+      description: Uses FLUX.1 schnell on Cloudflare Workers AI and one of the workspace's generations. 503 when
+        the server has no Cloudflare keys; 502 when the image service fails.
+      operationId: generate_image_api_v1_pieces__piece_id__image_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: piece_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Piece Id
+      - name: x-workspace-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          description: Which workspace to act in, for people in more than one
+          title: X-Workspace-Id
+        description: Which workspace to act in, for people in more than one
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ImageIn'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostOut'
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '404':
+          description: Not found, or not in your workspace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '409':
+          description: Conflicts with the current state, for example a duplicate or a post in the wrong status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '429':
+          description: Too many attempts or the workspace's quota is used up; try again later.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '502':
+          description: The AI provider failed and no fallback could answer.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '503':
+          description: A service this needs is not set up on the server (for example, no image generation keys).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      x-user-stories:
+      - US2
+      x-integrated-apis:
+      - Cloudflare Workers AI
+    get:
+      tags:
+      - generation
+      summary: Download the post's generated image
+      operationId: download_image_api_v1_pieces__piece_id__image_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: piece_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Piece Id
+      - name: x-workspace-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          description: Which workspace to act in, for people in more than one
+          title: X-Workspace-Id
+        description: Which workspace to act in, for people in more than one
+      responses:
+        '200':
+          description: Successful Response
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '404':
+          description: Not found, or not in your workspace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      x-user-stories:
+      - US2
   /api/v1/insights/overview:
     get:
       tags:
@@ -4732,6 +4879,12 @@ components:
           type: boolean
           title: Fallback Used
           description: True when an earlier provider failed and a later one answered
+        drafted:
+          items:
+            type: integer
+          type: array
+          title: Drafted
+          description: Posts the copilot drafted because the message asked for them
       type: object
       required:
       - messages
@@ -5138,6 +5291,16 @@ components:
       - scheduler
       - publisher
       title: HealthOut
+    ImageIn:
+      properties:
+        style:
+          type: string
+          maxLength: 300
+          title: Style
+          description: Optional art direction, e.g. 'flat illustration, pastel'
+          default: ''
+      type: object
+      title: ImageIn
     InsightsOut:
       properties:
         range:
@@ -5708,6 +5871,12 @@ components:
             format: date-time
           - type: 'null'
           title: Scheduled At
+        image_url:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Image Url
+          description: The post's generated image, if it has one
         created_at:
           type: string
           format: date-time
@@ -6426,6 +6595,8 @@ x-user-stories:
     operations:
     - POST /api/v1/campaigns/{campaign_id}/generate
     - POST /api/v1/pieces/{piece_id}/select
+    - GET /api/v1/pieces/{piece_id}/image
+    - POST /api/v1/pieces/{piece_id}/image
   US3:
     story: As a Marketing Executive, I want the system to follow my brand guidelines, so that generated content
       remains consistent with the brand.
@@ -6577,7 +6748,7 @@ x-integrated-apis:
 - name: OpenRouter
   kind: GenAI (chat completions)
   endpoint: https://openrouter.ai/api/v1/chat/completions
-  default_model: meta-llama/llama-3.3-70b-instruct:free
+  default_model: nvidia/nemotron-3.5-lightning:free
   used_for: The campaign copilot and post generation; tried first. Needs OPENROUTER_API_KEY; OPENROUTER_MODEL changes
     the model.
 - name: Groq
@@ -6592,3 +6763,9 @@ x-integrated-apis:
   default_model: gemini-3.6-flash
   used_for: The copilot and post generation when the others fail or have no key. Needs GEMINI_API_KEY; GEMINI_MODEL
     changes the model.
+- name: Cloudflare Workers AI
+  kind: GenAI (text-to-image)
+  endpoint: https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{model}
+  default_model: '@cf/black-forest-labs/flux-1-schnell'
+  used_for: Post images (POST /api/v1/pieces/{id}/image). Needs CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN;
+    IMAGE_MODEL changes the model.
