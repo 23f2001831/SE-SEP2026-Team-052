@@ -61,6 +61,9 @@ How to answer:
 - Use only facts from the context and this chat. Never invent prices, dates, links or claims.
 - When nothing is missing, say the brief is ready and tell the creator to press "generate drafts".
 - If asked to write a post, say in one line that you'll draft it as soon as the brief is complete.
+- If asked to change a post, say what you'd change in a line or two, and point to the post's Refine and
+  Regenerate buttons, or tell them to ask "write a new <channel> post" for a fresh draft.
+- Questions about the drafted posts are answered from "Current posts" below.
 - When the creator gives a fact every post must keep that is not a brief field (a date, a speaker,
   a venue), suggest pinning their message.
 
@@ -78,6 +81,16 @@ and never a value the brief already has.
 # "write a linkedin post", "draft posts for instagram and x", "create a tweet", "generate content"...
 DRAFT_VERBS = re.compile(r"\b(write|create|draft|make|generate|produce|prepare|come up with|give me)\b", re.IGNORECASE)
 DRAFT_NOUNS = re.compile(r"\b(posts?|drafts?|captions?|copy|tweets?|content|newsletter|article|blog)\b", re.IGNORECASE)
+# "don't write posts yet", "no need to draft", "before you write anything": the creator is not asking for drafts.
+NEGATION = re.compile(r"\b(don'?t|do not|doesn'?t|not yet|no need|never|without|before (?:you |we )?(?:write|draft))\b",
+                      re.IGNORECASE)
+# "what content should we create?", "should the post mention the price?": a question, not a request.
+# "can/could/would you write..." is a polite request and still drafts.
+QUESTION_START = re.compile(r"^\s*(what|which|why|how|when|where|who|whom|whose|should|shall|is|are|was|were|does|do|"
+                            r"did|has|have|will|would (?!you)|could (?!you)|can (?!you))\b", re.IGNORECASE)
+# "make the copy shorter", "tweak the caption": a change to the current post, which the studio's refine does.
+EDITING = re.compile(r"\b(shorter|longer|softer|punchier|warmer|formal|casual|rephrase|reword|tweak|edit|change|fix|"
+                     r"improve|polish|shorten|lengthen|tone)\b", re.IGNORECASE)
 CHANNEL_WORDS = {
     "linkedin": r"linked\s?in",
     "instagram": r"instagram|insta|\big\b",
@@ -89,8 +102,17 @@ CHANNEL_WORDS = {
 
 
 def draft_request(message: str, campaign: Campaign) -> list[str] | None:
-    """The campaign channels the message asks to draft (all of them if it names none); None if it isn't a request."""
-    if not (DRAFT_VERBS.search(message) and DRAFT_NOUNS.search(message)):
+    """The campaign channels the message asks to draft (all of them if it names none); None if it isn't a request.
+
+    A request is a drafting verb followed by something to draft ("write a LinkedIn post"). A negation, a question
+    ("what should we create?") or a change to the current post ("make the copy shorter") goes to the copilot
+    instead, which answers it in the chat.
+    """
+    verb = DRAFT_VERBS.search(message)
+    noun = DRAFT_NOUNS.search(message, verb.end()) if verb else None
+    if not (verb and noun):
+        return None
+    if NEGATION.search(message) or QUESTION_START.search(message) or EDITING.search(message):
         return None
     named = [ch for ch, pattern in CHANNEL_WORDS.items() if re.search(pattern, message, re.IGNORECASE)]
     return [ch for ch in campaign.channels if ch in named] or list(campaign.channels)
@@ -107,6 +129,20 @@ def _drafted_reply(pieces: list[ContentPiece]) -> str:
 
 CHANNEL_NAMES = {"linkedin": "LinkedIn", "instagram": "Instagram", "facebook": "Facebook", "x": "X", "blog": "Blog",
                  "email": "Email"}
+
+
+POST_CONTEXT_CHARS = 400  # per post, so a long blog post doesn't crowd out the brief
+
+
+def posts_context(campaign: Campaign) -> str:
+    """The campaign's posts as the copilot sees them, so it can answer follow-up questions about the drafts."""
+    lines = []
+    for piece in campaign.pieces:
+        body = " ".join((piece.current_version.body if piece.current_version else "").split())
+        if body:
+            body = body if len(body) <= POST_CONTEXT_CHARS else body[: POST_CONTEXT_CHARS - 1] + "…"
+            lines.append(f"- {CHANNEL_NAMES.get(piece.channel, piece.channel)} ({piece.status}): {body}")
+    return "\n\nCurrent posts:\n" + "\n".join(lines) if lines else ""
 
 
 def _editable(db, actor: Actor, campaign_id: int) -> Campaign:
@@ -166,7 +202,8 @@ def chat(campaign_id: int, body: ChatIn, actor: Member, db: DB, llm: Annotated[L
         return _draft_from_chat(db, actor, campaign, channels, body.message, llm)
     context = campaign_context.build(campaign)
     history = [Message(m.role, m.content) for m in campaign.messages[-HISTORY_TURNS:]]
-    prompt = [Message("system", SYSTEM_PROMPT.format(context=context.text)), *history, Message("user", body.message)]
+    system = SYSTEM_PROMPT.format(context=context.text) + posts_context(campaign)
+    prompt = [Message("system", system), *history, Message("user", body.message)]
     reply = llm.complete(db, actor.workspace, prompt, purpose="copilot", campaign_id=campaign.id,
                          max_tokens=REPLY_TOKENS)
     campaign.messages.append(ChatMessage(role="user", content=body.message, author_id=actor.id))
