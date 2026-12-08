@@ -32,7 +32,7 @@ from app.schemas.campaigns import (
 )
 from app.api.v1.copilot import messages_out
 from app.api.v1.review import posts_out
-from app.services import notify
+from app.services import image_gen, notify
 from app.services.audit import record
 
 router = APIRouter(prefix="/api/v1", tags=["campaigns"])
@@ -193,8 +193,11 @@ def delete_campaign(campaign_id: int, actor: Member, db: DB):
     if any(p.status in LOCKED_STATUSES for p in campaign.pieces):
         raise HTTPException(409, "This campaign has scheduled or published posts, so it can't be deleted")
     record(db, actor.user, "deleted campaign", workspace_id=actor.workspace_id, target=campaign.title)
+    images = [p.image_key for p in campaign.pieces if p.image_key]
     db.delete(campaign)
     db.commit()
+    for key in images:  # after the commit, so a failed delete keeps its files
+        image_gen.delete(key)
     return Response(status_code=204)
 
 

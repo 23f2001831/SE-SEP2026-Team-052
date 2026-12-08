@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy import select
 
@@ -247,6 +247,21 @@ def submit(piece_id: int, actor: Member, db: DB):
 # ---------- post images ----------
 
 
+def _set_image(db, piece: ContentPiece, data: bytes, actor: Actor, verb: str) -> PostOut:
+    """Store ``data`` as the post's image, replacing (and deleting) any old one."""
+    old, piece.image_key = piece.image_key, image_gen.save(data)
+    record(db, actor.user, verb, workspace_id=actor.workspace_id, target=piece.campaign.title, piece=piece)
+    try:
+        result = _post(db, piece)
+    except Exception:
+        db.rollback()
+        image_gen.delete(piece.image_key)
+        raise
+    if old:
+        image_gen.delete(old)
+    return result
+
+
 @router.post(
     "/pieces/{piece_id}/image", response_model=PostOut, responses=errors(401, 403, 404, 409, 429, 502, 503),
     openapi_extra={"x-user-stories": ["US2"], "x-integrated-apis": ["Cloudflare Workers AI"]},
@@ -259,9 +274,56 @@ def generate_image(piece_id: int, body: ImageIn, actor: Member, db: DB, images: 
     campaign = piece.campaign
     prompt = image_gen.build_prompt(campaign, piece.channel, _current_body(piece), body.style.strip())
     data = images.generate(db, campaign.workspace, prompt, campaign_id=campaign.id)
-    old, piece.image_key = piece.image_key, image_gen.save(data)
-    record(db, actor.user, "generated an image", workspace_id=actor.workspace_id, target=campaign.title,
-           campaign=campaign)
+    return _set_image(db, piece, data, actor, "generated an image")
+
+
+@router.post(
+    "/pieces/{piece_id}/image/background", response_class=Response,
+    responses={**errors(401, 403, 404, 409, 429, 502, 503), 200: {"content": {"image/jpeg": {}, "image/png": {}}}},
+    openapi_extra={"x-user-stories": ["US2"], "x-integrated-apis": ["Cloudflare Workers AI"]},
+    summary="Draw a background picture for the studio's visual editor, without saving it",
+    description="The same picture as POST /image, returned as the image itself: the visual editor puts the "
+                "headline on top and saves the result with PUT /image. Uses one of the workspace's generations.",
+)
+def image_background(piece_id: int, body: ImageIn, actor: Member, db: DB, images: Images):
+    piece = _editable_piece(db, actor, piece_id)
+    campaign = piece.campaign
+    prompt = image_gen.build_prompt(campaign, piece.channel, _current_body(piece), body.style.strip())
+    data = images.generate(db, campaign.workspace, prompt, campaign_id=campaign.id)
+    db.commit()
+    return Response(data, media_type=image_gen.media_type(data),
+                    headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
+
+
+@router.put(
+    "/pieces/{piece_id}/image", response_model=PostOut, responses=errors(401, 403, 404, 409, 413, 415),
+    openapi_extra={"x-user-stories": ["US2"]},
+    summary="Upload the post's image, e.g. the visual editor's gradient with the headline on it",
+    description=f"PNG or JPEG, up to {image_gen.MAX_UPLOAD_BYTES // (1024 * 1024)} MB; the type is checked from the "
+                "file's content. Replaces any image the post had.",
+)
+async def upload_image(piece_id: int, actor: Member, db: DB,
+                       file: UploadFile = File(description="The image, PNG or JPEG")):
+    piece = _editable_piece(db, actor, piece_id)
+    data = await file.read(image_gen.MAX_UPLOAD_BYTES + 1)
+    if len(data) > image_gen.MAX_UPLOAD_BYTES:
+        raise HTTPException(413, f"Images can be at most {image_gen.MAX_UPLOAD_BYTES // (1024 * 1024)} MB")
+    if image_gen.suffix(data) is None:
+        raise HTTPException(415, "Upload a PNG or JPEG image")
+    return _set_image(db, piece, data, actor, "added an image")
+
+
+@router.delete(
+    "/pieces/{piece_id}/image", response_model=PostOut, responses=errors(401, 403, 404, 409),
+    openapi_extra={"x-user-stories": ["US2"]},
+    summary="Remove the post's image",
+)
+def remove_image(piece_id: int, actor: Member, db: DB):
+    piece = _editable_piece(db, actor, piece_id)
+    old, piece.image_key = piece.image_key, None
+    if old:
+        record(db, actor.user, "removed the image", workspace_id=actor.workspace_id, target=piece.campaign.title,
+               piece=piece)
     result = _post(db, piece)
     if old:
         image_gen.delete(old)
@@ -280,5 +342,5 @@ def download_image(piece_id: int, actor: Member, db: DB):
     path = image_gen.path_for(piece.image_key)
     if not path.is_file():
         raise HTTPException(404, "Image file is missing")
-    media = "image/png" if path.suffix == ".png" else "image/jpeg"
-    return FileResponse(path, media_type=media, headers={"X-Content-Type-Options": "nosniff"})
+    return FileResponse(path, media_type=image_gen.media_type(path.suffix),
+                        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=86400"})
