@@ -116,4 +116,5 @@ class PostOut(BaseModel):
     flags: list[FlagOut] = Field(description="Brand and channel checks on the current version; they warn, never block")
     submitted_at: datetime | None
     scheduled_at: datetime | None
+    image_url: str | None = Field(default=None, description="The post's generated image, if it has one")
     created_at: datetime

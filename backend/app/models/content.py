@@ -104,6 +104,7 @@ class ContentPiece(CreatedAt, Base):
     selected_option: Mapped[int | None]
     submitted_at: Mapped[datetime | None]
     scheduled_at: Mapped[datetime | None]
+    image_key: Mapped[str | None] = mapped_column(String(64))  # generated post image, in UPLOAD_DIR/images
 
     campaign: Mapped[Campaign] = relationship(back_populates="pieces")
     versions: Mapped[list[ContentVersion]] = relationship(

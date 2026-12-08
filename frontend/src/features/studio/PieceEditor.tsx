@@ -10,7 +10,9 @@ import { errMsg } from "../../lib/api";
 import { parseDate } from "../../lib/motion";
 import { ChannelPreview } from "./ChannelPreview";
 import { VersionHistory } from "./VersionHistory";
-import { EDITABLE, editPiece, refinePiece, regeneratePiece, selectOption, submitPiece, type PieceDetail } from "./api";
+import { EDITABLE, editPiece, refinePiece, regeneratePiece, selectOption, submitPiece, type CampaignDetail, type PieceDetail } from "./api";
+import { PostVisual } from "./PostVisual";
+import { useImageSrc } from "./useImageSrc";
 import { usePieceAction } from "./usePieceAction";
 import { useAuth } from "../../lib/auth-context";
 import { canDecide, DecisionBar, type DecisionKind } from "../review/DecisionBar";
@@ -25,8 +27,12 @@ const REFINEMENTS = [
   { kind: "stat", label: "add a stat" },
 ];
 
-export function PieceEditor({ piece, campaignId, canEdit, brand }: { piece: PieceDetail; campaignId: string; canEdit: boolean; brand: string }) {
+export function PieceEditor({ piece, campaign }: { piece: PieceDetail; campaign: CampaignDetail }) {
+  const campaignId = campaign.id;
+  const canEdit = campaign.can_edit;
+  const brand = campaign.brand_kit?.name ?? "";
   const { user } = useAuth();
+  const imageSrc = useImageSrc(piece.image_url);
   const editable = canEdit && EDITABLE.includes(piece.status);
   const decides = canDecide(piece, user);
   const [deciding, setDeciding] = useState<DecisionKind | null>(null);
@@ -127,7 +133,7 @@ export function PieceEditor({ piece, campaignId, canEdit, brand }: { piece: Piec
 
       <div className="mt-4">
         {preview ? (
-          <ChannelPreview channel={piece.channel} body={draft} brand={brand} />
+          <ChannelPreview channel={piece.channel} body={draft} brand={brand} image={imageSrc} />
         ) : (
           <Textarea
             aria-label={`${piece.channel} post text`}
@@ -154,6 +160,10 @@ export function PieceEditor({ piece, campaignId, canEdit, brand }: { piece: Piec
           <CheckCircle2 className="h-3.5 w-3.5" /> Matches the brand kit
         </p>
       )}
+
+      <div className="mt-4 border-t border-line pt-3">
+        <PostVisual piece={piece} campaign={campaign} editable={editable} />
+      </div>
 
       {editable && (
         <>

@@ -16,7 +16,8 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
+from fastapi.responses import FileResponse
 from sqlalchemy import select
 
 from app.api.v1.campaigns import brief_check, campaign_out
@@ -25,14 +26,15 @@ from app.core.deps import DB, Actor, Member, campaign_in_workspace, can_edit_cam
 from app.core.errors import errors
 from app.models import AuditLog, Campaign, ContentPiece, ContentVersion, utcnow
 from app.schemas.campaigns import CampaignOut, preview
-from app.schemas.generation import EditIn, RefineIn, RegenerateIn, SelectIn
+from app.schemas.generation import EditIn, ImageIn, RefineIn, RegenerateIn, SelectIn
 from app.schemas.review import PostOut
-from app.services import generation, notify
+from app.services import generation, image_gen, notify
 from app.services.audit import record
 from app.services.llm import LLMRouter, get_llm
 
 router = APIRouter(prefix="/api/v1", tags=["generation"])
 LLM = Annotated[LLMRouter, Depends(get_llm)]
+Images = Annotated[image_gen.ImageGenerator, Depends(image_gen.get_image_generator)]
 EDITABLE = ("draft", "changes_requested", "rejected")
 CALLS_PER_GENERATION = 2  # stage 1 and stage 2
 
@@ -89,6 +91,18 @@ def _current_body(piece: ContentPiece) -> str:
 )
 def generate(campaign_id: int, actor: Member, db: DB, llm: LLM):
     campaign = _editable_campaign(db, actor, campaign_id)
+    draft_posts(db, llm, actor, campaign)
+    db.commit()
+    return campaign_out(db, campaign, actor)
+
+
+def draft_posts(db, llm: LLMRouter, actor: Actor, campaign: Campaign, channels: list[str] | None = None,
+                request: str = "") -> list[ContentPiece]:
+    """Write drafts for the campaign's channels (or just ``channels``); the copilot uses this too.
+
+    422 when the brief isn't complete, 429 when the quota is too low, 409 when no channel can change.
+    ``request`` is the creator's own words (from the copilot), which the options must follow.
+    """
     check = brief_check(campaign)
     if not check.ready:
         raise HTTPException(422, " ".join(m for m in check.messages if m.startswith("Add ")))
@@ -99,7 +113,7 @@ def generate(campaign_id: int, actor: Member, db: DB, llm: LLM):
     # For each channel: redraft its first editable post, or make a post if the channel has none yet.
     # A channel whose posts are all in review or later is left alone.
     targets: dict[str, ContentPiece | None] = {}
-    for channel in campaign.channels:
+    for channel in channels or campaign.channels:
         posts = [p for p in campaign.pieces if p.channel == channel]
         editable = next((p for p in posts if p.status in EDITABLE), None)
         if editable or not posts:
@@ -108,7 +122,8 @@ def generate(campaign_id: int, actor: Member, db: DB, llm: LLM):
         raise HTTPException(409, "Every channel's post is in review or later, so there is nothing to redraft")
 
     campaign.core_message = generation.core_message(db, llm, campaign)
-    options = generation.channel_options(db, llm, campaign, list(targets), campaign.core_message)
+    options = generation.channel_options(db, llm, campaign, list(targets), campaign.core_message, feedback=request)
+    touched = []
     for channel, piece in targets.items():
         if piece is None:
             piece = ContentPiece(channel=channel, status="draft")
@@ -120,8 +135,8 @@ def generate(campaign_id: int, actor: Member, db: DB, llm: LLM):
         version = _add_version(db, piece, options[channel][0], note, actor)
         record(db, actor.user, verb, workspace_id=actor.workspace_id, target=preview(version.body), piece=piece,
                version=version, to_status=piece.status)
-    db.commit()
-    return campaign_out(db, campaign, actor)
+        touched.append(piece)
+    return touched
 
 
 # ---------- changing one post ----------
@@ -227,3 +242,105 @@ def submit(piece_id: int, actor: Member, db: DB):
     notify.send(db, notify.reviewers(db, actor.workspace_id), f"{actor.email} sent the {notify.post_name(piece)} for review",
                 f"/review?post={piece.id}", skip=actor.id)
     return _post(db, piece)
+
+
+# ---------- post images ----------
+
+
+def _set_image(db, piece: ContentPiece, data: bytes, actor: Actor, verb: str) -> PostOut:
+    """Store ``data`` as the post's image, replacing (and deleting) any old one."""
+    old, piece.image_key = piece.image_key, image_gen.save(data)
+    record(db, actor.user, verb, workspace_id=actor.workspace_id, target=piece.campaign.title, piece=piece)
+    try:
+        result = _post(db, piece)
+    except Exception:
+        db.rollback()
+        image_gen.delete(piece.image_key)
+        raise
+    if old:
+        image_gen.delete(old)
+    return result
+
+
+@router.post(
+    "/pieces/{piece_id}/image", response_model=PostOut, responses=errors(401, 403, 404, 409, 429, 502, 503),
+    openapi_extra={"x-user-stories": ["US2"], "x-integrated-apis": ["Cloudflare Workers AI"]},
+    summary="Generate (or replace) the post's image from the brief and the post's text",
+    description="Uses FLUX.1 schnell on Cloudflare Workers AI and one of the workspace's generations. "
+                "503 when the server has no Cloudflare keys; 502 when the image service fails.",
+)
+def generate_image(piece_id: int, body: ImageIn, actor: Member, db: DB, images: Images):
+    piece = _editable_piece(db, actor, piece_id)
+    campaign = piece.campaign
+    prompt = image_gen.build_prompt(campaign, piece.channel, _current_body(piece), body.style.strip())
+    data = images.generate(db, campaign.workspace, prompt, campaign_id=campaign.id)
+    return _set_image(db, piece, data, actor, "generated an image")
+
+
+@router.post(
+    "/pieces/{piece_id}/image/background", response_class=Response,
+    responses={**errors(401, 403, 404, 409, 429, 502, 503), 200: {"content": {"image/jpeg": {}, "image/png": {}}}},
+    openapi_extra={"x-user-stories": ["US2"], "x-integrated-apis": ["Cloudflare Workers AI"]},
+    summary="Draw a background picture for the studio's visual editor, without saving it",
+    description="The same picture as POST /image, returned as the image itself: the visual editor puts the "
+                "headline on top and saves the result with PUT /image. Uses one of the workspace's generations.",
+)
+def image_background(piece_id: int, body: ImageIn, actor: Member, db: DB, images: Images):
+    piece = _editable_piece(db, actor, piece_id)
+    campaign = piece.campaign
+    prompt = image_gen.build_prompt(campaign, piece.channel, _current_body(piece), body.style.strip())
+    data = images.generate(db, campaign.workspace, prompt, campaign_id=campaign.id)
+    db.commit()
+    return Response(data, media_type=image_gen.media_type(data),
+                    headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
+
+
+@router.put(
+    "/pieces/{piece_id}/image", response_model=PostOut, responses=errors(401, 403, 404, 409, 413, 415),
+    openapi_extra={"x-user-stories": ["US2"]},
+    summary="Upload the post's image, e.g. the visual editor's gradient with the headline on it",
+    description=f"PNG or JPEG, up to {image_gen.MAX_UPLOAD_BYTES // (1024 * 1024)} MB; the type is checked from the "
+                "file's content. Replaces any image the post had.",
+)
+async def upload_image(piece_id: int, actor: Member, db: DB,
+                       file: UploadFile = File(description="The image, PNG or JPEG")):
+    piece = _editable_piece(db, actor, piece_id)
+    data = await file.read(image_gen.MAX_UPLOAD_BYTES + 1)
+    if len(data) > image_gen.MAX_UPLOAD_BYTES:
+        raise HTTPException(413, f"Images can be at most {image_gen.MAX_UPLOAD_BYTES // (1024 * 1024)} MB")
+    if image_gen.suffix(data) is None:
+        raise HTTPException(415, "Upload a PNG or JPEG image")
+    return _set_image(db, piece, data, actor, "added an image")
+
+
+@router.delete(
+    "/pieces/{piece_id}/image", response_model=PostOut, responses=errors(401, 403, 404, 409),
+    openapi_extra={"x-user-stories": ["US2"]},
+    summary="Remove the post's image",
+)
+def remove_image(piece_id: int, actor: Member, db: DB):
+    piece = _editable_piece(db, actor, piece_id)
+    old, piece.image_key = piece.image_key, None
+    if old:
+        record(db, actor.user, "removed the image", workspace_id=actor.workspace_id, target=piece.campaign.title,
+               piece=piece)
+    result = _post(db, piece)
+    if old:
+        image_gen.delete(old)
+    return result
+
+
+@router.get(
+    "/pieces/{piece_id}/image", response_class=FileResponse, responses=errors(401, 403, 404),
+    openapi_extra={"x-user-stories": ["US2"]},
+    summary="Download the post's generated image",
+)
+def download_image(piece_id: int, actor: Member, db: DB):
+    piece = piece_in_workspace(db, actor, piece_id)
+    if not piece.image_key:
+        raise HTTPException(404, "This post has no image yet")
+    path = image_gen.path_for(piece.image_key)
+    if not path.is_file():
+        raise HTTPException(404, "Image file is missing")
+    return FileResponse(path, media_type=image_gen.media_type(path.suffix),
+                        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=86400"})
