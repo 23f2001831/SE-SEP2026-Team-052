@@ -1,4 +1,4 @@
-"""The notification bell: decisions and comments tell the post's author, and each person sees only their own (US9)."""
+"""The notification bell: each person sees only their own, newest first, and can mark them read (US9)."""
 
 from __future__ import annotations
 
@@ -12,39 +12,44 @@ def in_review_post(client, auth) -> dict:
     return next(p for p in posts if p["author"] == "creator@demo.dev")
 
 
-def test_nobody_has_notifications_at_the_start(client, auth, refs):
-    """200 and an empty list before anything happens."""
+def mine(client, auth, who) -> list[dict]:
+    return client.get(NOTIFICATIONS, headers=auth(who)).json()
+
+
+def test_the_seed_leaves_each_person_their_own(client, auth, refs):
+    """200: the Creator sees only notifications about their own posts, newest first."""
     res = client.get(NOTIFICATIONS, headers=auth("creator"))
-    assert res.status_code == 200 and res.json() == []
+    assert res.status_code == 200 and res.json()
+    assert all("your" in n["text"] for n in res.json())
+    assert [n["id"] for n in res.json()] == sorted((n["id"] for n in res.json()), reverse=True)
 
 
-def test_a_decision_tells_the_author_with_the_reason(client, auth, refs):
-    """After the Approver approves, the author has one unread notification that quotes the reason."""
+def test_an_approval_tells_the_author_it_waits_for_sign_off(client, auth, refs):
+    """After the Approver approves, the author's newest notification says it waits for a Manager, and links the post."""
     post = in_review_post(client, auth)
     client.post(f"{REVIEW}/{post['id']}/decision", json={"action": "approve", "reason": "Clear and on brand"},
                 headers=auth("approver"))
-    items = client.get(NOTIFICATIONS, headers=auth("creator")).json()
-    assert len(items) == 1 and items[0]["read"] is False
-    assert "approver@demo.dev approved" in items[0]["text"] and "Clear and on brand" in items[0]["text"]
-    assert items[0]["link"] == f"/campaigns/{post['campaign_id']}"
-    assert client.get(NOTIFICATIONS, headers=auth("approver")).json() == []
+    newest = mine(client, auth, "creator")[0]
+    assert newest["read"] is False and "approver@demo.dev approved your" in newest["text"]
+    assert "sign-off" in newest["text"]
+    assert newest["link"] == f"/campaigns/{post['campaign_id']}?post={post['id']}"
 
 
 def test_a_comment_tells_the_author_but_not_the_commenter(client, auth, refs):
     """A Manager's comment notifies the author; the Manager gets nothing for their own comment."""
     post = in_review_post(client, auth)
+    before = len(mine(client, auth, "manager"))
     client.post(f"{REVIEW}/{post['id']}/comments", json={"body": "Can we add the price?"}, headers=auth("manager"))
-    assert "commented on your" in client.get(NOTIFICATIONS, headers=auth("creator")).json()[0]["text"]
-    assert client.get(NOTIFICATIONS, headers=auth("manager")).json() == []
+    assert "commented on your" in mine(client, auth, "creator")[0]["text"]
+    assert len(mine(client, auth, "manager")) == before
 
 
 def test_mark_read(client, auth, refs):
     """POST /read marks every unread notification as read and says how many."""
-    post = in_review_post(client, auth)
-    client.post(f"{REVIEW}/{post['id']}/comments", json={"body": "Looks good"}, headers=auth("manager"))
+    unread = sum(not n["read"] for n in mine(client, auth, "creator"))
     res = client.post(f"{NOTIFICATIONS}/read", headers=auth("creator"))
-    assert res.status_code == 200 and res.json() == {"marked": 1}
-    assert all(n["read"] for n in client.get(NOTIFICATIONS, headers=auth("creator")).json())
+    assert res.status_code == 200 and res.json() == {"marked": unread}
+    assert all(n["read"] for n in mine(client, auth, "creator"))
 
 
 def test_signed_out_is_401(client):

@@ -1,8 +1,9 @@
 """Demo data: the same world the frontend's demo mode shows.
 
 Two active workspaces (Vibe Studio and Harbor Coffee) and a suspended one,
-eight people, two brand kits, four campaigns and ten posts at every stage of
-review. Times are relative to now, so the data always looks current.
+eight people, three brand kits, four campaigns and eleven posts at every stage
+of review (including one waiting for a Manager's sign-off and a suggested edit), with the notifications, model calls and publish attempts they would
+have made. Times are relative to now, so the data always looks current.
 
     alembic upgrade head          # create the tables first
     python -m app.seed            # add the demo data to an empty database
@@ -35,7 +36,10 @@ from app.models import (
     ContentPiece,
     ContentVersion,
     Invite,
+    LLMCall,
     Membership,
+    Notification,
+    PublishAttempt,
     ReviewComment,
     User,
     Workspace,
@@ -137,6 +141,7 @@ def seed(db: Session, now: datetime | None = None) -> SeedRefs:
             objectives="Drive pre-orders in launch week and grow the newsletter list.",
             audience="Existing customers and 20–30 year-old first-time buyers",
             offer="Pre-orders ship first", cta="Pre-order the spring drop",
+            notes="Keep it upbeat. Legal asked us not to promise delivery dates.",
             channels=["blog", "linkedin", "instagram", "facebook"],
             core_message={
                 "headline": "The spring collection is here",
@@ -164,7 +169,9 @@ def seed(db: Session, now: datetime | None = None) -> SeedRefs:
             workspace=workspaces["vibe"], owner=users["maya"], brand_kit=kits["vibe"], title="Back-to-campus",
             brief="Student discount week with a creator collab.", objectives="Sign up 500 students for the discount.",
             audience="University students", offer="20% off for students all week", cta="Grab your student code",
-            channels=["instagram", "facebook"], created_at=ago(20),
+            notes="Campus Club approves the collab wording, so name them exactly as @campusclub.",
+            channels=["instagram", "facebook", "linkedin"], pinned=["Mention that a student ID is needed"],
+            created_at=ago(20),
         ),
         "winter": Campaign(
             workspace=workspaces["harbor"], owner=users["omar"], brand_kit=kits["harbor"], title="Winter blend",
@@ -184,6 +191,7 @@ def seed(db: Session, now: datetime | None = None) -> SeedRefs:
 
     pieces = _seed_pieces(db, ago, users, campaigns)
     _seed_invites(db, now, users, workspaces)
+    _seed_activity(db, ago, users, workspaces, campaigns, pieces)
     db.add(AuditLog(
         workspace_id=None, actor=users["platform"], verb="suspended workspace", target="Northwind Outdoors",
         from_status="active", to_status="suspended", created_at=ago(100),
@@ -203,7 +211,8 @@ def _no_socials() -> list[dict]:
 
 
 def _seed_pieces(db: Session, ago, users: dict[str, User], campaigns: dict[str, Campaign]) -> dict[str, ContentPiece]:
-    """Posts at every stage: draft, in review, sent back, rejected, approved, scheduled, published."""
+    """Posts at every stage: draft, in review, awaiting sign-off, sent back, rejected, approved, scheduled,
+    published. An Approver's approval waits for a Manager's sign-off; a Manager's approval is the sign-off."""
     creator, maya = users["creator"], users["maya"]
     spring, stories, campus = campaigns["spring"], campaigns["stories"], campaigns["campus"]
     blog_options = [
@@ -232,18 +241,20 @@ def _seed_pieces(db: Session, ago, users: dict[str, User], campaigns: dict[str, 
         "facebook_scheduled": (spring, "facebook", "scheduled", [
             ("Our spring collection drops this week. Lighter fabrics, bolder colours, made in small batches. "
              "Pre-order the spring drop today.", "option 1", creator, 60),
-        ], 55, [("approve", "Clear and on-brand.", "manager", 50)], {"scheduled_in_hours": 72}),
+        ], 55, [("signoff", "Clear and on-brand.", "manager", 50)], {"scheduled_in_hours": 72}),
         "stories_linkedin_approved": (stories, "linkedin", "approved", [
             ("How Acme ships content 3x faster: one brief, every channel, reviews in hours instead of days. "
              "Read the full story.", "option 3", creator, 90),
-        ], 80, [("approve", "Strong proof point, ready to go.", "approver", 70)], {}),
+        ], 80, [("approve", "Strong proof point, ready to go.", "approver", 70),
+                ("signoff", "Signed off for the newsletter week.", "manager", 66)], {}),
         "stories_blog_published": (stories, "blog", "published", [
             ("# How Acme ships content 3x faster\n\nAcme's four-person team used to spend a week per campaign. "
              "Here's how they cut that to two days.", "option 1", creator, 200),
-        ], 190, [("approve", "Great story.", "approver", 180)], {"scheduled_in_hours": -96}),
+        ], 190, [("approve", "Great story.", "approver", 180), ("signoff", "Good to publish.", "manager", 176)],
+            {"scheduled_in_hours": -96}),
         "stories_linkedin_published": (stories, "linkedin", "published", [
             ("Spotlight: how Nimbus plans a quarter of content in one afternoon.", "option 2", creator, 150),
-        ], 140, [("approve", "On brand.", "manager", 130)], {"scheduled_in_hours": -48}),
+        ], 140, [("signoff", "On brand.", "manager", 130)], {"scheduled_in_hours": -48}),
         "campus_instagram_review": (campus, "instagram", "in_review", [
             ("Students, this one's for you: 20% off all week with your student code. Collab drop with @campusclub. "
              "#vibestudio #shipit", "option 1", maya, 9),
@@ -253,10 +264,18 @@ def _seed_pieces(db: Session, ago, users: dict[str, User], campaigns: dict[str, 
         ], 29, [("reject", "Uses two banned words and reads like a press release.", "approver", 26)], {}),
         "spring_linkedin_scheduled": (spring, "linkedin", "scheduled", [
             ("Launch day is close. Here's a first look at the spring palette.", "option 2", creator, 80),
-        ], 75, [("approve", "Nice teaser.", "approver", 70)], {"scheduled_in_hours": 150}),
+        ], 75, [("approve", "Nice teaser.", "approver", 70), ("signoff", "Go.", "manager", 68)],
+            {"scheduled_in_hours": 150}),
+        "campus_linkedin_signoff": (campus, "linkedin", "awaiting_signoff", [
+            ("Back-to-campus week: 20% off with your student code, plus a collab drop with @campusclub. "
+             "Bring your student ID in store or use the code online. #vibestudio", "option 1", maya, 14),
+        ], 12, [("approve", "Clear offer and the right tone for students.", "approver", 4)], {}),
     }
-    verbs = {"approve": "approved", "reject": "rejected", "request_changes": "requested changes on"}
-    outcome = {"approve": "approved", "reject": "rejected", "request_changes": "changes_requested"}
+    # "approve" is an Approver's approval (it then waits for sign-off); "signoff" is a Manager's.
+    verbs = {"approve": "approved", "signoff": "signed off", "reject": "rejected",
+             "request_changes": "requested changes on"}
+    outcome = {"approve": "awaiting_signoff", "signoff": "approved", "reject": "rejected",
+               "request_changes": "changes_requested"}
     now = ago(0)
     pieces: dict[str, ContentPiece] = {}
     for key, (campaign, channel, status, versions, submitted, decisions, extra) in plan.items():
@@ -287,12 +306,14 @@ def _seed_pieces(db: Session, ago, users: dict[str, User], campaigns: dict[str, 
                 campaign_id=campaign.id, piece_id=piece.id, version_id=last.id, channel=channel, from_status="draft",
                 to_status="in_review", created_at=ago(submitted),
             ))
+        stage = "in_review"
         for action, reason, reviewer, hours in decisions:
             db.add(AuditLog(
                 workspace_id=campaign.workspace.id, actor=users[reviewer], verb=verbs[action], target=title,
-                campaign_id=campaign.id, piece_id=piece.id, version_id=last.id, channel=channel, from_status="in_review",
+                campaign_id=campaign.id, piece_id=piece.id, version_id=last.id, channel=channel, from_status=stage,
                 to_status=outcome[action], comment=reason, created_at=ago(hours),
             ))
+            stage = outcome[action]
         if status == "scheduled" or status == "published":
             db.add(AuditLog(
                 workspace_id=campaign.workspace.id, actor=author, verb="scheduled", target=title, campaign_id=campaign.id,
@@ -306,7 +327,57 @@ def _seed_pieces(db: Session, ago, users: dict[str, User], campaigns: dict[str, 
         piece=linkedin, version=linkedin.versions[-1], author=users["approver"],
         body="Love the waste angle. Can we name one fabric?", created_at=ago(3),
     ))
+    instagram = pieces["instagram_changes"]
+    db.add(ReviewComment(
+        piece=instagram, version=instagram.versions[-1], author=users["approver"],
+        body="Here it is with our three brand hashtags.", created_at=ago(30),
+        suggestion="Spring drop incoming 🌸 Lighter fits, louder colours. Small batches only, so don't sleep on it. "
+                   "Link in bio. #vibestudio #genz #shipit",
+    ))
     return pieces
+
+
+def _seed_activity(db: Session, ago, users: dict[str, User], workspaces: dict[str, Workspace],
+                   campaigns: dict[str, Campaign], pieces: dict[str, ContentPiece]) -> None:
+    """What the seeded posts would have left behind: notifications, model calls and publish attempts."""
+    spring, campus = campaigns["spring"].id, campaigns["campus"].id
+    notes = [
+        (key, text, link, hours, read)
+        for key in ("approver", "dev")
+        for text, link, hours, read in [
+            ("creator@demo.dev sent the Linkedin post in Spring launch for review",
+             f"/review?post={pieces['linkedin_review'].id}", 5, False),
+            ("maya@demo.dev sent the Instagram post in Back-to-campus for review",
+             f"/review?post={pieces['campus_instagram_review'].id}", 8, key == "dev"),
+        ]
+    ] + [
+        ("creator", "approver@demo.dev requested changes on your Instagram post in Spring launch with a suggested "
+                    "edit: “Too many hashtags for our brand rules; keep it to three.”",
+         f"/campaigns/{spring}?post={pieces['instagram_changes'].id}", 30, False),
+        ("creator", "approver@demo.dev commented on your Linkedin post in Spring launch",
+         f"/campaigns/{spring}?post={pieces['linkedin_review'].id}", 3, False),
+        ("maya", "approver@demo.dev rejected your Facebook post in Back-to-campus: “Uses two banned words and reads "
+                 "like a press release.”", f"/campaigns/{campus}?post={pieces['campus_facebook_rejected'].id}", 26,
+         False),
+        ("maya", "manager@demo.dev assigned you the campaign Back-to-campus", f"/campaigns/{campus}", 20, True),
+        ("maya", "approver@demo.dev approved your Linkedin post in Back-to-campus; it's waiting for a Manager's "
+                 "sign-off", f"/campaigns/{campus}?post={pieces['campus_linkedin_signoff'].id}", 4, False),
+        ("manager", "approver@demo.dev approved the Linkedin post in Back-to-campus. It's ready for your sign-off",
+         f"/review?post={pieces['campus_linkedin_signoff'].id}", 4, False),
+    ]
+    for key, text, link, hours, read in notes:
+        db.add(Notification(user_id=users[key].id, text=text, link=link, created_at=ago(hours), read=read))
+    # Model calls as the offline model answered them (no keys in the demo), spread over the last days.
+    calls = [("vibe", spring, "copilot", 30), ("vibe", spring, "core_message", 70), ("vibe", spring, "variants", 70),
+             ("vibe", campaigns["stories"].id, "core_message", 230), ("vibe", campus, "variants", 10),
+             ("vibe", campus, "copilot", 9), ("harbor", campaigns["winter"].id, "copilot", 40)]
+    for ws, campaign_id, purpose, hours in calls:
+        db.add(LLMCall(workspace_id=workspaces[ws].id, campaign_id=campaign_id, purpose=purpose, provider="fake",
+                       model="offline", prompt_tokens=420, completion_tokens=95, latency_ms=3, created_at=ago(hours)))
+    for key in ("stories_blog_published", "stories_linkedin_published"):
+        piece = pieces[key]
+        db.add(PublishAttempt(piece_id=piece.id, publisher="mock", success=True, response="published (mock)",
+                              attempted_at=piece.scheduled_at))
 
 
 def _seed_invites(db: Session, now: datetime, users: dict[str, User], workspaces: dict[str, Workspace]) -> None:

@@ -2,7 +2,7 @@
 
 Multi-channel content studio: draft once, remix for every channel, review together, schedule.
 
-This is the **M3 build** (Sprint 1): the full frontend, which runs on its own demo data, and the backend API on a real database. Sprint 1 covers sign-in and roles, workspaces and teams, brand kits, campaigns and the copilot, and review decisions. Generation, editing and scheduling are Sprint 2 (M4), which also connects the frontend to the API.
+This is the **M4 build** (Sprint 2): the frontend runs on the backend API and a real database. It covers sign-in and roles, workspaces, teams and invites, brand kits, Manager-led campaigns and the copilot, generation and editing, review with suggested edits and a Manager's sign-off, scheduling, insights and the platform console. A demo mode runs the same interface with no backend.
 
 ## What's in it
 
@@ -11,68 +11,135 @@ This is the **M3 build** (Sprint 1): the full frontend, which runs on its own de
   - A home page per role: the Creator's work and posts needing changes, the Approver's queue with waiting times, the Manager's pipeline, quota, queue and campaigns.
   - New campaign brief, and a campaign studio with a core message, three AI options per channel, edit and refine, regenerate with feedback, brand-kit checks, a channel preview, version history with diffs, a copilot with pinned context, and sending posts for review.
   - Review board with reasons, comments, versions and what changed since the last decision.
-  - Calendar, Insights, Team, workspace Settings, a notifications bell, and the Platform Admin console (reports with CSV export, users, workspaces and quotas, audit log, system health).
+  - Calendar, Insights, Team, workspace Settings, a notifications bell that opens the exact post, an invite link with a `/join` page, and the Platform Admin console, with one page each for reports (with CSV export), users, workspaces and quotas, the audit log and system health.
 - **Backend** (`backend/`): FastAPI, SQLAlchemy and Alembic on SQLite (default) or PostgreSQL. Passwords are Argon2 hashes; sign-in issues short-lived access tokens and single-use refresh tokens. Every route checks the caller's workspace and role on the server. The interactive API reference is at http://localhost:8000/docs while the API runs.
   - On the database: sign-up, sign-in, refresh and sign-out; team members, roles and invites; workspace settings; brand kits with logo files, saved corrections and the brand check; campaign briefs and the brief check; the campaign copilot with pinned facts; generating, editing and refining posts and sending them for review; the review board with decisions, comments and brand flags; and notifications for review requests, decisions and comments.
   - The copilot calls a GenAI model through OpenRouter, Groq or Gemini, in that order, and falls back to an offline model, so it works with no keys (see [AI providers](#ai-providers)).
-  - Still on sample data, scoped to the demo workspace: the calendar and insights. They move onto the database in Sprint 2 (M4).
+  - The calendar and insights read the database. Reach figures (impressions, clicks) are estimates until publishing reports real numbers (M5).
+
+## Set up your machine
+
+You need **Python 3.11 or newer**, **Node.js 20.19 or newer** (or 22.12+), npm and git. Use the block for your system, then follow [Run the app](#run-the-app).
+
+**Windows: use WSL (Ubuntu).** In PowerShell, install WSL once and restart when it asks:
+
+```powershell
+wsl --install -d Ubuntu
+```
+
+Then open the Ubuntu terminal, clone the repository inside your Linux home folder (not under `/mnt/c`, which is slow), and follow the Ubuntu steps below.
+
+**Ubuntu or Debian (also WSL):**
+
+```bash
+sudo apt update
+sudo apt install -y python3 python3-venv python3-pip git curl
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+sudo apt install -y nodejs
+```
+
+**Fedora:**
+
+```bash
+sudo dnf install -y python3 python3-pip git nodejs npm
+```
+
+**macOS** (with [Homebrew](https://brew.sh)):
+
+```bash
+brew install python@3.12 node git
+```
+
+Check the versions:
+
+```bash
+python3 --version
+node --version
+```
 
 ## Run the app
 
-The frontend talks to the real API by default.
+The app runs against the real API and database ("live mode"); this is the main way to run it. From the repository root:
 
-1. Start the API (see [Run the API](#run-the-api) below) and keep it running.
-2. In a second terminal:
+```bash
+scripts/dev.sh
+```
 
-   ```bash
-   cd frontend
-   cp .env.example .env    # VITE_API_BASE points at the API; leave VITE_DEMO_MODE=false
-   npm install
-   npm run dev
-   ```
+The first run creates `backend/.venv`, installs the Python and npm packages, creates the tables (a SQLite file, `backend/vibe.db`) and seeds the demo data. Later runs only apply new migrations. It then starts the API on http://localhost:8000 and the app on http://localhost:5173; **Ctrl+C** stops both.
 
-3. Open http://localhost:5173 and sign in with a demo account below (password `123456`).
+Open http://localhost:5173 and sign in with a demo account below (password `123456`). To empty the database and seed it again:
 
-You stay signed in: when the 30-minute access token runs out, the frontend swaps the refresh token for a new pair and repeats the call.
+```bash
+scripts/dev.sh --reset
+```
 
-## Demo mode (no backend, no login)
+You stay signed in: when the 30-minute access token runs out, the app swaps the refresh token for a new pair and repeats the call.
 
-To see the interface without the API, start the frontend with `VITE_DEMO_MODE=true` (in `frontend/.env`, or `VITE_DEMO_MODE=true npm run dev`). Every API call is then answered in the browser from one shared mock data set (`frontend/src/demo/`).
+### Without the script
 
-It signs you in as the Manager automatically. Use **Viewing as** in the header to switch between Creator, Approver, Manager and Platform Admin; the role rules (no self-approval, reasons on every decision, editing only drafts and returned posts) still apply. Changes you make last until you reload the page.
-
-## Run the API
-
-Needs Python 3.11 or newer. From the `backend` folder:
+In one terminal, start the API:
 
 ```bash
 cd backend
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
-.venv/bin/alembic upgrade head          # create the tables (a SQLite file, backend/vibe.db)
-.venv/bin/python -m app.seed            # add the demo workspaces, people and posts
-.venv/bin/python -m uvicorn app.main:app --port 8000
+.venv/bin/alembic upgrade head
+.venv/bin/python -m app.seed
+.venv/bin/python -m uvicorn app.main:app --reload --port 8000
 ```
 
-Then open http://localhost:8000/docs, sign in with `POST /api/v1/auth/login`, and press **Authorize** with the access token.
+In a second terminal, start the app:
 
-- **Settings:** every setting has a working default. To change one, copy `backend/.env.example` to `backend/.env`. It covers the database, the token secret and lifetimes, CORS, upload limits and the AI providers.
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+The app finds the API at http://localhost:8000 without any settings. To point it elsewhere, copy `frontend/.env.example` to `frontend/.env` and change `VITE_API_BASE`.
+
+On Windows without WSL the venv's programs are in `.venv\Scripts\` instead of `.venv/bin/` (for example `.venv\Scripts\python -m app.seed`), and `scripts/dev.sh` runs in Git Bash.
+
+## Demo mode (no backend, no sign-in)
+
+To show the interface without the API:
+
+```bash
+cd frontend
+npm run dev:demo
+```
+
+Every API call is then answered in the browser from one shared mock data set (`frontend/src/demo/`), which follows the same rules as the API. It signs you in as the Manager. Use **Viewing as** in the header to switch between Creator, Approver, Manager and Platform Admin. Changes last until you reload the page. `npm run build:demo` builds this version into `frontend/dist-demo/`.
+
+## Trying out the API
+
+While the API runs, open http://localhost:8000/docs. Sign in with `POST /api/v1/auth/login` (for example `manager@demo.dev` and `123456`), copy the `access_token` from the response, press **Authorize** and paste it. The token works with or without the `Bearer ` prefix.
+
+- **Settings:** every setting has a working default. To change one, copy `backend/.env.example` to `backend/.env`. It covers the database, the token secret and lifetimes, CORS, upload limits and the AI providers. A relative SQLite path is relative to `backend/`, wherever you start the API from.
 - **PostgreSQL:** set `DATABASE_URL=postgresql+psycopg://user:password@localhost:5432/vibe`, then run the same `alembic` and `app.seed` commands.
 - **Start again:** `python -m app.seed --reset` empties every table and seeds again.
 - **Deploying:** set `APP_ENV=production` and a long `SECRET_KEY`. The API then refuses to start with the development secret or a wildcard CORS origin, and the seed refuses to run.
-- **AI providers:** see [below](#ai-providers).
-- If `python3 -m venv` fails with `ensurepip is not available` (some Ubuntu and Debian installs), install the venv module first with `sudo apt install python3-venv`.
+
+## How a post gets approved
+
+1. A **Manager** briefs a campaign: the brief, the channels, constraints every draft must keep, private notes for the Creator, and who drafts it. Only a Manager creates or deletes campaigns; reassigning a campaign tells the new Creator.
+2. The **Creator** generates drafts, edits them and sends each post for review.
+3. An **Approver** approves, requests changes or rejects, always with a reason. A request for changes, or a comment, can carry a **suggested edit**: the Creator sees the difference and applies it in one click, which saves a new version and tells the reviewer.
+4. An Approver's approval waits for a **Manager's sign-off**. The Manager signs off (or still sends it back or rejects it); a Manager who reviews a post directly signs it off in one step.
+5. The signed-off post is ready to schedule on the calendar.
+
+Every notification opens the exact post it is about. Nobody decides a post they wrote.
 
 Demo accounts (password `123456`):
 
-- `creator@demo.dev` (Creator): writes, edits and submits posts, schedules their own approved posts
-- `approver@demo.dev` (Approver): approves, rejects or requests changes, always with a reason
-- `manager@demo.dev` (Manager): runs the workspace (members, invites, brand and settings) and can also create and approve
+- `creator@demo.dev` (Creator): drafts the campaigns assigned to them, applies suggested edits, sends posts for review and schedules their own signed-off posts
+- `approver@demo.dev` (Approver): approves, rejects or requests changes, always with a reason, and can suggest edits
+- `manager@demo.dev` (Manager): briefs and assigns campaigns, signs off approved posts, and runs the workspace (members, invites, brand and settings)
 - `platform@demo.dev` (Platform Admin): operates the platform; belongs to no workspace and never sees or edits content
 - `maya@demo.dev` and `dev@demo.dev`: a second Creator and Approver in the same workspace
 - `lena@harbor.dev` (Manager) and `omar@harbor.dev` (Creator): a second workspace, Harbor Coffee, for checking that workspaces can't see each other
 
-Nobody approves their own post. Signing up creates a new workspace with you as its Manager.
+Signing up creates a new workspace with you as its Manager. A Manager invites people from **Team**; the invite gives a link (`/join?token=...`) that the new member opens to set a password and join.
 
 ## AI providers
 

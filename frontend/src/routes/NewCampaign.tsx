@@ -11,6 +11,7 @@ import { ErrorNote } from "../components/ui/error";
 import { errMsg } from "../lib/api";
 import { useAuth } from "../lib/auth-context";
 import { CAN_CREATE } from "../lib/roles";
+import { AssignFields } from "../features/studio/AssignFields";
 import { CHANNELS, createCampaign, listBrandKits, type Channel } from "../features/studio/api";
 
 export function NewCampaign() {
@@ -21,8 +22,20 @@ export function NewCampaign() {
   const [form, setForm] = useState({ title: "", brief: "", objectives: "", audience: "", offer: "", cta: "" });
   const [channels, setChannels] = useState<Channel[]>(["linkedin", "instagram"]);
   const [kit, setKit] = useState<string>("");
+  const [creatorId, setCreatorId] = useState("");
+  const [notes, setNotes] = useState("");
+  const [constraints, setConstraints] = useState("");
   const create = useMutation({
-    mutationFn: () => createCampaign({ ...form, channels, brand_kit_id: kit || kits.data?.[0]?.id || null }),
+    mutationFn: () =>
+      createCampaign({
+        ...form,
+        channels,
+        brand_kit_id: kit || kits.data?.[0]?.id || null,
+        creator_id: creatorId || null,
+        notes,
+        // One constraint per line; blank lines are dropped.
+        constraints: constraints.split("\n").map((l) => l.trim()).filter(Boolean),
+      }),
     onSuccess: (c) => {
       qc.invalidateQueries({ queryKey: ["campaigns"] });
       nav(`/campaigns/${c.id}`);
@@ -35,7 +48,7 @@ export function NewCampaign() {
 
   return (
     <Layout>
-      <PageHeader eyebrow="New campaign" title="Write the brief" icon={FilePlus2} />
+      <PageHeader title="Brief a new campaign" icon={FilePlus2} />
       <form
         className="glass grid max-w-3xl gap-4 rounded-3xl p-6"
         onSubmit={(e) => {
@@ -79,6 +92,11 @@ export function NewCampaign() {
             </select>
           </label>
         </div>
+        <label className="grid gap-1.5">
+          <span className="eyebrow">Constraints every draft must keep (one per line)</span>
+          <Textarea rows={2} value={constraints} onChange={(e) => setConstraints(e.target.value)} placeholder={"Mention free returns\nNo delivery dates"} />
+        </label>
+        <AssignFields creatorId={creatorId} notes={notes} onCreator={setCreatorId} onNotes={setNotes} />
         <fieldset>
           <legend className="eyebrow mb-1.5">Channels</legend>
           <div className="flex flex-wrap gap-2">

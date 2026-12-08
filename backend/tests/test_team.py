@@ -30,7 +30,7 @@ def test_members_are_this_workspace_with_their_work(client, auth):
                             "dev@demo.dev"}
     assert members["creator@demo.dev"]["role"] == "creator"
     assert members["creator@demo.dev"]["campaigns"] == 2 and members["creator@demo.dev"]["pieces"] == 8
-    assert members["approver@demo.dev"]["reviews"] == 5 and members["manager@demo.dev"]["reviews"] == 2
+    assert members["approver@demo.dev"]["reviews"] == 6 and members["manager@demo.dev"]["reviews"] == 5
 
 
 def test_overview_counts(client, auth):
@@ -38,7 +38,7 @@ def test_overview_counts(client, auth):
     ov = client.get("/api/v1/team/overview", headers=auth("creator")).json()
     assert ov["members"] == 5 and ov["roles"] == {"creator": 2, "approver": 2, "manager": 1}
     assert ov["pending_invites"] == 1
-    assert ov["posts"] == {"in_review": 2, "approved": 1, "scheduled": 2}
+    assert ov["posts"] == {"in_review": 2, "awaiting_signoff": 1, "approved": 1, "scheduled": 2}
 
 
 def test_activity_is_newest_first(client, auth):

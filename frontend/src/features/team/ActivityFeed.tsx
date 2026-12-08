@@ -10,7 +10,7 @@ export function ActivityFeed({ items }: { items: Activity[] }) {
       {items.map((a) => (
         <motion.li key={a.id} variants={fadeUp} className="glass-strong flex items-start justify-between gap-3 rounded-2xl p-3 text-sm">
           <p className="min-w-0">
-            <span className="font-semibold">{a.actor.split("@")[0]}</span> <span className="text-muted">{a.verb}</span>{" "}
+            <span className="font-semibold">{(a.actor ?? "system").split("@")[0]}</span> <span className="text-muted">{a.verb}</span>{" "}
             <span className="italic">“{a.target}”</span>
           </p>
           <div className="flex shrink-0 items-center gap-2">

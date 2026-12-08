@@ -8,7 +8,9 @@ import { ErrorNote } from "../../components/ui/error";
 import { Input } from "../../components/ui/input";
 import { Textarea } from "../../components/ui/textarea";
 import { errMsg } from "../../lib/api";
-import { CHANNELS, campaignKey, updateCampaign, type BriefFields, type CampaignDetail, type Channel } from "./api";
+import { useAuth } from "../../lib/auth-context";
+import { AssignFields } from "./AssignFields";
+import { CHANNELS, campaignKey, updateCampaign, type BriefFields, type CampaignDetail, type Channel, type ManagerFields } from "./api";
 
 const TEXT_FIELDS = ["title", "brief", "objectives", "audience", "offer", "cta"] as const;
 
@@ -32,11 +34,21 @@ function changesFrom(c: CampaignDetail, form: BriefFields): Partial<BriefFields>
   return changes;
 }
 
-/** Edit a campaign's brief: title, goal, audience, offer, call to action and channels. */
+/**
+ * Edit a campaign's brief: title, goal, audience, offer, call to action and channels.
+ * A Manager also sees who drafts it and the notes for them; only they can change those.
+ */
 export function EditBriefDialog({ campaign, open, onClose }: { campaign: CampaignDetail; open: boolean; onClose: () => void }) {
   const qc = useQueryClient();
+  const { user } = useAuth();
+  const isManager = user?.role === "manager";
   const [form, setForm] = useState<BriefFields>(() => fromCampaign(campaign));
-  const changes = changesFrom(campaign, form);
+  const [creatorId, setCreatorId] = useState(String(campaign.owner_id ?? ""));
+  const [notes, setNotes] = useState(campaign.notes ?? "");
+  const managerChanges: ManagerFields = {};
+  if (isManager && creatorId && creatorId !== String(campaign.owner_id ?? "")) managerChanges.creator_id = creatorId;
+  if (isManager && notes.trim() !== (campaign.notes ?? "")) managerChanges.notes = notes.trim();
+  const changes = { ...changesFrom(campaign, form), ...managerChanges };
   const nothingChanged = Object.keys(changes).length === 0;
 
   const save = useMutation({
@@ -56,7 +68,7 @@ export function EditBriefDialog({ campaign, open, onClose }: { campaign: Campaig
   return (
     <Dialog open={open} onClose={onClose} title="Edit brief" icon={<PencilLine className="h-5 w-5" />}>
       <form
-        className="grid gap-3"
+        className="grid max-h-[75vh] gap-3 overflow-y-auto pr-1"
         onSubmit={(e) => {
           e.preventDefault();
           save.mutate();
@@ -108,6 +120,7 @@ export function EditBriefDialog({ campaign, open, onClose }: { campaign: Campaig
             })}
           </div>
         </fieldset>
+        {isManager && <AssignFields creatorId={creatorId} notes={notes} onCreator={setCreatorId} onNotes={setNotes} />}
         <p className="text-xs text-muted">Changing the brief doesn't rewrite drafts you already have. Regenerate to use it.</p>
         <ErrorNote message={save.error ? errMsg(save.error) : undefined} />
         <div className="flex justify-end gap-2">

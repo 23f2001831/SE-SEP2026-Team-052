@@ -12,6 +12,11 @@ import { ChannelPreview } from "./ChannelPreview";
 import { VersionHistory } from "./VersionHistory";
 import { EDITABLE, editPiece, refinePiece, regeneratePiece, selectOption, submitPiece, type PieceDetail } from "./api";
 import { usePieceAction } from "./usePieceAction";
+import { useAuth } from "../../lib/auth-context";
+import { canDecide, DecisionBar, type DecisionKind } from "../review/DecisionBar";
+import { DecisionDialog } from "../review/DecisionDialog";
+import { Suggestions } from "../review/Suggestions";
+import { handle } from "../../lib/handle";
 
 const REFINEMENTS = [
   { kind: "shorter", label: "shorter" },
@@ -19,10 +24,12 @@ const REFINEMENTS = [
   { kind: "formal", label: "more formal" },
   { kind: "stat", label: "add a stat" },
 ];
-const handle = (email: string) => "@" + email.split("@")[0];
 
 export function PieceEditor({ piece, campaignId, canEdit, brand }: { piece: PieceDetail; campaignId: string; canEdit: boolean; brand: string }) {
+  const { user } = useAuth();
   const editable = canEdit && EDITABLE.includes(piece.status);
+  const decides = canDecide(piece, user);
+  const [deciding, setDeciding] = useState<DecisionKind | null>(null);
   const [draft, setDraft] = useState(piece.body);
   const [seen, setSeen] = useState(piece.current_version);
   const [feedback, setFeedback] = useState("");
@@ -72,6 +79,22 @@ export function PieceEditor({ piece, campaignId, canEdit, brand }: { piece: Piec
       )}
       {piece.status === "in_review" && (
         <p className="mt-3 text-xs text-muted">Waiting for an Approver since {parseDate(piece.submitted_at).toLocaleString()}. Editing is locked while it's in review.</p>
+      )}
+      {piece.status === "awaiting_signoff" && (
+        <p className="mt-3 text-xs font-medium text-grape-700 dark:text-grape-100">Approved by an Approver; waiting for a Manager's sign-off before it can be scheduled.</p>
+      )}
+
+      {decides && (
+        <div className="mt-4 rounded-2xl border-2 border-fg bg-card p-3 shadow-pop-sm">
+          <p className="eyebrow mb-2">{piece.status === "awaiting_signoff" ? "Your sign-off" : "Your review"}</p>
+          <DecisionBar role={user?.role ?? ""} label={`${piece.campaign_title} ${piece.channel} post`} onDecide={setDeciding} />
+        </div>
+      )}
+
+      {piece.comments.some((c) => c.suggestion) && (
+        <div className="mt-4">
+          <Suggestions postId={piece.id} body={piece.body} comments={piece.comments} canApply={editable} />
+        </div>
       )}
 
       {piece.options.length > 1 && (
@@ -172,13 +195,13 @@ export function PieceEditor({ piece, campaignId, canEdit, brand }: { piece: Piec
 
       <div className="mt-4 space-y-3 border-t border-line pt-3">
         <VersionHistory key={piece.current_version} versions={piece.versions} reviewed={reviewed} />
-        {piece.comments.length > 0 && (
+        {piece.comments.some((c) => !c.suggestion) && (
           <div>
             <p className="flex items-center gap-1.5 text-xs font-semibold text-muted">
-              <MessageSquare className="h-3.5 w-3.5" /> reviewer comments ({piece.comments.length})
+              <MessageSquare className="h-3.5 w-3.5" /> reviewer comments ({piece.comments.filter((c) => !c.suggestion).length})
             </p>
             <ul className="mt-1.5 space-y-1.5">
-              {piece.comments.map((c) => (
+              {piece.comments.filter((c) => !c.suggestion).map((c) => (
                 <li key={c.id} className="glass-strong rounded-2xl p-2.5 text-xs">
                   <span className="font-semibold">{handle(c.author)}</span> <span className="text-muted">on v{c.version}</span>
                   <p className="mt-0.5">{c.body}</p>
@@ -188,6 +211,7 @@ export function PieceEditor({ piece, campaignId, canEdit, brand }: { piece: Piec
           </div>
         )}
       </div>
+      <DecisionDialog post={deciding ? piece : null} kind={deciding} onClose={() => setDeciding(null)} />
     </motion.section>
   );
 }

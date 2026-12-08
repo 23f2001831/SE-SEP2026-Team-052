@@ -15,7 +15,7 @@ from app.schemas.review import PostOut
 class CampaignSummaryOut(BaseModel):
     id: int
     workspace_id: int
-    owner_id: int | None
+    owner_id: int | None = Field(description="The Creator who drafts the campaign's posts")
     owner_email: str
     brand_kit_id: int | None
     title: str
@@ -24,6 +24,7 @@ class CampaignSummaryOut(BaseModel):
     audience: str
     offer: str
     cta: str
+    notes: str = Field(description="The Manager's notes for the Creator")
     channels: list[str]
     created_at: datetime
     updated_at: datetime
@@ -52,6 +53,7 @@ def campaign_summary(campaign: Campaign) -> CampaignSummaryOut:
         audience=campaign.audience,
         offer=campaign.offer,
         cta=campaign.cta,
+        notes=campaign.notes,
         channels=list(campaign.channels),
         created_at=campaign.created_at,
         updated_at=campaign.updated_at,
@@ -103,11 +105,15 @@ class CampaignFields(BaseModel):
     audience: str | None = Field(default=None, max_length=1000)
     offer: str | None = Field(default=None, max_length=1000, description="The offer or main message")
     cta: str | None = Field(default=None, max_length=200, description="The call to action")
+    notes: str | None = Field(default=None, max_length=2000,
+                              description="The Manager's notes for the Creator (Managers only)")
+    creator_id: int | None = Field(default=None, description="Who drafts the posts: a Creator or Manager in the "
+                                                             "workspace (Managers only)")
     channels: list[Channel] | None = Field(default=None, max_length=4)
     brand_kit_id: int | None = None
     logo_id: int | None = Field(default=None, description="Which of the brand kit's logos to use")
 
-    @field_validator("title", "brief", "objectives", "audience", "offer", "cta")
+    @field_validator("title", "brief", "objectives", "audience", "offer", "cta", "notes")
     @classmethod
     def strip(cls, value: str | None) -> str | None:
         return value.strip() if isinstance(value, str) else value
@@ -133,6 +139,18 @@ class CampaignIn(CampaignFields):
     title: str = Field(min_length=3, max_length=120)
     brief: str = Field(min_length=1, max_length=4000, description="The goal: what the campaign is about")
     channels: list[Channel] = Field(min_length=1, max_length=4)
+    constraints: list[str] = Field(default_factory=list, max_length=10,
+                                   description="Lines every draft must keep; they start as the campaign's pinned "
+                                               "context, which the Creator can add to in the copilot")
+
+    @field_validator("constraints")
+    @classmethod
+    def clean_constraints(cls, value: list[str]) -> list[str]:
+        lines = [" ".join(line.split()) for line in value]
+        lines = [line for line in lines if line]
+        if any(len(line) < 3 or len(line) > 300 for line in lines):
+            raise ValueError("Each constraint needs 3 to 300 characters")
+        return list(dict.fromkeys(lines))
 
 
 class BriefCheckOut(BaseModel):

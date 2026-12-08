@@ -29,7 +29,7 @@ export function Calendar() {
 
   return (
     <Layout>
-      <PageHeader eyebrow="Calendar" title="Content calendar" icon={CalendarDays}>
+      <PageHeader title="Content calendar" icon={CalendarDays}>
         <div className="flex items-center gap-2">
           <Magnetic>
             <Button variant="outline" size="sm" onClick={() => shift(-1)} aria-label="Previous month">

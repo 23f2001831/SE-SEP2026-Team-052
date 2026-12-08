@@ -31,19 +31,28 @@ _bearer = HTTPBearer(auto_error=False, description="The access_token from /auth/
 DB = Annotated[Session, Depends(get_db)]
 
 
+def _bare(token: str) -> str:
+    """The token itself, also when it was pasted with quotes or with "Bearer " (Swagger adds its own)."""
+    token = token.strip().strip('"').strip()
+    while token[:7].lower() == "bearer ":
+        token = token[7:].strip()
+    return token
+
+
 def get_current_user(
     db: DB, credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)]
 ) -> User:
     if credentials is None:
-        raise HTTPException(401, "Not authenticated", headers={"WWW-Authenticate": "Bearer"})
+        raise HTTPException(401, "Not authenticated: send the access_token from /api/v1/auth/login as "
+                                 "`Authorization: Bearer <token>`", headers={"WWW-Authenticate": "Bearer"})
     try:
-        user_id = decode_access_token(credentials.credentials)
-    except InvalidToken:
-        raise HTTPException(401, "Your session has expired or the token is invalid; sign in again",
-                            headers={"WWW-Authenticate": "Bearer"}) from None
+        user_id = decode_access_token(_bare(credentials.credentials))
+    except InvalidToken as exc:
+        raise HTTPException(401, str(exc), headers={"WWW-Authenticate": "Bearer"}) from None
     user = db.get(User, user_id)
     if user is None:
-        raise HTTPException(401, "Not authenticated", headers={"WWW-Authenticate": "Bearer"})
+        raise HTTPException(401, "This account no longer exists (was the database seeded again?); sign in again",
+                            headers={"WWW-Authenticate": "Bearer"})
     if user.status != "active":
         raise HTTPException(403, "This account is suspended")
     return user

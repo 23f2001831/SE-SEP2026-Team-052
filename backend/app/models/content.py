@@ -18,6 +18,7 @@ CHANNELS = ("blog", "linkedin", "instagram", "facebook")
 PIECE_STATUSES = (
     "draft",
     "in_review",
+    "awaiting_signoff",
     "changes_requested",
     "rejected",
     "approved",
@@ -47,6 +48,8 @@ class Campaign(CreatedAt, Base):
     audience: Mapped[str] = mapped_column(Text, default="")
     offer: Mapped[str] = mapped_column(Text, default="")
     cta: Mapped[str] = mapped_column(String(200), default="")
+    # The Manager's notes for the Creator who drafts the campaign
+    notes: Mapped[str] = mapped_column(Text, default="")
     channels: Mapped[list] = mapped_column(default=list)
     # {"headline": ..., "key_points": [...], "audience": ..., "cta": ...}; set by generation (M4)
     core_message: Mapped[dict | None]
@@ -144,6 +147,10 @@ class ReviewComment(CreatedAt, Base):
     version_id: Mapped[int | None] = mapped_column(ForeignKey("content_versions.id", ondelete="SET NULL"))
     author_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     body: Mapped[str] = mapped_column(Text)
+    # A suggested edit: the whole new text the reviewer proposes, like a suggestion in a code review
+    suggestion: Mapped[str | None] = mapped_column(Text, default=None)
+    # The version number that applied the suggestion, once the author applies it
+    applied_in: Mapped[int | None] = mapped_column(default=None)
 
     piece: Mapped[ContentPiece] = relationship(back_populates="comments")
     version: Mapped[ContentVersion | None] = relationship()

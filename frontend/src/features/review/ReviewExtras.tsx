@@ -9,8 +9,8 @@ import { ago } from "../../lib/time";
 import { DiffView } from "../studio/DiffView";
 import { VersionHistory } from "../studio/VersionHistory";
 import { commentOnPost, type ReviewPost } from "./api";
+import { handle } from "../../lib/handle";
 
-const handle = (email: string) => "@" + email.split("@")[0];
 
 /** Always visible on a card: brand-kit warnings and what changed since the last decision. */
 export function ReviewSignals({ post }: { post: ReviewPost }) {

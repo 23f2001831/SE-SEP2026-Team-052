@@ -3,7 +3,11 @@ import { Navigate } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { useAuth } from "../lib/auth-context";
 
-export function RequireAuth({ children }: { children: ReactNode }) {
+/**
+ * Signed-in pages. The platform admin belongs to no workspace, so workspace pages send them to the
+ * console; a workspace member who opens the console is sent home. (The API refuses both anyway.)
+ */
+export function RequireAuth({ children, platform = false }: { children: ReactNode; platform?: boolean }) {
   const { user, loading } = useAuth();
   if (loading)
     return (
@@ -12,5 +16,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
       </div>
     );
   if (!user) return <Navigate to="/login" replace />;
+  if (user.is_platform_admin && !platform) return <Navigate to="/platform/reports" replace />;
+  if (!user.is_platform_admin && platform) return <Navigate to="/dashboard" replace />;
   return <>{children}</>;
 }

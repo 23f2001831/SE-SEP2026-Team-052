@@ -142,27 +142,38 @@ TAGS: list[dict[str, str]] = [
     {"name": "workspace settings", "description": "Workspace settings and the default brand kit (US10)."},
     {"name": "brand kits", "description": "Brand guidelines, logo files, saved corrections and the brand check "
                                           "(US3, US10, US12)."},
-    {"name": "campaigns", "description": "Campaign briefs and the check for what generation still needs (US1)."},
+    {"name": "campaigns", "description": "Campaign briefs a Manager writes and assigns to a Creator, with "
+                                        "constraints and notes, and the check for what generation still needs "
+                                        "(US1)."},
     {"name": "copilot", "description": "The campaign copilot, pinned facts and the exact context a model is given "
                                        "(US12). Calls the GenAI APIs in x-integrated-apis."},
-    {"name": "generation", "description": "Writing posts: the core message, three options per channel, then select, edit, refine, regenerate and send for review (US2, US4 to US8). Calls the GenAI APIs in x-integrated-apis."},
-    {"name": "review", "description": "The review board: decisions with reasons, comments and brand flags "
-                                      "(US8, US9)."},
-    {"name": "notifications", "description": "The notification bell: review requests, decisions and comments "
-                                             "for the signed-in person (US9)."},
-    {"name": "calendar", "description": "Sample data for the demo workspace until scheduling moves onto the "
-                                        "database in Sprint 2 (M4)."},
-    {"name": "insights", "description": "Sample data for the demo workspace until reporting moves onto the "
-                                        "database in Sprint 2 (M4)."},
+    {"name": "review", "description": "The review board: an Approver's decision, then a Manager's sign-off, each "
+                                      "with a reason; comments, suggested edits and brand flags (US8, US9)."},
+    {"name": "generation", "description": "Writing posts: the core message, three options per channel, then select, "
+                                          "edit, refine, regenerate, apply a reviewer's suggested edit, and send for "
+                                          "review (US2, US4 to US8). Calls the GenAI APIs in x-integrated-apis."},
+    {"name": "calendar", "description": "Scheduled and published posts, and scheduling approved ones. The notable "
+                                        "dates are sample data for the demo workspace."},
+    {"name": "insights", "description": "Output and review figures from the database; reach is estimated until "
+                                        "publishing reports real numbers (M5). Supports the product rather than one "
+                                        "M1 user story (x-supporting)."},
+    {"name": "notifications", "description": "Posts sent to you for review or sign-off, campaigns assigned to you, "
+                                             "and decisions, comments and suggested edits on yours (US8, US9)."},
+    {"name": "platform", "description": "The platform admin's console: accounts, workspaces, quotas, the audit log "
+                                        "and system health, without campaign content (US11)."},
     {"name": "health", "description": "Liveness check."},
 ]
+
+# Where the API runs when started as in the README. Tools that import this
+# document (Swagger Editor, Postman, Insomnia) send requests here.
+SERVERS = [{"url": "http://localhost:8000", "description": "The API on your machine (README: Run the app)"}]
 
 METHODS = ("get", "post", "put", "patch", "delete")
 
 
 def build(app: FastAPI) -> dict:
     schema = get_openapi(title=app.title, version=app.version, description=app.description, routes=app.routes,
-                         tags=TAGS)
+                         tags=TAGS, servers=SERVERS)
     served: dict[str, list[str]] = {story: [] for story in USER_STORIES}
     for path, operations in schema["paths"].items():
         for method in METHODS:

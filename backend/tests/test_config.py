@@ -45,3 +45,13 @@ def test_dotenv_fills_gaps_but_never_overrides(tmp_path, monkeypatch):
     monkeypatch.setenv("IGNORE_DOTENV", "1")  # so load_settings doesn't read the real backend/.env
     settings = config.load_settings()
     assert settings.invite_days == 3 and settings.provider_models["groq"] == "from-shell"
+
+
+def test_relative_sqlite_path_is_inside_backend(monkeypatch, tmp_path):
+    """sqlite:///./vibe.db means backend/vibe.db wherever the command runs, so alembic, the seed and the API agree."""
+    monkeypatch.setenv("IGNORE_DOTENV", "1")
+    monkeypatch.setenv("DATABASE_URL", "sqlite:///./vibe.db")
+    monkeypatch.chdir(tmp_path)
+    assert config.load_settings().database_url == f"sqlite:///{config.BACKEND_DIR / 'vibe.db'}"
+    monkeypatch.setenv("DATABASE_URL", "sqlite://")
+    assert config.load_settings().database_url == "sqlite://"

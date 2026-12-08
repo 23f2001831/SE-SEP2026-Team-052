@@ -15,6 +15,7 @@ import {
   RefreshCw,
   Rocket,
   RotateCcw,
+  Stamp,
   XCircle,
   type LucideIcon,
 } from "lucide-react";
@@ -22,6 +23,7 @@ import {
 const tones: Record<string, { cls: string; icon?: LucideIcon; label?: string }> = {
   draft: { cls: "bg-haze text-muted border-line", icon: PencilLine },
   in_review: { cls: "bg-sky-50 text-sky-700 border-sky/40 dark:text-sky", icon: Eye, label: "in review" },
+  awaiting_signoff: { cls: "bg-grape-50 text-grape-700 border-grape/30 dark:text-grape-100", icon: Stamp, label: "awaiting sign-off" },
   approved: { cls: "bg-lime-50 text-lime-800 border-lime dark:text-lime", icon: CheckCircle2 },
   scheduled: { cls: "bg-grape-50 text-grape-700 border-grape/30 dark:text-grape-100", icon: CalendarClock },
   published: { cls: "bg-ink text-lime border-fg", icon: Rocket },

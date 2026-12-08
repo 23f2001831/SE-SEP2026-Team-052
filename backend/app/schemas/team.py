@@ -33,7 +33,7 @@ class OverviewOut(BaseModel):
     members: int
     roles: dict[str, int]
     pending_invites: int
-    posts: dict[str, int] = Field(description="Posts in review, approved and scheduled")
+    posts: dict[str, int] = Field(description="Posts in review, awaiting sign-off, approved and scheduled")
 
 
 class ActivityOut(BaseModel):

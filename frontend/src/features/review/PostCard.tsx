@@ -3,23 +3,31 @@ import { AnimatePresence, motion } from "motion/react";
 import { ChevronDown, History, UserRound } from "lucide-react";
 import { TiltCard } from "../../components/motion/TiltCard";
 import { Badge } from "../../components/ui/badge";
-import { Button } from "../../components/ui/button";
 import { parseDate, spring } from "../../lib/motion";
-import { ACTION_META } from "./DecisionDialog";
+import { DecisionBar, type DecisionKind } from "./DecisionBar";
 import { ReviewSignals, ReviewThread } from "./ReviewExtras";
-import type { ReviewAction, ReviewPost } from "./api";
+import { Suggestions } from "./Suggestions";
+import type { ReviewPost } from "./api";
+import { handle } from "../../lib/handle";
 
-const ACTIONS: ReviewAction[] = ["approve", "request_changes", "reject"];
 
-function handle(email: string) {
-  return "@" + email.split("@")[0];
-}
-
-export function PostCard({ post, canReview, onDecide }: { post: ReviewPost; canReview: boolean; onDecide: (a: ReviewAction) => void }) {
-  const [open, setOpen] = useState(false);
+export function PostCard({
+  post,
+  role,
+  canReview,
+  highlight,
+  onDecide,
+}: {
+  post: ReviewPost;
+  role: string;
+  canReview: boolean;
+  highlight?: boolean;
+  onDecide: (kind: DecisionKind) => void;
+}) {
+  const [open, setOpen] = useState(!!highlight);
   const historyId = `history-${post.id}`;
   return (
-    <TiltCard className="glass h-full rounded-3xl p-5">
+    <TiltCard className={`glass h-full rounded-3xl p-5 ${highlight ? "ring-4 ring-grape/40" : ""}`}>
       <div className="flex flex-wrap items-center gap-1.5">
         <Badge tone={post.channel} />
         <Badge tone={post.status} />
@@ -31,17 +39,19 @@ export function PostCard({ post, canReview, onDecide }: { post: ReviewPost; canR
         {post.current_version ? ` · v${post.current_version}` : ""}
       </p>
 
-      {canReview && post.status === "in_review" && (
-        <div className="mt-4 flex flex-wrap gap-2">
-          {ACTIONS.map((a) => {
-            const m = ACTION_META[a];
-            const Icon = m.icon;
-            return (
-              <Button key={a} size="sm" variant={m.variant} onClick={() => onDecide(a)} aria-label={`${m.label}: ${post.campaign_title} ${post.channel} post`}>
-                <Icon className="h-3.5 w-3.5" /> {m.label}
-              </Button>
-            );
-          })}
+      {post.status === "awaiting_signoff" && (
+        <p className="mt-3 text-xs font-medium text-grape-700 dark:text-grape-100">Approved by an Approver; waiting for a Manager's sign-off.</p>
+      )}
+
+      {canReview && (
+        <div className="mt-4">
+          <DecisionBar role={role} label={`${post.campaign_title} ${post.channel} post`} onDecide={onDecide} />
+        </div>
+      )}
+
+      {post.comments && post.comments.some((c) => c.suggestion) && (
+        <div className="mt-3">
+          <Suggestions postId={post.id} body={post.body} comments={post.comments} canApply={false} />
         </div>
       )}
 

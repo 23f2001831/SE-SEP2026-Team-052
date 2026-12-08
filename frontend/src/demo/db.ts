@@ -12,6 +12,7 @@ export type Channel = "blog" | "linkedin" | "facebook" | "instagram";
 export type PieceStatus =
   | "draft"
   | "in_review"
+  | "awaiting_signoff"
   | "changes_requested"
   | "rejected"
   | "approved"
@@ -82,6 +83,7 @@ export interface Campaign {
   core_message: CoreMessage | null;
   chat: ChatMessage[];
   pinned: string[];
+  notes?: string; // the Manager's notes for the Creator
   created_at: string;
 }
 export interface Version {
@@ -96,11 +98,13 @@ export interface Comment {
   version: number;
   author: string;
   body: string;
+  suggestion?: string | null; // a suggested edit: the whole new text
+  applied_in?: number | null; // the version that applied it
   at: string;
 }
 export interface Decision {
   action: "approve" | "request_changes" | "reject";
-  status: "approved" | "changes_requested" | "rejected";
+  status: "approved" | "awaiting_signoff" | "changes_requested" | "rejected";
   reason: string;
   by: string;
   at: string;
@@ -157,6 +161,7 @@ export interface Invite {
   role: string;
   invited_by: string;
   status: string;
+  token?: string;
   created_at: string;
 }
 export interface Social {
@@ -384,6 +389,17 @@ function build() {
       ],
       submitted_at: ago(36),
       history: [{ action: "request_changes", status: "changes_requested", reason: "Too many hashtags for our brand rules; keep it to three.", by: "approver@demo.dev", at: ago(30), version: 1 }],
+      comments: [
+        {
+          id: "cm_2",
+          version: 1,
+          author: "approver@demo.dev",
+          body: "Too many hashtags for our brand rules; keep it to three.",
+          suggestion: "Spring drop incoming 🌸 Lighter fits, louder colours. Small batches only, so don't sleep on it. Link in bio. #vibestudio #spring #newdrop",
+          applied_in: null,
+          at: ago(30),
+        },
+      ],
     }),
     piece({
       id: "p_4",
@@ -402,7 +418,10 @@ function build() {
       status: "approved",
       versions: [v(1, "How Acme ships content 3x faster: one brief, every channel, reviews in hours instead of days. Read the full story.", "option 3", C, 90)],
       submitted_at: ago(80),
-      history: [{ action: "approve", status: "approved", reason: "Strong proof point, ship it.", by: "approver@demo.dev", at: ago(70), version: 1 }],
+      history: [
+        { action: "approve", status: "awaiting_signoff", reason: "Strong proof point, ship it.", by: "approver@demo.dev", at: ago(72), version: 1 },
+        { action: "approve", status: "approved", reason: "Signed off.", by: "manager@demo.dev", at: ago(70), version: 1 },
+      ],
     }),
     piece({
       id: "p_6",
@@ -455,6 +474,15 @@ function build() {
       history: [{ action: "approve", status: "approved", reason: "Nice teaser.", by: "approver@demo.dev", at: ago(70), version: 1 }],
       scheduled_at: onDay(6, 10, 30),
     }),
+    piece({
+      id: "p_11",
+      campaign_id: "c_3",
+      channel: "linkedin",
+      status: "awaiting_signoff",
+      versions: [v(1, "Back to campus with Vibe Studio: 20% off for students all week, plus a collab drop with campus clubs. Show your student code at checkout.", "option 1", "maya@demo.dev", 14)],
+      submitted_at: ago(12),
+      history: [{ action: "approve", status: "awaiting_signoff", reason: "Clear offer and on-brand. Over to a Manager.", by: "approver@demo.dev", at: ago(4), version: 1 }],
+    }),
   ];
 
   const events: CalEvent[] = [
@@ -475,16 +503,16 @@ function build() {
     if (p.submitted_at)
       log({ workspace_id: camp.workspace_id, actor: author, verb: "sent for review", target: title, piece_id: p.id, campaign_id: camp.id, channel: p.channel, from_status: "draft", to_status: "in_review", version: p.versions.length, at: p.submitted_at });
     for (const h of p.history)
-      log({ workspace_id: camp.workspace_id, actor: h.by, verb: h.action === "approve" ? "approved" : h.action === "reject" ? "rejected" : "requested changes on", target: title, piece_id: p.id, campaign_id: camp.id, channel: p.channel, from_status: "in_review", to_status: h.status, version: h.version, at: h.at });
+      log({ workspace_id: camp.workspace_id, actor: h.by, verb: h.action === "approve" ? (h.status === "approved" && h.by === "manager@demo.dev" ? "signed off" : "approved") : h.action === "reject" ? "rejected" : "requested changes on", target: title, piece_id: p.id, campaign_id: camp.id, channel: p.channel, from_status: h.status === "approved" && h.by === "manager@demo.dev" && p.history.length > 1 ? "awaiting_signoff" : "in_review", to_status: h.status, version: h.version, at: h.at });
   }
   log({ workspace_id: null, actor: "platform@demo.dev", verb: "suspended workspace", target: "Northwind Outdoors", piece_id: null, campaign_id: null, channel: null, from_status: "active", to_status: "suspended", version: null, at: ago(100) });
   audit.sort((a, b) => b.at.localeCompare(a.at));
 
   const notifications: Notification[] = [
-    { id: "n_1", user_id: "u_1", text: "Approver requested changes on your Instagram post in Spring launch", link: "/campaigns/c_1", read: false, at: ago(30) },
-    { id: "n_2", user_id: "u_1", text: "Approver commented on your LinkedIn post in Spring launch", link: "/review", read: false, at: ago(3) },
-    { id: "n_3", user_id: "u_2", text: "2 posts are waiting for your review", link: "/review", read: false, at: ago(5) },
-    { id: "n_4", user_id: "u_3", text: "2 posts are waiting for review", link: "/review", read: false, at: ago(5) },
+    { id: "n_1", user_id: "u_1", text: "approver@demo.dev requested changes on your Instagram post in Spring launch with a suggested edit", link: "/campaigns/c_1?post=p_3", read: false, at: ago(30) },
+    { id: "n_2", user_id: "u_1", text: "approver@demo.dev commented on your Linkedin post in Spring launch", link: "/campaigns/c_1?post=p_2", read: false, at: ago(3) },
+    { id: "n_3", user_id: "u_2", text: "creator@demo.dev sent the Linkedin post in Spring launch for review", link: "/review?post=p_2", read: false, at: ago(5) },
+    { id: "n_4", user_id: "u_3", text: "approver@demo.dev approved the Linkedin post in Back-to-campus. It's ready for your sign-off", link: "/review?post=p_11", read: false, at: ago(4) },
     { id: "n_5", user_id: "u_3", text: "maya@demo.dev started the Back-to-campus campaign", link: "/campaigns/c_3", read: true, at: ago(20) },
     { id: "n_6", user_id: "u_4", text: "Northwind Outdoors reached its generation quota", link: "/dashboard", read: false, at: ago(100) },
   ];

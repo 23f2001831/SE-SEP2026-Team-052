@@ -5,15 +5,27 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
-ReviewStatus = Literal["in_review", "changes_requested", "approved", "rejected"]
+ReviewStatus = Literal["in_review", "awaiting_signoff", "changes_requested", "approved", "rejected"]
 ReviewAction = Literal["approve", "request_changes", "reject"]
+
+SUGGESTION = Field(default=None, max_length=10000,
+                   description="A suggested edit: the whole new text you propose. The author can apply it in one "
+                               "step, which saves it as a new version.")
+
+
+def _clean_suggestion(value: str | None) -> str | None:
+    if value is None:
+        return None
+    value = value.strip()
+    return value or None
 
 
 class DecisionIn(BaseModel):
     action: ReviewAction
     reason: str = Field(min_length=3, max_length=500, description="Why; shown to the author with the decision")
+    suggestion: str | None = SUGGESTION
 
     @field_validator("reason")
     @classmethod
@@ -23,9 +35,21 @@ class DecisionIn(BaseModel):
             raise ValueError("A reason is required (at least 3 characters)")
         return value
 
+    @field_validator("suggestion")
+    @classmethod
+    def clean_suggestion(cls, value: str | None) -> str | None:
+        return _clean_suggestion(value)
+
+    @model_validator(mode="after")
+    def suggestion_needs_changes(self) -> DecisionIn:
+        if self.suggestion and self.action != "request_changes":
+            raise ValueError("A suggested edit goes with request_changes, since the author has to apply it")
+        return self
+
 
 class CommentIn(BaseModel):
     body: str = Field(min_length=2, max_length=2000)
+    suggestion: str | None = SUGGESTION
 
     @field_validator("body")
     @classmethod
@@ -34,6 +58,11 @@ class CommentIn(BaseModel):
         if len(value) < 2:
             raise ValueError("Write a comment")
         return value
+
+    @field_validator("suggestion")
+    @classmethod
+    def clean_suggestion(cls, value: str | None) -> str | None:
+        return _clean_suggestion(value)
 
 
 class DecisionOut(BaseModel):
@@ -58,6 +87,8 @@ class CommentOut(BaseModel):
     version: int | None = Field(description="The version number the comment was written about")
     author: str | None
     body: str
+    suggestion: str | None = Field(description="A suggested edit: the whole new text the commenter proposes")
+    applied_in: int | None = Field(description="The version number that applied the suggestion, once applied")
     at: datetime
 
 

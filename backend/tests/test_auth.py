@@ -196,3 +196,25 @@ def test_membership_in_two_workspaces_picks_one_with_a_header(client, db, auth, 
     headers["X-Workspace-Id"] = str(refs.workspaces["harbor"])
     titles = {c["title"] for c in client.get("/api/v1/campaigns", headers=headers).json()}
     assert titles == {"Winter blend"}
+
+
+# ---------- pasting tokens (the API reference's Authorize box, Postman, curl) ----------
+
+
+@pytest.mark.parametrize("value", ["Bearer {t}", "Bearer Bearer {t}", 'Bearer "{t}"', "Bearer  bearer {t} "])
+def test_token_pasted_with_a_prefix_or_quotes_still_works(client, refs, value):
+    """Swagger adds "Bearer " itself, so a pasted "Bearer <token>" (or quotes) must not turn into a 401."""
+    token = create_access_token(refs.users["creator"])
+    res = client.get("/api/v1/auth/me", headers={"Authorization": value.format(t=token)})
+    assert res.status_code == 200 and res.json()["email"] == "creator@demo.dev"
+
+
+def test_401_messages_say_what_went_wrong(client, refs):
+    """No token, an expired token and a refresh token each get their own explanation."""
+    assert "Authorization: Bearer" in client.get("/api/v1/auth/me").json()["detail"]
+    old = create_access_token(refs.users["creator"], now=utcnow() - timedelta(hours=2))
+    res = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {old}"})
+    assert res.status_code == 401 and "expired" in res.json()["detail"]
+    login = client.post("/api/v1/auth/login", json={"email": "creator@demo.dev", "password": "123456"}).json()
+    res = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {login['refresh_token']}"})
+    assert res.status_code == 401 and "isn't valid" in res.json()["detail"]
