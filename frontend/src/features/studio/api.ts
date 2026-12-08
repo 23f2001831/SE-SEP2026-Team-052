@@ -1,4 +1,5 @@
-import { api } from "../../lib/api";
+import { api, API_PREFIX } from "../../lib/api";
+import { DEMO_MODE } from "../../demo/config";
 
 export type Channel = "blog" | "linkedin" | "facebook" | "instagram";
 export const CHANNELS: Channel[] = ["blog", "linkedin", "facebook", "instagram"];
@@ -63,6 +64,7 @@ export interface PieceDetail {
   flags: BrandFlag[];
   submitted_at: string;
   scheduled_at: string | null;
+  image_url?: string | null; // the post's picture: an API path (needs the sign-in token) or a data: URL in demo mode
 }
 export type BriefField = "brief" | "objectives" | "audience" | "offer" | "cta";
 /** A brief field the copilot suggests filling from what was said in the chat. */
@@ -151,3 +153,50 @@ export const EDITABLE = ["draft", "changes_requested", "rejected"];
 
 /** The cache key for one campaign. The URL gives the id as text and the API as a number, so always use text. */
 export const campaignKey = (id: string | number) => ["campaign", String(id)];
+
+// ---------- post images ----------
+
+/** An AI picture for the visual editor's background; not saved until the editor uploads the result. */
+export async function imageBackground(id: string, style = "") {
+  try {
+    return (await api.post<Blob>(`/pieces/${id}/image/background`, { style }, { responseType: "blob" })).data;
+  } catch (e) {
+    // The error body came back as a blob too: read it, so errMsg finds the API's message.
+    const res = (e as { response?: { status?: number; data?: unknown } }).response;
+    if (res?.status === 503) throw new Error("AI pictures aren't available right now; a gradient works just as well.");
+    if (res && res.data instanceof Blob) {
+      try {
+        res.data = JSON.parse(await res.data.text());
+      } catch {
+        /* not JSON: keep the generic message */
+      }
+    }
+    throw e;
+  }
+}
+
+/** Save the editor's picture as the post's image. Demo mode keeps it in the browser as a data: URL. */
+export async function uploadImage(id: string, image: Blob) {
+  if (DEMO_MODE) {
+    return (await api.put<PieceDetail>(`/pieces/${id}/image`, { data_url: await asDataUrl(image) })).data;
+  }
+  const form = new FormData();
+  form.append("file", image, "visual.png");
+  return (await api.put<PieceDetail>(`/pieces/${id}/image`, form, { headers: { "Content-Type": "multipart/form-data" } })).data;
+}
+export const removeImage = async (id: string) => (await api.delete<PieceDetail>(`/pieces/${id}/image`)).data;
+
+/** The image's bytes as a blob, sent with the sign-in token (a plain <img src> can't send it). */
+export async function fetchImage(url: string) {
+  const path = url.startsWith(API_PREFIX) ? url.slice(API_PREFIX.length) : url;
+  return (await api.get<Blob>(path, { responseType: "blob" })).data;
+}
+
+function asDataUrl(blob: Blob) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}

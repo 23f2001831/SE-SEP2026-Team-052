@@ -125,6 +125,7 @@ export interface Piece {
   impressions: number;
   clicks: number;
   created_at: string;
+  image_url?: string | null; // a data: URL; demo mode keeps pictures in the browser
 }
 export interface AuditEntry {
   id: string;
