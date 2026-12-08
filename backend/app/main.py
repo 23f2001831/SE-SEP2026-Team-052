@@ -20,6 +20,9 @@ log = logging.getLogger("uvicorn.error")
 @asynccontextmanager
 async def lifespan(api: FastAPI):
     # Tests swap in their own database, so only the real one is checked.
+    if settings.is_production:
+        for warning in settings.warnings():
+            log.warning("Production setting: %s", warning)
     if get_db not in api.dependency_overrides and "users" not in inspect(engine).get_table_names():
         log.error("The database has no tables yet. Run `alembic upgrade head` (and `python -m app.seed` "
                   "for demo data) in the backend folder, then restart.")
@@ -54,6 +57,21 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",  # never guess a response's type (uploaded images, JSON)
+    "X-Frame-Options": "DENY",  # the API is never shown inside a frame
+    "Referrer-Policy": "no-referrer",
+}
+
+
+@app.middleware("http")
+async def security_headers(request, call_next):
+    response = await call_next(request)
+    for name, value in SECURITY_HEADERS.items():
+        response.headers.setdefault(name, value)
+    return response
+
 
 # Every module in app/api/v1 that defines `router` is served, in alphabetical
 # order. Adding an endpoint module needs no change here, so parallel PRs
