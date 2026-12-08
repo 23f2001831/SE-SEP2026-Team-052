@@ -38,7 +38,9 @@ CHANNEL_LOOK = {
 
 
 class ImageError(Exception):
-    pass
+    def __init__(self, message: str, status: int | None = None):
+        super().__init__(message)
+        self.status = status
 
 
 @dataclass
@@ -63,7 +65,7 @@ class CloudflareImageProvider:
         except httpx2.HTTPError as exc:
             raise ImageError(f"cloudflare: {type(exc).__name__}") from exc
         if res.status_code != 200:
-            raise ImageError(f"cloudflare answered {res.status_code}")
+            raise ImageError(f"cloudflare answered {res.status_code}", status=res.status_code)
         try:
             data = base64.b64decode(res.json()["result"]["image"], validate=True)
         except (ValueError, KeyError, TypeError) as exc:
@@ -113,6 +115,9 @@ class ImageGenerator:
                            provider=self.provider.name, model=self.provider.model, latency_ms=_ms(started),
                            success=False, error=str(exc)[:500]))
             db.commit()
+            if exc.status in (401, 403):
+                raise HTTPException(503, "Image generation is not set up: Cloudflare refused CLOUDFLARE_API_TOKEN "
+                                         "(it needs the Workers AI permission)") from exc
             raise HTTPException(502, "The image service could not make a picture; try again shortly") from exc
         db.add(LLMCall(workspace_id=workspace.id, campaign_id=campaign_id, purpose="image",
                        provider=self.provider.name, model=image.model, latency_ms=_ms(started), success=True))
@@ -133,8 +138,25 @@ def directory() -> Path:
     return path
 
 
+MAX_UPLOAD_BYTES = 5 * 1024 * 1024  # a 1080x1080 PNG from the studio's visual editor is well under this
+
+
+def suffix(data: bytes) -> str | None:
+    """".png" or ".jpg" from the file's first bytes; None for anything else."""
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return ".png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return ".jpg"
+    return None
+
+
+def media_type(data_or_suffix: bytes | str) -> str:
+    kind = data_or_suffix if isinstance(data_or_suffix, str) else suffix(data_or_suffix)
+    return "image/png" if kind == ".png" else "image/jpeg"
+
+
 def save(data: bytes) -> str:
-    key = uuid.uuid4().hex + (".png" if data.startswith(b"\x89PNG") else ".jpg")
+    key = uuid.uuid4().hex + (suffix(data) or ".jpg")
     (directory() / key).write_bytes(data)
     return key
 
