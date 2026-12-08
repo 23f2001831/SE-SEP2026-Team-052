@@ -33,7 +33,8 @@ const roleColor: Record<string, string> = {
   platform_admin: "bg-ink dark:bg-white dark:text-ink",
 };
 
-export function Layout({ children }: { children: React.ReactNode }) {
+/** `wide` gives pages with three columns (the campaign studio) more room. */
+export function Layout({ children, wide = false }: { children: React.ReactNode; wide?: boolean }) {
   const { user, logout } = useAuth();
   const nav = useNavigate();
   return (
@@ -42,7 +43,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <Blobs />
       </div>
       <header className="glass sticky top-0 z-40 border-x-0 border-t-0">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 md:flex-nowrap">
+        <div className={`mx-auto flex flex-wrap items-center justify-between gap-3 px-4 py-3 md:flex-nowrap ${wide ? "max-w-[90rem]" : "max-w-6xl"}`}>
           <Link to={user?.is_platform_admin ? "/platform/reports" : "/dashboard"} aria-label="Home">
             <Logo />
           </Link>
@@ -105,7 +106,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-        className="mx-auto max-w-6xl px-4 py-8"
+        className={`mx-auto px-4 py-8 ${wide ? "max-w-[90rem]" : "max-w-6xl"}`}
       >
         {children}
       </motion.main>

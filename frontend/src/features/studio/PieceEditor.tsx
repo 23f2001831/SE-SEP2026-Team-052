@@ -10,7 +10,7 @@ import { errMsg } from "../../lib/api";
 import { parseDate } from "../../lib/motion";
 import { ChannelPreview } from "./ChannelPreview";
 import { VersionHistory } from "./VersionHistory";
-import { EDITABLE, editPiece, refinePiece, regeneratePiece, selectOption, submitPiece, type CampaignDetail, type PieceDetail } from "./api";
+import { addComment, EDITABLE, editPiece, refinePiece, regeneratePiece, selectOption, submitPiece, type CampaignDetail, type PieceDetail } from "./api";
 import { PostVisual } from "./PostVisual";
 import { useImageSrc } from "./useImageSrc";
 import { usePieceAction } from "./usePieceAction";
@@ -89,6 +89,8 @@ export function PieceEditor({ piece, campaign }: { piece: PieceDetail; campaign:
       {piece.status === "awaiting_signoff" && (
         <p className="mt-3 text-xs font-medium text-grape-700 dark:text-grape-100">Approved by an Approver; waiting for a Manager's sign-off before it can be scheduled.</p>
       )}
+
+      <CommentThread piece={piece} campaignId={campaignId} />
 
       {decides && (
         <div className="mt-4 rounded-2xl border-2 border-fg bg-card p-3 shadow-pop-sm">
@@ -205,23 +207,46 @@ export function PieceEditor({ piece, campaign }: { piece: PieceDetail; campaign:
 
       <div className="mt-4 space-y-3 border-t border-line pt-3">
         <VersionHistory key={piece.current_version} versions={piece.versions} reviewed={reviewed} />
-        {piece.comments.some((c) => !c.suggestion) && (
-          <div>
-            <p className="flex items-center gap-1.5 text-xs font-semibold text-muted">
-              <MessageSquare className="h-3.5 w-3.5" /> reviewer comments ({piece.comments.filter((c) => !c.suggestion).length})
-            </p>
-            <ul className="mt-1.5 space-y-1.5">
-              {piece.comments.filter((c) => !c.suggestion).map((c) => (
-                <li key={c.id} className="glass-strong rounded-2xl p-2.5 text-xs">
-                  <span className="font-semibold">{handle(c.author)}</span> <span className="text-muted">on v{c.version}</span>
-                  <p className="mt-0.5">{c.body}</p>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
       </div>
       <DecisionDialog post={deciding ? piece : null} kind={deciding} onClose={() => setDeciding(null)} />
     </motion.section>
+  );
+}
+
+/** Reviewers' comments on the post, newest last, and a box to answer them (any member can comment). */
+function CommentThread({ piece, campaignId }: { piece: PieceDetail; campaignId: string }) {
+  const [text, setText] = useState("");
+  const send = usePieceAction(campaignId, (body: string) => addComment(piece.id, body));
+  const comments = piece.comments.filter((c) => !c.suggestion);
+  if (comments.length === 0 && piece.status === "draft") return null;
+  return (
+    <div className="mt-3 rounded-2xl border-2 border-line p-3">
+      <p className="flex items-center gap-1.5 text-xs font-semibold text-muted">
+        <MessageSquare className="h-3.5 w-3.5" /> comments ({comments.length})
+      </p>
+      {comments.length > 0 && (
+        <ul className="mt-1.5 space-y-1.5">
+          {comments.map((c) => (
+            <li key={c.id} className="glass-strong rounded-2xl p-2.5 text-xs">
+              <span className="font-semibold">{handle(c.author)}</span> <span className="text-muted">on v{c.version}</span>
+              <p className="mt-0.5 whitespace-pre-wrap">{c.body}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form
+        className="mt-2 flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (text.trim()) send.mutate(text.trim(), { onSuccess: () => setText("") });
+        }}
+      >
+        <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Reply to the reviewers" aria-label="Comment on this post" maxLength={2000} />
+        <Button type="submit" size="sm" variant="outline" loading={send.isPending} disabled={!text.trim()} className="shrink-0">
+          reply
+        </Button>
+      </form>
+      <ErrorNote message={send.error ? errMsg(send.error) : undefined} />
+    </div>
   );
 }
