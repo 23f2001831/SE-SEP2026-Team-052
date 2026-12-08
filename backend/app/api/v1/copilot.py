@@ -15,7 +15,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 
-from app.core.deps import DB, Actor, Member, campaign_in_workspace, can_edit_campaign
+from app.core.deps import DB, Actor, AILimit, Member, campaign_in_workspace, can_edit_campaign
 from app.core.errors import errors
 from app.models import Campaign, ChatMessage, ContentPiece, LLMCall, User
 from app.schemas.campaigns import preview
@@ -158,6 +158,7 @@ def get_chat(campaign_id: int, actor: Member, db: DB):
     summary="Ask the copilot about the brief (the campaign's Creator or a Manager)",
     description="Calls the first available model provider (OpenRouter, then Groq, then Gemini; an offline model "
                 "answers if none works). Uses one of the workspace's generations; 429 when the quota is used up.",
+    dependencies=[AILimit],
 )
 def chat(campaign_id: int, body: ChatIn, actor: Member, db: DB, llm: Annotated[LLMRouter, Depends(get_llm)]):
     campaign = _editable(db, actor, campaign_id)

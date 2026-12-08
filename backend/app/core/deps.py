@@ -22,6 +22,8 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
+from app.core.rate_limit import RequestLimiter
 from app.core.security import InvalidToken, decode_access_token
 from app.db import get_db
 from app.models import Campaign, ContentPiece, Membership, User, Workspace
@@ -150,3 +152,19 @@ def piece_in_workspace(db: Session, actor: Actor, piece_id: int) -> ContentPiece
 def can_edit_campaign(actor: Actor, campaign: Campaign) -> bool:
     """Managers edit every campaign in their workspace; creators edit their own."""
     return actor.role == "manager" or (actor.role == "creator" and campaign.owner_id == actor.id)
+
+
+# ---------- AI requests ----------
+
+ai_requests = RequestLimiter(settings.ai_requests_per_minute, window=60)
+
+
+def limit_ai_requests(user: CurrentUser) -> None:
+    """429 with Retry-After when this person has made AI_REQUESTS_PER_MINUTE AI requests in the last minute."""
+    wait = ai_requests.hit(f"user:{user.id}")
+    if wait:
+        raise HTTPException(429, f"Too many AI requests; try again in {wait} seconds",
+                            headers={"Retry-After": str(wait)})
+
+
+AILimit = Depends(limit_ai_requests)

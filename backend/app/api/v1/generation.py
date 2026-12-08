@@ -22,7 +22,7 @@ from sqlalchemy import select
 
 from app.api.v1.campaigns import brief_check, campaign_out
 from app.api.v1.review import ACTION_OF_VERB, posts_out
-from app.core.deps import DB, Actor, Member, campaign_in_workspace, can_edit_campaign, piece_in_workspace
+from app.core.deps import DB, Actor, AILimit, Member, campaign_in_workspace, can_edit_campaign, piece_in_workspace
 from app.core.errors import errors
 from app.models import AuditLog, Campaign, ContentPiece, ContentVersion, utcnow
 from app.schemas.campaigns import CampaignOut, preview
@@ -88,6 +88,7 @@ def _current_body(piece: ContentPiece) -> str:
     description="Needs a complete brief (422 lists what is missing). New channels get a draft; drafts and posts "
                 "sent back get new options and a new version; posts in review or later are left alone. "
                 "Uses two of the workspace's generations (429 when they run out).",
+    dependencies=[AILimit],
 )
 def generate(campaign_id: int, actor: Member, db: DB, llm: LLM):
     campaign = _editable_campaign(db, actor, campaign_id)
@@ -195,6 +196,7 @@ def apply_suggestion(piece_id: int, comment_id: int, actor: Member, db: DB):
     "/pieces/{piece_id}/refine", response_model=PostOut, responses=errors(401, 403, 404, 409, 429),
     openapi_extra={"x-user-stories": ["US5"], "x-integrated-apis": ["OpenRouter", "Groq", "Gemini"]},
     summary="Rewrite the post one way: shorter, punchier, more formal or with a stat",
+    dependencies=[AILimit],
 )
 def refine(piece_id: int, body: RefineIn, actor: Member, db: DB, llm: LLM):
     piece = _editable_piece(db, actor, piece_id)
@@ -208,6 +210,7 @@ def refine(piece_id: int, body: RefineIn, actor: Member, db: DB, llm: LLM):
     openapi_extra={"x-user-stories": ["US5"], "x-integrated-apis": ["OpenRouter", "Groq", "Gemini"]},
     summary="New options for this post only, optionally following feedback",
     description="The other channels' posts don't change. The first new option becomes a new version.",
+    dependencies=[AILimit],
 )
 def regenerate(piece_id: int, body: RegenerateIn, actor: Member, db: DB, llm: LLM):
     piece = _editable_piece(db, actor, piece_id)
@@ -253,6 +256,7 @@ def submit(piece_id: int, actor: Member, db: DB):
     summary="Generate (or replace) the post's image from the brief and the post's text",
     description="Uses FLUX.1 schnell on Cloudflare Workers AI and one of the workspace's generations. "
                 "503 when the server has no Cloudflare keys; 502 when the image service fails.",
+    dependencies=[AILimit],
 )
 def generate_image(piece_id: int, body: ImageIn, actor: Member, db: DB, images: Images):
     piece = _editable_piece(db, actor, piece_id)
