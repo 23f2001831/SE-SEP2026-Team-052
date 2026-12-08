@@ -44,6 +44,7 @@ export interface ReviewPost {
   versions?: ReviewVersion[];
   comments?: ReviewComment[];
   flags?: { kind: string; message: string }[];
+  image_url?: string | null;
 }
 
 export const REVIEW_STATUSES: ReviewStatus[] = ["in_review", "awaiting_signoff", "changes_requested", "approved", "rejected"];

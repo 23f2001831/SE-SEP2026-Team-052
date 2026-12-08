@@ -9,6 +9,7 @@ import { ReviewSignals, ReviewThread } from "./ReviewExtras";
 import { Suggestions } from "./Suggestions";
 import type { ReviewPost } from "./api";
 import { handle } from "../../lib/handle";
+import { useImageSrc } from "../studio/useImageSrc";
 
 
 export function PostCard({
@@ -26,6 +27,7 @@ export function PostCard({
 }) {
   const [open, setOpen] = useState(!!highlight);
   const historyId = `history-${post.id}`;
+  const image = useImageSrc(post.image_url);
   return (
     <TiltCard className={`glass h-full rounded-3xl p-5 ${highlight ? "ring-4 ring-grape/40" : ""}`}>
       <div className="flex flex-wrap items-center gap-1.5">
@@ -33,6 +35,7 @@ export function PostCard({
         <Badge tone={post.status} />
       </div>
       <h2 className="mt-3 font-display text-lg font-bold">{post.campaign_title}</h2>
+      {image && <img src={image} alt={`Visual for the ${post.channel} post`} className="mt-2 w-full rounded-2xl border-2 border-line" />}
       <p className="mt-1 line-clamp-4 whitespace-pre-line text-sm">{post.body}</p>
       <p className="mt-3 flex items-center gap-1.5 text-xs text-muted">
         <UserRound className="h-3.5 w-3.5" /> {handle(post.author)} · submitted {parseDate(post.submitted_at).toLocaleDateString()}

@@ -179,6 +179,7 @@ const pieceOut = (p: Piece) => {
     flags: brandCheck(current(p).body, p.channel, kitOf(c)),
     submitted_at: p.submitted_at ?? p.created_at,
     scheduled_at: p.scheduled_at,
+    image_url: p.image_url ?? null,
     created_at: p.created_at,
   };
 };
@@ -430,6 +431,28 @@ route("POST", "/pieces/:id/regenerate", (ctx) => {
   p.options = options(c, p.channel, kitOf(c), p.versions.length);
   p.selected_option = 0;
   addVersion(u, p, p.options[0], feedback ? "regenerated with feedback" : "regenerated");
+  return pieceOut(p);
+});
+// Post visuals. Demo mode has no image model, so the editor's gradient is the only background.
+route("POST", "/pieces/:id/image/background", (ctx) => {
+  const u = member(ctx);
+  editable(u, findPiece(u, ctx.params.id));
+  throw new HttpError(503, "AI pictures need the API server");
+});
+route("PUT", "/pieces/:id/image", (ctx) => {
+  const u = member(ctx);
+  const p = findPiece(u, ctx.params.id);
+  editable(u, p);
+  const url = String(ctx.body.data_url || "");
+  if (!/^data:image\/(png|jpeg);base64,/.test(url)) throw new HttpError(415, "Upload a PNG or JPEG image");
+  p.image_url = url;
+  return pieceOut(p);
+});
+route("DELETE", "/pieces/:id/image", (ctx) => {
+  const u = member(ctx);
+  const p = findPiece(u, ctx.params.id);
+  editable(u, p);
+  p.image_url = null;
   return pieceOut(p);
 });
 route("POST", "/pieces/:id/submit", (ctx) => {

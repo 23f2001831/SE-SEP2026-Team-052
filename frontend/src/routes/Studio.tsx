@@ -158,7 +158,7 @@ export function Studio() {
                       );
                     })}
                   </div>
-                  {active && <PieceEditor key={active.id} piece={active} campaignId={c.id} canEdit={c.can_edit} brand={c.brand_kit?.name ?? ""} />}
+                  {active && <PieceEditor key={active.id} piece={active} campaign={c} />}
                 </div>
               )}
             </div>
