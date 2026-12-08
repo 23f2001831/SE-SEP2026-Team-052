@@ -77,9 +77,10 @@ def test_document_names_the_local_server():
 
 def test_genai_default_models_match_the_settings():
     """Each GenAI API's default model in the document is the one the backend calls when no *_MODEL is set."""
-    models = config.load_settings().provider_models
+    settings = config.load_settings()
+    models = {**settings.provider_models, "cloudflare workers ai": settings.image_model}
     assert {api["name"].lower(): api["default_model"] for api in INTEGRATED_APIS} == {
-        name: models[name] for name in ("openrouter", "groq", "gemini")}
+        name: models[name] for name in ("openrouter", "groq", "gemini", "cloudflare workers ai")}
 
 
 def test_yaml_file_is_up_to_date():

@@ -100,6 +100,12 @@ class Settings:
     llm_timeout_seconds: int
     provider_keys: dict[str, str] = field(default_factory=dict)
     provider_models: dict[str, str] = field(default_factory=dict)
+    # Every model to rotate through per provider; provider_models holds the first of each.
+    provider_model_lists: dict[str, list[str]] = field(default_factory=dict)
+    cloudflare_account_id: str = ""
+    cloudflare_api_token: str = ""
+    image_model: str = "@cf/black-forest-labs/flux-1-schnell"
+    image_timeout_seconds: int = 60
 
     @property
     def is_production(self) -> bool:
@@ -115,8 +121,34 @@ class Settings:
         return found
 
 
+# Free models per provider, rotated so no single model's rate limit stops the app. Override with
+# <PROVIDER>_MODELS (comma-separated) or <PROVIDER>_MODEL (just one). The OpenRouter list is the live
+# ":free" catalog of December 2026 (https://openrouter.ai/api/v1/models); free models come and go, and a
+# model that answers 404 is set aside for an hour, so a stale entry costs one failed call.
+DEFAULT_MODELS = {
+    "openrouter": "nvidia/nemotron-3.5-lightning:free,google/gemma-4-31b-it:free,"
+                  "nvidia/nemotron-3-ultra-550b-a55b:free,google/gemma-4-26b-a4b-it:free",
+    "groq": "openai/gpt-oss-20b,llama-3.3-70b-versatile",
+    "gemini": "gemini-3.6-flash",
+    "cerebras": "gpt-oss-120b",
+    "mistral": "mistral-small-latest",
+}
+
+
+def _models(name: str) -> list[str]:
+    """<PROVIDER>_MODELS when set; otherwise the defaults, with <PROVIDER>_MODEL (an older .env's single
+    model) moved to the front."""
+    prefix = name.upper()
+    defaults = _list(f"{prefix}_MODELS", DEFAULT_MODELS[name])
+    first = _str(f"{prefix}_MODEL", "")
+    if (os.getenv(f"{prefix}_MODELS") or "").strip() or not first:
+        return defaults
+    return [first, *(m for m in defaults if m != first)]
+
+
 def load_settings() -> Settings:
     _load_dotenv(BACKEND_DIR / ".env")
+    model_lists = {name: _models(name) for name in DEFAULT_MODELS}
     settings = Settings(
         app_env=_str("APP_ENV", "development").lower(),
         database_url=_anchored(database_url(_str("DATABASE_URL", f"sqlite:///{BACKEND_DIR / 'vibe.db'}"))),
@@ -128,20 +160,18 @@ def load_settings() -> Settings:
                                             "http://127.0.0.1:8000"),
         upload_dir=BACKEND_DIR / _str("UPLOAD_DIR", "uploads"),
         max_logo_bytes=_int("MAX_LOGO_BYTES", 2 * 1024 * 1024),
-        # Tried in this order; providers without an API key are skipped, and
-        # "fake" (offline, deterministic) always answers last.
-        llm_providers=_list("LLM_PROVIDERS", "openrouter,groq,gemini"),
+        # Every model of these providers takes turns answering; providers without an API key are
+        # skipped, and "fake" (offline, deterministic) answers only when none of them can.
+        llm_providers=_list("LLM_PROVIDERS", "openrouter,groq,gemini,cerebras,mistral"),
         llm_timeout_seconds=_int("LLM_TIMEOUT_SECONDS", 30),
-        provider_keys={
-            "openrouter": _str("OPENROUTER_API_KEY", ""),
-            "groq": _str("GROQ_API_KEY", ""),
-            "gemini": _str("GEMINI_API_KEY", ""),
-        },
-        provider_models={
-            "openrouter": _str("OPENROUTER_MODEL", "meta-llama/llama-3.3-70b-instruct:free"),
-            "groq": _str("GROQ_MODEL", "openai/gpt-oss-20b"),
-            "gemini": _str("GEMINI_MODEL", "gemini-3.6-flash"),
-        },
+        provider_keys={name: _str(f"{name.upper()}_API_KEY", "") for name in DEFAULT_MODELS},
+        provider_models={name: models[0] for name, models in model_lists.items()},
+        provider_model_lists=model_lists,
+        # Post images: Cloudflare Workers AI. Without both values, image generation answers 503.
+        cloudflare_account_id=_str("CLOUDFLARE_ACCOUNT_ID", ""),
+        cloudflare_api_token=_str("CLOUDFLARE_API_TOKEN", ""),
+        image_model=_str("IMAGE_MODEL", "@cf/black-forest-labs/flux-1-schnell"),
+        image_timeout_seconds=_int("IMAGE_TIMEOUT_SECONDS", 60),
     )
     if settings.is_production and settings.problems():
         raise RuntimeError("Refusing to start in production: " + "; ".join(settings.problems()))

@@ -14,7 +14,7 @@ This is the **M4 build** (Sprint 2): the frontend runs on the backend API and a 
   - Calendar, Insights, Team, workspace Settings, a notifications bell that opens the exact post, an invite link with a `/join` page, and the Platform Admin console, with one page each for reports (with CSV export), users, workspaces and quotas, the audit log and system health.
 - **Backend** (`backend/`): FastAPI, SQLAlchemy and Alembic on SQLite (default) or PostgreSQL. Passwords are Argon2 hashes; sign-in issues short-lived access tokens and single-use refresh tokens. Every route checks the caller's workspace and role on the server. The interactive API reference is at http://localhost:8000/docs while the API runs.
   - On the database: sign-up, sign-in, refresh and sign-out; team members, roles and invites; workspace settings; brand kits with logo files, saved corrections and the brand check; campaign briefs and the brief check; the campaign copilot with pinned facts; generating, editing and refining posts and sending them for review; the review board with decisions, comments and brand flags; and notifications for review requests, decisions and comments.
-  - The copilot calls a GenAI model through OpenRouter, Groq or Gemini, in that order, and falls back to an offline model, so it works with no keys (see [AI providers](#ai-providers)).
+  - The copilot and generation take turns over several free models (OpenRouter, Groq, Gemini, Cerebras, Mistral), so one model's rate limit doesn't stop them, and fall back to an offline writer, so they work with no keys (see [AI providers](#ai-providers)).
   - The calendar and insights read the database. Reach figures (impressions, clicks) are estimates until publishing reports real numbers (M5).
 
 ## Set up your machine
@@ -143,15 +143,19 @@ Signing up creates a new workspace with you as its Manager. A Manager invites pe
 
 ## AI providers
 
-The campaign copilot (`POST /api/v1/campaigns/{campaign_id}/chat`) and post generation ask a language model. Generation has two stages: `POST /api/v1/campaigns/{campaign_id}/generate` first writes a core message from the brief, then three options for each channel from that core message, within each channel's length and hashtag limits. In the studio a post can then be switched to another option, edited, refined (shorter, punchier, more formal, add a stat), regenerated with feedback, and sent for review (`/api/v1/pieces/{piece_id}/...`); every change is a new version. Providers are tried in the order of `LLM_PROVIDERS` in `backend/.env`: OpenRouter, then Groq, then Gemini. One without an API key is skipped; one that fails is set aside for a minute and the next is tried. An offline model always answers last, and generation then builds simple drafts from the brief, so the copilot, generation, the tests and the demo work with no keys at all. Every call is logged with its provider, tokens and time, and uses one of the workspace's generations; the API answers 429 when the quota is used up.
+The campaign copilot (`POST /api/v1/campaigns/{campaign_id}/chat`) and post generation ask a language model. Generation has two stages: `POST /api/v1/campaigns/{campaign_id}/generate` first writes a core message from the brief, then three options for each channel from that core message, within each channel's length and hashtag limits. In the studio a post can then be switched to another option, edited, refined (shorter, punchier, more formal, add a stat), regenerated with feedback, and sent for review (`/api/v1/pieces/{piece_id}/...`); every change is a new version. Every model of every provider in `LLM_PROVIDERS` that has an API key is one slot, and the slots take turns: each call starts at the next one, so calls spread over the free models' rate limits. A slot that fails is set aside (as long as a 429's `Retry-After` asks, an hour when the model no longer exists, a minute otherwise) and the next is tried. Each OpenRouter request also names two more free models in its `models` list, so OpenRouter falls back between them itself. When no slot answers, an offline writer replies and generation builds simple drafts from the brief, so the copilot, generation, the tests and the demo work with no keys at all; the offline answer doesn't use a generation. Every call is logged with its provider, model, tokens and time; the API answers 429 when the workspace's quota is used up.
 
-To use a real model, put at least one key in `backend/.env` (`OPENROUTER_API_KEY`, `GROQ_API_KEY` or `GEMINI_API_KEY`) and restart the API. The default models are below; change one with `OPENROUTER_MODEL`, `GROQ_MODEL` or `GEMINI_MODEL`.
+To use real models, put at least one key in `backend/.env` and restart the API. One free OpenRouter key is enough for four models. Change a provider's list with `<PROVIDER>_MODELS` (comma-separated); an older `.env`'s single `<PROVIDER>_MODEL` goes first, before the defaults.
 
-| Provider | Default model |
-|---|---|
-| OpenRouter | `meta-llama/llama-3.3-70b-instruct:free` |
-| Groq | `openai/gpt-oss-20b` |
-| Gemini | `gemini-3.6-flash` |
+| Provider | Key | Default models (free) |
+|---|---|---|
+| OpenRouter | `OPENROUTER_API_KEY` ([openrouter.ai/keys](https://openrouter.ai/keys)) | `nvidia/nemotron-3.5-lightning:free`, `google/gemma-4-31b-it:free`, `nvidia/nemotron-3-ultra-550b-a55b:free`, `google/gemma-4-26b-a4b-it:free` |
+| Groq | `GROQ_API_KEY` ([console.groq.com](https://console.groq.com/keys)) | `openai/gpt-oss-20b`, `llama-3.3-70b-versatile` |
+| Gemini | `GEMINI_API_KEY` ([aistudio.google.com](https://aistudio.google.com/apikey)) | `gemini-3.6-flash` |
+| Cerebras | `CEREBRAS_API_KEY` ([cloud.cerebras.ai](https://cloud.cerebras.ai)) | `gpt-oss-120b` |
+| Mistral | `MISTRAL_API_KEY` ([console.mistral.ai](https://console.mistral.ai)) | `mistral-small-latest` |
+
+Free models come and go. The live list of OpenRouter's is at `https://openrouter.ai/api/v1/models` (ids ending in `:free`).
 
 ## API document
 

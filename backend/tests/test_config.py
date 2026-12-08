@@ -55,3 +55,16 @@ def test_relative_sqlite_path_is_inside_backend(monkeypatch, tmp_path):
     assert config.load_settings().database_url == f"sqlite:///{config.BACKEND_DIR / 'vibe.db'}"
     monkeypatch.setenv("DATABASE_URL", "sqlite://")
     assert config.load_settings().database_url == "sqlite://"
+
+
+def test_each_provider_rotates_through_several_models(monkeypatch):
+    """<PROVIDER>_MODELS lists the models in turn; a single <PROVIDER>_MODEL goes first, before the defaults."""
+    monkeypatch.setenv("IGNORE_DOTENV", "1")
+    monkeypatch.setenv("OPENROUTER_MODELS", "a:free, b:free")
+    monkeypatch.setenv("GROQ_MODEL", "my-model")
+    monkeypatch.delenv("GROQ_MODELS", raising=False)
+    settings = config.load_settings()
+    assert settings.provider_model_lists["openrouter"] == ["a:free", "b:free"]
+    assert settings.provider_models["openrouter"] == "a:free"
+    groq = settings.provider_model_lists["groq"]
+    assert groq[0] == "my-model" and len(groq) > 1 and len(set(groq)) == len(groq)
