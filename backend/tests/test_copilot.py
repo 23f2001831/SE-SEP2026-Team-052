@@ -8,7 +8,7 @@ import httpx2
 import pytest
 from sqlalchemy import select
 
-from app.api.v1.copilot import split_suggestions
+from app.api.v1.copilot import draft_request, split_suggestions
 from app.main import app
 from app.models import BrandCorrection, BrandKit, Campaign, LLMCall, Workspace
 from app.services import campaign_context
@@ -309,6 +309,35 @@ def test_a_draft_request_with_no_quota_left_is_answered_in_the_chat(client, db, 
     res = chat(client, auth("creator"), campaign["id"], "Draft an Instagram caption")
     assert res.status_code == 200 and res.json()["drafted"] == []
     assert "quota" in res.json()["messages"][-1]["content"]
+
+
+@pytest.mark.parametrize("message, channels", [
+    ("Write a LinkedIn post about the launch", ["linkedin"]),
+    ("Can you draft posts for every channel?", ["linkedin", "instagram"]),
+    ("Please create an Instagram caption", ["instagram"]),
+    ("Can you make the copy shorter?", None),
+    ("What content should we create for students?", None),
+    ("Don't write any posts yet, just help with the audience", None),
+    ("Should the blog post mention the price?", None),
+    ("Before you write anything, is the offer clear?", None),
+    ("Make the LinkedIn post more formal", None),
+    ("The post should make people curious", None),
+])
+def test_draft_requests_are_told_apart_from_questions_and_edits(message, channels):
+    campaign = Campaign(title="t", brief="b", channels=["linkedin", "instagram"])
+    assert draft_request(message, campaign) == channels
+
+
+def test_follow_up_questions_see_the_drafted_posts(client, auth, refs, offline_llm):
+    """After drafting, a question about the posts reaches the model with the posts' text in the prompt."""
+    campaign = ready_campaign(client, auth, refs)
+    chat(client, auth("creator"), campaign["id"], "Write a LinkedIn post")
+    sent: list = []
+    offline_llm.providers = [fake_api(200, calls=sent)]
+    res = chat(client, auth("creator"), campaign["id"], "Why did you open the LinkedIn post that way?")
+    assert res.json()["drafted"] == []
+    system = sent[0]["messages"][0]["content"]
+    assert "Current posts:" in system and "- LinkedIn (draft):" in system
 
 
 def test_ordinary_questions_are_not_draft_requests(client, auth, refs):
