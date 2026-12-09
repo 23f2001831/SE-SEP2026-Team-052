@@ -16,7 +16,9 @@ def _not_bool(value: object) -> object:
     return value
 
 
-# Numeric strings such as "5" are still accepted: the frontend sends ids picked in a <select> as text.
-WholeNumber = Annotated[int, BeforeValidator(_not_bool)]
-DatabaseId = Annotated[WholeNumber, Field(ge=1, le=MAX_DATABASE_ID)]
+# Put NotBool after any Field limits: placed before them, OpenAPI shows the limits as ge/le, which JSON Schema
+# ignores, instead of minimum/maximum. Numeric strings such as "5" still pass, because the frontend sends ids
+# picked in a <select> as text.
+NotBool = BeforeValidator(_not_bool)
+DatabaseId = Annotated[int, Field(ge=1, le=MAX_DATABASE_ID), NotBool]
 DatabasePathId = Annotated[int, Path(ge=1, le=MAX_DATABASE_ID)]

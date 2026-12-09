@@ -4803,8 +4803,8 @@ components:
         creator_id:
           anyOf:
           - type: integer
-            ge: 1
-            le: 9223372036854775807
+            maximum: 9223372036854775807
+            minimum: 1.0
           - type: 'null'
           title: Creator Id
           description: 'Who drafts the posts: a Creator or Manager in the workspace (Managers only)'
@@ -4823,15 +4823,15 @@ components:
         brand_kit_id:
           anyOf:
           - type: integer
-            ge: 1
-            le: 9223372036854775807
+            maximum: 9223372036854775807
+            minimum: 1.0
           - type: 'null'
           title: Brand Kit Id
         logo_id:
           anyOf:
           - type: integer
-            ge: 1
-            le: 9223372036854775807
+            maximum: 9223372036854775807
+            minimum: 1.0
           - type: 'null'
           title: Logo Id
           description: Which of the brand kit's logos to use
@@ -4887,8 +4887,8 @@ components:
         creator_id:
           anyOf:
           - type: integer
-            ge: 1
-            le: 9223372036854775807
+            maximum: 9223372036854775807
+            minimum: 1.0
           - type: 'null'
           title: Creator Id
           description: 'Who drafts the posts: a Creator or Manager in the workspace (Managers only)'
@@ -4907,15 +4907,15 @@ components:
         brand_kit_id:
           anyOf:
           - type: integer
-            ge: 1
-            le: 9223372036854775807
+            maximum: 9223372036854775807
+            minimum: 1.0
           - type: 'null'
           title: Brand Kit Id
         logo_id:
           anyOf:
           - type: integer
-            ge: 1
-            le: 9223372036854775807
+            maximum: 9223372036854775807
+            minimum: 1.0
           - type: 'null'
           title: Logo Id
           description: Which of the brand kit's logos to use
@@ -6362,9 +6362,9 @@ components:
       properties:
         post_id:
           type: integer
+          maximum: 9223372036854775807
+          minimum: 1.0
           title: Post Id
-          ge: 1
-          le: 9223372036854775807
         scheduled_at:
           type: string
           format: date-time
@@ -6787,8 +6787,8 @@ components:
         generation_quota:
           anyOf:
           - type: integer
-            ge: 0
-            le: 100000
+            maximum: 100000.0
+            minimum: 0.0
           - type: 'null'
           title: Generation Quota
       type: object

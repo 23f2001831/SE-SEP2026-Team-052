@@ -12,6 +12,7 @@ from fastapi import FastAPI
 from fastapi.openapi.utils import get_openapi
 
 from app.core.errors import ERROR_MEANINGS
+from app.core.ids import MAX_DATABASE_ID
 
 USER_STORIES: dict[str, dict[str, str]] = {
     "US1": {
@@ -197,6 +198,23 @@ def _document_common_errors(schema: dict) -> None:
             responses["422"]["description"] = ERROR_MEANINGS[422]
 
 
+def _restore_exact_id_limits(node: object) -> None:
+    """Put back the largest database id where FastAPI wrote it as a float.
+
+    FastAPI stores body-schema limits as floats, and 2^63 - 1 has no exact float: it rounds up to 2^63,
+    one past the largest id the database holds, so clients would treat 2^63 as valid.
+    """
+    if isinstance(node, dict):
+        for key in ("maximum", "exclusiveMaximum"):
+            if isinstance(node.get(key), float) and node[key] == float(MAX_DATABASE_ID):
+                node[key] = MAX_DATABASE_ID
+        for value in node.values():
+            _restore_exact_id_limits(value)
+    elif isinstance(node, list):
+        for value in node:
+            _restore_exact_id_limits(value)
+
+
 def build(app: FastAPI) -> dict:
     schema = get_openapi(title=app.title, version=app.version, description=app.description, routes=app.routes,
                          tags=TAGS, servers=SERVERS)
@@ -210,6 +228,7 @@ def build(app: FastAPI) -> dict:
     }
     schema["x-integrated-apis"] = INTEGRATED_APIS
     _document_common_errors(schema)
+    _restore_exact_id_limits(schema)
     return schema
 
 

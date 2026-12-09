@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-from app.core.ids import WholeNumber
+from app.core.ids import NotBool
 
 
 class SelectIn(BaseModel):
-    option: WholeNumber = Field(ge=0, le=2, description="Which of the post's three options to use, counting from 0")
+    option: Annotated[int, NotBool] = Field(ge=0, le=2, description="Which of the post's three options to use, counting from 0")
 
 
 class EditIn(BaseModel):

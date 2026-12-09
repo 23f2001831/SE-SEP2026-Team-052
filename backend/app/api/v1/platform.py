@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections import Counter
 from datetime import datetime, timedelta
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
@@ -19,7 +19,7 @@ from sqlalchemy import func, select
 from app.api.v1.review import ACTION_OF_VERB, POSITIVE_VERBS
 from app.core.deps import DB, PlatformAdmin
 from app.core.errors import errors
-from app.core.ids import DatabasePathId, WholeNumber
+from app.core.ids import DatabasePathId, NotBool
 from app.models import (
     AuditLog,
     Campaign,
@@ -83,7 +83,7 @@ class PlatformWorkspaceOut(BaseModel):
 
 class WorkspacePatch(BaseModel):
     status: Status | None = None
-    generation_quota: WholeNumber | None = Field(default=None, ge=0, le=100_000)
+    generation_quota: Annotated[int, Field(ge=0, le=100_000), NotBool] | None = None
 
 
 class AuditRowOut(BaseModel):

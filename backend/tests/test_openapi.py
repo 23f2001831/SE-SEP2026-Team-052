@@ -6,6 +6,7 @@ import pytest
 import yaml
 
 from app.core import config
+from app.core.ids import MAX_DATABASE_ID
 from app.core.openapi import INTEGRATED_APIS, METHODS, USER_STORIES
 from app.main import app
 from app.services.generation import OPTIONS_PER_CHANNEL
@@ -151,6 +152,28 @@ def test_campaign_patch_documents_nonempty_channels():
         return False
 
     assert has_nonempty_array(schema)
+
+
+def test_number_limits_use_json_schema_keywords():
+    """Limits show as minimum and maximum (ge, le, gt and lt mean nothing to JSON Schema), and none is a float too big to be exact."""
+    found = []
+
+    def walk(node, path):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                if key in {"ge", "le", "gt", "lt"} and isinstance(value, (int, float)):
+                    found.append(f"{path}/{key}")
+                if key in {"minimum", "maximum"} and isinstance(value, float) and abs(value) >= 2**53:
+                    found.append(f"{path}/{key}={value!r}")
+                walk(value, f"{path}/{key}")
+        elif isinstance(node, list):
+            for index, value in enumerate(node):
+                walk(value, f"{path}/{index}")
+
+    walk(app.openapi(), "")
+    assert found == []
+    post_id = app.openapi()["components"]["schemas"]["ScheduleIn"]["properties"]["post_id"]
+    assert post_id["maximum"] == MAX_DATABASE_ID
 
 
 def test_select_option_schema_matches_generated_options():
