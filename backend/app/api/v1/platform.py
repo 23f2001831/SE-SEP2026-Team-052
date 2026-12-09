@@ -19,6 +19,7 @@ from sqlalchemy import func, select
 from app.api.v1.review import ACTION_OF_VERB, POSITIVE_VERBS
 from app.core.deps import DB, PlatformAdmin
 from app.core.errors import errors
+from app.core.ids import DatabasePathId, WholeNumber
 from app.models import (
     AuditLog,
     Campaign,
@@ -82,7 +83,7 @@ class PlatformWorkspaceOut(BaseModel):
 
 class WorkspacePatch(BaseModel):
     status: Status | None = None
-    generation_quota: int | None = Field(default=None, ge=0, le=100_000)
+    generation_quota: WholeNumber | None = Field(default=None, ge=0, le=100_000)
 
 
 class AuditRowOut(BaseModel):
@@ -176,7 +177,7 @@ def users(admin: PlatformAdmin, db: DB):
     description="A suspended account can't sign in, and its tokens stop working on the next request. The "
                 "platform admin can't suspend themselves (409).",
 )
-def set_user_status(user_id: int, body: StatusIn, admin: PlatformAdmin, db: DB):
+def set_user_status(user_id: DatabasePathId, body: StatusIn, admin: PlatformAdmin, db: DB):
     user = db.get(User, user_id)
     if user is None:
         raise HTTPException(404, "User not found")
@@ -211,7 +212,7 @@ def workspaces(admin: PlatformAdmin, db: DB):
     openapi_extra=US11, summary="Suspend or reactivate a workspace, or change its generation quota",
     description="Members of a suspended workspace can still sign in but can't open its content.",
 )
-def update_workspace(workspace_id: int, body: WorkspacePatch, admin: PlatformAdmin, db: DB):
+def update_workspace(workspace_id: DatabasePathId, body: WorkspacePatch, admin: PlatformAdmin, db: DB):
     workspace = db.get(Workspace, workspace_id)
     if workspace is None:
         raise HTTPException(404, "Workspace not found")

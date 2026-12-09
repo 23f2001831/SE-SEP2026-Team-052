@@ -87,6 +87,11 @@ def test_bad_month_and_limit_are_422(client, auth):
     assert client.get("/api/v1/calendar/upcoming", params={"limit": 0}, headers=h).status_code == 422
 
 
+def test_schedule_takes_a_post_id_not_true_or_false(client, auth):
+    """post_id true is 422 rather than being read as post 1."""
+    assert schedule(client, auth("manager"), True).status_code == 422
+
+
 def test_schedule_roles(client, auth, refs):
     """An Approver can't schedule (403); a Manager can (200)."""
     post_id = refs.pieces["stories_linkedin_approved"]

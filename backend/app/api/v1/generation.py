@@ -23,6 +23,7 @@ from app.api.v1.campaigns import brief_check, campaign_out
 from app.api.v1.review import ACTION_OF_VERB, posts_out
 from app.core.deps import DB, Actor, Member, campaign_in_workspace, can_edit_campaign, piece_in_workspace
 from app.core.errors import errors
+from app.core.ids import DatabasePathId
 from app.models import AuditLog, Campaign, ContentPiece, ContentVersion, utcnow
 from app.schemas.campaigns import CampaignOut, preview
 from app.schemas.generation import EditIn, RefineIn, RegenerateIn, SelectIn
@@ -87,7 +88,7 @@ def _current_body(piece: ContentPiece) -> str:
                 "sent back get new options and a new version; posts in review or later are left alone. "
                 "Uses two of the workspace's generations (429 when they run out).",
 )
-def generate(campaign_id: int, actor: Member, db: DB, llm: LLM):
+def generate(campaign_id: DatabasePathId, actor: Member, db: DB, llm: LLM):
     campaign = _editable_campaign(db, actor, campaign_id)
     check = brief_check(campaign)
     if not check.ready:
@@ -131,7 +132,7 @@ def generate(campaign_id: int, actor: Member, db: DB, llm: LLM):
     "/pieces/{piece_id}/select", response_model=PostOut, responses=errors(401, 403, 404, 409),
     openapi_extra={"x-user-stories": ["US2"]}, summary="Use one of the post's generated options",
 )
-def select_option(piece_id: int, body: SelectIn, actor: Member, db: DB):
+def select_option(piece_id: DatabasePathId, body: SelectIn, actor: Member, db: DB):
     piece = _editable_piece(db, actor, piece_id)
     if body.option >= len(piece.options):
         raise HTTPException(422, f"This post has {len(piece.options)} options")
@@ -145,7 +146,7 @@ def select_option(piece_id: int, body: SelectIn, actor: Member, db: DB):
     openapi_extra={"x-user-stories": ["US4"]}, summary="Edit the post's text (a new version)",
     description="Sending the same text as the current version changes nothing.",
 )
-def edit(piece_id: int, body: EditIn, actor: Member, db: DB):
+def edit(piece_id: DatabasePathId, body: EditIn, actor: Member, db: DB):
     piece = _editable_piece(db, actor, piece_id)
     if body.body != _current_body(piece):
         _add_version(db, piece, body.body, "edited", actor)
@@ -159,7 +160,7 @@ def edit(piece_id: int, body: EditIn, actor: Member, db: DB):
     description="Saves the suggestion's text as the post's next version and marks it applied; the suggester is "
                 "told. Only drafts and posts sent back can change (409 otherwise). A suggestion applies once (409).",
 )
-def apply_suggestion(piece_id: int, comment_id: int, actor: Member, db: DB):
+def apply_suggestion(piece_id: DatabasePathId, comment_id: DatabasePathId, actor: Member, db: DB):
     piece = _editable_piece(db, actor, piece_id)
     comment = next((c for c in piece.comments if c.id == comment_id and c.suggestion), None)
     if comment is None:
@@ -181,7 +182,7 @@ def apply_suggestion(piece_id: int, comment_id: int, actor: Member, db: DB):
     openapi_extra={"x-user-stories": ["US5"], "x-integrated-apis": ["OpenRouter", "Groq", "Gemini"]},
     summary="Rewrite the post one way: shorter, punchier, more formal or with a stat",
 )
-def refine(piece_id: int, body: RefineIn, actor: Member, db: DB, llm: LLM):
+def refine(piece_id: DatabasePathId, body: RefineIn, actor: Member, db: DB, llm: LLM):
     piece = _editable_piece(db, actor, piece_id)
     text, note = generation.refine(db, llm, piece.campaign, piece.channel, _current_body(piece), body.kind)
     _add_version(db, piece, text, note, actor)
@@ -194,7 +195,7 @@ def refine(piece_id: int, body: RefineIn, actor: Member, db: DB, llm: LLM):
     summary="New options for this post only, optionally following feedback",
     description="The other channels' posts don't change. The first new option becomes a new version.",
 )
-def regenerate(piece_id: int, body: RegenerateIn, actor: Member, db: DB, llm: LLM):
+def regenerate(piece_id: DatabasePathId, body: RegenerateIn, actor: Member, db: DB, llm: LLM):
     piece = _editable_piece(db, actor, piece_id)
     campaign = piece.campaign
     core = campaign.core_message or generation.offline_core(campaign)
@@ -212,7 +213,7 @@ def regenerate(piece_id: int, body: RegenerateIn, actor: Member, db: DB, llm: LL
     description="The workspace's Approvers are notified (its Managers when it has no Approver). A post that was "
                 "sent back must change first (409).",
 )
-def submit(piece_id: int, actor: Member, db: DB):
+def submit(piece_id: DatabasePathId, actor: Member, db: DB):
     piece = _editable_piece(db, actor, piece_id)
     last_decision = db.scalar(
         select(AuditLog).where(AuditLog.piece_id == piece.id, AuditLog.verb.in_(list(ACTION_OF_VERB)))

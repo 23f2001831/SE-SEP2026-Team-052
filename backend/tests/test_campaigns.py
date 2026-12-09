@@ -78,6 +78,15 @@ def test_reassigning_tells_the_new_creator(client, db, auth, refs):
     assert note.text == "manager@demo.dev assigned you the campaign Spring launch"
 
 
+def test_assignment_takes_an_id_not_true_or_false(client, auth, refs):
+    """creator_id true is 422 rather than user 1, and Spring launch keeps its Creator; the id as text still works."""
+    url = f"{CAMPAIGNS}/{refs.campaigns['spring']}"
+    assert client.patch(url, json={"creator_id": True}, headers=auth("manager")).status_code == 422
+    assert client.get(url, headers=auth("manager")).json()["owner_email"] == "creator@demo.dev"
+    res = client.patch(url, json={"creator_id": str(refs.users["maya"])}, headers=auth("manager"))
+    assert res.status_code == 200 and res.json()["owner_email"] == "maya@demo.dev"
+
+
 @pytest.mark.parametrize("change", [{"notes": "Be bold."}, {"creator_id": 5}])
 def test_creators_cant_change_notes_or_assignment(client, auth, refs, change):
     """The Creator of Spring launch edits the brief but not the Manager's notes or who drafts it (403)."""

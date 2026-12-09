@@ -161,6 +161,13 @@ def test_select_an_option(client, auth, refs):
     assert client.post(f"{PIECES}/{post['id']}/select", json={"option": 7}, headers=auth("creator")).status_code == 422
 
 
+def test_select_takes_a_number_not_true_or_false(client, auth, refs):
+    """option true is 422 rather than being read as option 1."""
+    post = first_post(client, auth, refs)
+    res = client.post(f"{PIECES}/{post['id']}/select", json={"option": True}, headers=auth("creator"))
+    assert res.status_code == 422
+
+
 def test_edit_makes_a_new_version_and_the_same_text_changes_nothing(client, auth, refs):
     """An edit is version 2, "edited"; sending that text again keeps 2 versions."""
     post = first_post(client, auth, refs)

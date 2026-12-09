@@ -15,6 +15,7 @@ from sqlalchemy import select
 
 from app.core.deps import DB, Actor, Member, can_edit_campaign, piece_in_workspace, require_roles
 from app.core.errors import errors
+from app.core.ids import DatabaseId
 from app.mock import calendar as sample
 from app.mock import is_demo_workspace
 from app.models import Campaign, ContentPiece, utcnow
@@ -51,7 +52,7 @@ class MonthOut(BaseModel):
 
 
 class ScheduleIn(BaseModel):
-    post_id: int
+    post_id: DatabaseId
     scheduled_at: datetime = Field(description="When to publish, with a timezone, e.g. 2026-12-01T10:00:00+05:30")
 
     @field_validator("scheduled_at")

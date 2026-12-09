@@ -43,6 +43,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -91,6 +93,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -331,6 +335,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -378,6 +384,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -429,6 +437,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -482,6 +492,8 @@ paths:
         required: true
         schema:
           type: integer
+          maximum: 9223372036854775807
+          minimum: 1
           title: Kit Id
       - name: x-workspace-id
         in: header
@@ -489,6 +501,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -543,6 +557,8 @@ paths:
         required: true
         schema:
           type: integer
+          maximum: 9223372036854775807
+          minimum: 1
           title: Kit Id
       - name: x-workspace-id
         in: header
@@ -550,6 +566,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -610,6 +628,8 @@ paths:
         required: true
         schema:
           type: integer
+          maximum: 9223372036854775807
+          minimum: 1
           title: Kit Id
       - name: x-workspace-id
         in: header
@@ -617,6 +637,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -675,6 +697,8 @@ paths:
         required: true
         schema:
           type: integer
+          maximum: 9223372036854775807
+          minimum: 1
           title: Kit Id
       - name: x-workspace-id
         in: header
@@ -682,6 +706,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -759,12 +785,16 @@ paths:
         required: true
         schema:
           type: integer
+          maximum: 9223372036854775807
+          minimum: 1
           title: Kit Id
       - name: logo_id
         in: path
         required: true
         schema:
           type: integer
+          maximum: 9223372036854775807
+          minimum: 1
           title: Logo Id
       - name: x-workspace-id
         in: header
@@ -772,6 +802,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -820,12 +852,16 @@ paths:
         required: true
         schema:
           type: integer
+          maximum: 9223372036854775807
+          minimum: 1
           title: Kit Id
       - name: logo_id
         in: path
         required: true
         schema:
           type: integer
+          maximum: 9223372036854775807
+          minimum: 1
           title: Logo Id
       - name: x-workspace-id
         in: header
@@ -833,6 +869,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -883,6 +921,8 @@ paths:
         required: true
         schema:
           type: integer
+          maximum: 9223372036854775807
+          minimum: 1
           title: Kit Id
       - name: x-workspace-id
         in: header
@@ -890,6 +930,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -955,12 +997,16 @@ paths:
         required: true
         schema:
           type: integer
+          maximum: 9223372036854775807
+          minimum: 1
           title: Kit Id
       - name: correction_id
         in: path
         required: true
         schema:
           type: integer
+          maximum: 9223372036854775807
+          minimum: 1
           title: Correction Id
       - name: x-workspace-id
         in: header
@@ -968,6 +1014,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -1023,6 +1071,8 @@ paths:
         required: true
         schema:
           type: integer
+          maximum: 9223372036854775807
+          minimum: 1
           title: Kit Id
       - name: x-workspace-id
         in: header
@@ -1030,6 +1080,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -1101,6 +1153,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -1157,6 +1211,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -1207,6 +1263,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -1259,6 +1317,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -1324,6 +1384,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -1376,6 +1438,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -1428,6 +1492,8 @@ paths:
         required: true
         schema:
           type: integer
+          maximum: 9223372036854775807
+          minimum: 1
           title: Campaign Id
       - name: x-workspace-id
         in: header
@@ -1435,6 +1501,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -1488,6 +1556,8 @@ paths:
         required: true
         schema:
           type: integer
+          maximum: 9223372036854775807
+          minimum: 1
           title: Campaign Id
       - name: x-workspace-id
         in: header
@@ -1495,6 +1565,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -1554,6 +1626,8 @@ paths:
         required: true
         schema:
           type: integer
+          maximum: 9223372036854775807
+          minimum: 1
           title: Campaign Id
       - name: x-workspace-id
         in: header
@@ -1561,6 +1635,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -1617,6 +1693,8 @@ paths:
         required: true
         schema:
           type: integer
+          maximum: 9223372036854775807
+          minimum: 1
           title: Campaign Id
       - name: x-workspace-id
         in: header
@@ -1624,6 +1702,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -1677,6 +1757,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Only this campaign's posts
           title: Campaign Id
@@ -1707,6 +1789,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -1757,6 +1841,8 @@ paths:
         required: true
         schema:
           type: integer
+          maximum: 9223372036854775807
+          minimum: 1
           title: Campaign Id
       - name: x-workspace-id
         in: header
@@ -1764,6 +1850,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -1820,6 +1908,8 @@ paths:
         required: true
         schema:
           type: integer
+          maximum: 9223372036854775807
+          minimum: 1
           title: Campaign Id
       - name: x-workspace-id
         in: header
@@ -1827,6 +1917,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -1897,6 +1989,8 @@ paths:
         required: true
         schema:
           type: integer
+          maximum: 9223372036854775807
+          minimum: 1
           title: Campaign Id
       - name: x-workspace-id
         in: header
@@ -1904,6 +1998,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -1968,6 +2064,8 @@ paths:
         required: true
         schema:
           type: integer
+          maximum: 9223372036854775807
+          minimum: 1
           title: Campaign Id
       - name: position
         in: path
@@ -1981,6 +2079,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -2035,6 +2135,8 @@ paths:
         required: true
         schema:
           type: integer
+          maximum: 9223372036854775807
+          minimum: 1
           title: Campaign Id
       - name: x-workspace-id
         in: header
@@ -2042,6 +2144,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -2098,6 +2202,8 @@ paths:
         required: true
         schema:
           type: integer
+          maximum: 9223372036854775807
+          minimum: 1
           title: Campaign Id
       - name: x-workspace-id
         in: header
@@ -2105,6 +2211,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -2175,6 +2283,8 @@ paths:
         required: true
         schema:
           type: integer
+          maximum: 9223372036854775807
+          minimum: 1
           title: Piece Id
       - name: x-workspace-id
         in: header
@@ -2182,6 +2292,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -2247,6 +2359,8 @@ paths:
         required: true
         schema:
           type: integer
+          maximum: 9223372036854775807
+          minimum: 1
           title: Piece Id
       - name: x-workspace-id
         in: header
@@ -2254,6 +2368,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -2320,12 +2436,16 @@ paths:
         required: true
         schema:
           type: integer
+          maximum: 9223372036854775807
+          minimum: 1
           title: Piece Id
       - name: comment_id
         in: path
         required: true
         schema:
           type: integer
+          maximum: 9223372036854775807
+          minimum: 1
           title: Comment Id
       - name: x-workspace-id
         in: header
@@ -2333,6 +2453,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -2392,6 +2514,8 @@ paths:
         required: true
         schema:
           type: integer
+          maximum: 9223372036854775807
+          minimum: 1
           title: Piece Id
       - name: x-workspace-id
         in: header
@@ -2399,6 +2523,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -2474,6 +2600,8 @@ paths:
         required: true
         schema:
           type: integer
+          maximum: 9223372036854775807
+          minimum: 1
           title: Piece Id
       - name: x-workspace-id
         in: header
@@ -2481,6 +2609,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -2557,6 +2687,8 @@ paths:
         required: true
         schema:
           type: integer
+          maximum: 9223372036854775807
+          minimum: 1
           title: Piece Id
       - name: x-workspace-id
         in: header
@@ -2564,6 +2696,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -2633,6 +2767,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -2807,6 +2943,8 @@ paths:
         required: true
         schema:
           type: integer
+          maximum: 9223372036854775807
+          minimum: 1
           title: User Id
       requestBody:
         required: true
@@ -2902,6 +3040,8 @@ paths:
         required: true
         schema:
           type: integer
+          maximum: 9223372036854775807
+          minimum: 1
           title: Workspace Id
       requestBody:
         required: true
@@ -3036,6 +3176,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -3085,6 +3227,8 @@ paths:
         required: true
         schema:
           type: integer
+          maximum: 9223372036854775807
+          minimum: 1
           title: Post Id
       - name: x-workspace-id
         in: header
@@ -3092,6 +3236,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -3149,6 +3295,8 @@ paths:
         required: true
         schema:
           type: integer
+          maximum: 9223372036854775807
+          minimum: 1
           title: Post Id
       - name: x-workspace-id
         in: header
@@ -3156,6 +3304,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -3223,6 +3373,8 @@ paths:
         required: true
         schema:
           type: integer
+          maximum: 9223372036854775807
+          minimum: 1
           title: Post Id
       - name: x-workspace-id
         in: header
@@ -3230,6 +3382,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -3289,6 +3443,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -3340,6 +3496,8 @@ paths:
         required: true
         schema:
           type: integer
+          maximum: 9223372036854775807
+          minimum: 1
           title: User Id
       - name: x-workspace-id
         in: header
@@ -3347,6 +3505,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -3412,6 +3572,8 @@ paths:
         required: true
         schema:
           type: integer
+          maximum: 9223372036854775807
+          minimum: 1
           title: User Id
       - name: x-workspace-id
         in: header
@@ -3419,6 +3581,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -3474,6 +3638,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -3522,6 +3688,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -3573,6 +3741,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -3624,6 +3794,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -3682,6 +3854,8 @@ paths:
         required: true
         schema:
           type: integer
+          maximum: 9223372036854775807
+          minimum: 1
           title: Invite Id
       - name: x-workspace-id
         in: header
@@ -3689,6 +3863,8 @@ paths:
         schema:
           anyOf:
           - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
           - type: 'null'
           description: Which workspace to act in, for people in more than one
           title: X-Workspace-Id
@@ -4349,6 +4525,8 @@ components:
         creator_id:
           anyOf:
           - type: integer
+            ge: 1
+            le: 9223372036854775807
           - type: 'null'
           title: Creator Id
           description: 'Who drafts the posts: a Creator or Manager in the workspace (Managers only)'
@@ -4368,11 +4546,15 @@ components:
         brand_kit_id:
           anyOf:
           - type: integer
+            ge: 1
+            le: 9223372036854775807
           - type: 'null'
           title: Brand Kit Id
         logo_id:
           anyOf:
           - type: integer
+            ge: 1
+            le: 9223372036854775807
           - type: 'null'
           title: Logo Id
           description: Which of the brand kit's logos to use
@@ -4428,6 +4610,8 @@ components:
         creator_id:
           anyOf:
           - type: integer
+            ge: 1
+            le: 9223372036854775807
           - type: 'null'
           title: Creator Id
           description: 'Who drafts the posts: a Creator or Manager in the workspace (Managers only)'
@@ -4446,11 +4630,15 @@ components:
         brand_kit_id:
           anyOf:
           - type: integer
+            ge: 1
+            le: 9223372036854775807
           - type: 'null'
           title: Brand Kit Id
         logo_id:
           anyOf:
           - type: integer
+            ge: 1
+            le: 9223372036854775807
           - type: 'null'
           title: Logo Id
           description: Which of the brand kit's logos to use
@@ -5881,6 +6069,8 @@ components:
         post_id:
           type: integer
           title: Post Id
+          ge: 1
+          le: 9223372036854775807
         scheduled_at:
           type: string
           format: date-time
@@ -5922,9 +6112,10 @@ components:
       properties:
         option:
           type: integer
+          maximum: 2.0
           minimum: 0.0
           title: Option
-          description: Which of the post's options to use, counting from 0
+          description: Which of the post's three options to use, counting from 0
       type: object
       required:
       - option
@@ -6302,8 +6493,8 @@ components:
         generation_quota:
           anyOf:
           - type: integer
-            maximum: 100000.0
-            minimum: 0.0
+            ge: 0
+            le: 100000
           - type: 'null'
           title: Generation Quota
       type: object

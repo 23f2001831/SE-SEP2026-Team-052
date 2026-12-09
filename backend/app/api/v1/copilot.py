@@ -17,6 +17,7 @@ from sqlalchemy import select
 
 from app.core.deps import DB, Actor, Member, campaign_in_workspace, can_edit_campaign
 from app.core.errors import errors
+from app.core.ids import DatabasePathId
 from app.models import Campaign, ChatMessage, User
 from app.schemas.copilot import BriefSuggestion, ChatIn, ChatMessageOut, ChatReplyOut, ContextOut, PinIn, PinsOut
 from app.services import campaign_context
@@ -102,7 +103,7 @@ def messages_out(db, campaign: Campaign) -> list[ChatMessageOut]:
     "/{campaign_id}/chat", response_model=list[ChatMessageOut], responses=errors(401, 403, 404), openapi_extra=US12,
     summary="The copilot conversation for a campaign, oldest first",
 )
-def get_chat(campaign_id: int, actor: Member, db: DB):
+def get_chat(campaign_id: DatabasePathId, actor: Member, db: DB):
     return messages_out(db, campaign_in_workspace(db, actor, campaign_id))
 
 
@@ -113,7 +114,7 @@ def get_chat(campaign_id: int, actor: Member, db: DB):
     description="Calls the first available model provider (OpenRouter, then Groq, then Gemini; an offline model "
                 "answers if none works). Uses one of the workspace's generations; 429 when the quota is used up.",
 )
-def chat(campaign_id: int, body: ChatIn, actor: Member, db: DB, llm: Annotated[LLMRouter, Depends(get_llm)]):
+def chat(campaign_id: DatabasePathId, body: ChatIn, actor: Member, db: DB, llm: Annotated[LLMRouter, Depends(get_llm)]):
     campaign = _editable(db, actor, campaign_id)
     context = campaign_context.build(campaign)
     history = [Message(m.role, m.content) for m in campaign.messages[-HISTORY_TURNS:]]
@@ -133,7 +134,7 @@ def chat(campaign_id: int, body: ChatIn, actor: Member, db: DB, llm: Annotated[L
     summary="Pin a fact every later draft keeps (the campaign's Creator or a Manager)",
     description=f"At most {MAX_PINS} pins per campaign. Pinning the same text twice is 409.",
 )
-def add_pin(campaign_id: int, body: PinIn, actor: Member, db: DB):
+def add_pin(campaign_id: DatabasePathId, body: PinIn, actor: Member, db: DB):
     campaign = _editable(db, actor, campaign_id)
     text = " ".join(body.text.split())
     if text.lower() in {p.lower() for p in campaign.pinned}:
@@ -151,7 +152,7 @@ def add_pin(campaign_id: int, body: PinIn, actor: Member, db: DB):
     "/{campaign_id}/pins/{position}", response_model=PinsOut, responses=errors(401, 403, 404), openapi_extra=US12,
     summary="Unpin a fact by its position, counting from 0 (the campaign's Creator or a Manager)",
 )
-def remove_pin(campaign_id: int, position: int, actor: Member, db: DB):
+def remove_pin(campaign_id: DatabasePathId, position: int, actor: Member, db: DB):
     campaign = _editable(db, actor, campaign_id)
     if not 0 <= position < len(campaign.pinned):
         raise HTTPException(404, "No pinned fact at that position")
@@ -170,7 +171,7 @@ def remove_pin(campaign_id: int, position: int, actor: Member, db: DB):
     description="The brand kit's guidelines (within about 1,000 tokens), saved corrections, the brief and "
                 "pinned facts, with anything cut to fit listed in left_out.",
 )
-def get_context(campaign_id: int, actor: Member, db: DB):
+def get_context(campaign_id: DatabasePathId, actor: Member, db: DB):
     ctx = campaign_context.build(campaign_in_workspace(db, actor, campaign_id))
     return ContextOut(brand=ctx.brand_lines, corrections=ctx.corrections, campaign=ctx.campaign_lines,
                       pinned=ctx.pinned, missing=ctx.missing, left_out=ctx.left_out, approx_tokens=ctx.tokens,

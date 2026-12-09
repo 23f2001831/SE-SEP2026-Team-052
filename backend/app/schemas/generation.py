@@ -6,9 +6,11 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.core.ids import WholeNumber
+
 
 class SelectIn(BaseModel):
-    option: int = Field(ge=0, description="Which of the post's options to use, counting from 0")
+    option: WholeNumber = Field(ge=0, le=2, description="Which of the post's three options to use, counting from 0")
 
 
 class EditIn(BaseModel):

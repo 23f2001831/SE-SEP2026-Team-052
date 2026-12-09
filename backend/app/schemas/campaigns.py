@@ -7,6 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.core.ids import DatabaseId
 from app.models import CHANNELS, Campaign, ContentPiece
 from app.schemas.copilot import ChatMessageOut
 from app.schemas.review import PostOut
@@ -107,11 +108,13 @@ class CampaignFields(BaseModel):
     cta: str | None = Field(default=None, max_length=200, description="The call to action")
     notes: str | None = Field(default=None, max_length=2000,
                               description="The Manager's notes for the Creator (Managers only)")
-    creator_id: int | None = Field(default=None, description="Who drafts the posts: a Creator or Manager in the "
-                                                             "workspace (Managers only)")
+    creator_id: DatabaseId | None = Field(
+        default=None,
+        description="Who drafts the posts: a Creator or Manager in the workspace (Managers only)",
+    )
     channels: list[Channel] | None = Field(default=None, max_length=4)
-    brand_kit_id: int | None = None
-    logo_id: int | None = Field(default=None, description="Which of the brand kit's logos to use")
+    brand_kit_id: DatabaseId | None = None
+    logo_id: DatabaseId | None = Field(default=None, description="Which of the brand kit's logos to use")
 
     @field_validator("title", "brief", "objectives", "audience", "offer", "cta", "notes")
     @classmethod
