@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 ReviewStatus = Literal["in_review", "awaiting_signoff", "changes_requested", "approved", "rejected"]
 ReviewAction = Literal["approve", "request_changes", "reject"]
@@ -23,8 +23,30 @@ def _clean_suggestion(value: str | None) -> str | None:
 
 
 class DecisionIn(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "if": {
+                "properties": {"action": {"enum": ["approve", "reject"]}},
+                "required": ["action"],
+            },
+            "then": {
+                "not": {
+                    "required": ["suggestion"],
+                    "properties": {
+                        "suggestion": {"type": "string", "pattern": r"\S"},
+                    },
+                },
+            },
+        }
+    )
+
     action: ReviewAction
-    reason: str = Field(min_length=3, max_length=500, description="Why; shown to the author with the decision")
+    reason: str = Field(
+        min_length=3,
+        max_length=500,
+        pattern=r"^(?:(?:\s*\S){3,}\s*|\s*\S+\s+\S+\s*)$",
+        description="Why; shown to the author with the decision",
+    )
     suggestion: str | None = SUGGESTION
 
     @field_validator("reason")

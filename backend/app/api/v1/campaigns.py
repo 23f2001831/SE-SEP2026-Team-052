@@ -92,7 +92,7 @@ def _apply(db, actor: Actor, campaign: Campaign, fields: CampaignFields) -> list
         if role not in DRAFTING_ROLES:
             raise HTTPException(422, "creator_id: pick a Creator or Manager in your workspace")
         data["owner_id"] = creator_id
-    for name in ("title", "brief", "channels"):
+    for name in ("title", "brief"):
         if name in data and data[name] is None:
             raise HTTPException(422, f"{name} can't be removed")
     if data.get("brand_kit_id") is not None:

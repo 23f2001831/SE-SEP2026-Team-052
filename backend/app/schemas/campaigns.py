@@ -112,7 +112,7 @@ class CampaignFields(BaseModel):
         default=None,
         description="Who drafts the posts: a Creator or Manager in the workspace (Managers only)",
     )
-    channels: list[Channel] | None = Field(default=None, max_length=4)
+    channels: list[Channel] = Field(default_factory=list, min_length=1, max_length=4)
     brand_kit_id: DatabaseId | None = None
     logo_id: DatabaseId | None = Field(default=None, description="Which of the brand kit's logos to use")
 
@@ -130,11 +130,8 @@ class CampaignFields(BaseModel):
 
     @field_validator("channels")
     @classmethod
-    def unique_channels(cls, value: list[str] | None) -> list[str] | None:
-        if value is None:
-            return None
-        if not value:
-            raise ValueError("Pick at least one channel")
+    def unique_channels(cls, value: list[str]) -> list[str]:
+        # Not null and at least one channel are already enforced by the field itself.
         return list(dict.fromkeys(value))
 
 

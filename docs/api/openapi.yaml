@@ -1240,7 +1240,7 @@ paths:
         schema:
           anyOf:
           - type: string
-            pattern: ^\d{4}-(0[1-9]|1[0-2])$
+            pattern: ^(?:000[1-9]|00[1-9]\d|0[1-9]\d{2}|[1-9]\d{3})-(0[1-9]|1[0-2])$
           - type: 'null'
           title: Month
       - name: x-workspace-id
@@ -4424,6 +4424,7 @@ components:
           anyOf:
           - items:
               type: string
+              pattern: ^\s*#*\w*[^\W_]\w*\s*$
             type: array
             maxItems: 30
           - type: 'null'
@@ -4491,6 +4492,7 @@ components:
           anyOf:
           - items:
               type: string
+              pattern: ^\s*#*\w*[^\W_]\w*\s*$
             type: array
             maxItems: 30
           - type: 'null'
@@ -4807,17 +4809,16 @@ components:
           title: Creator Id
           description: 'Who drafts the posts: a Creator or Manager in the workspace (Managers only)'
         channels:
-          anyOf:
-          - items:
-              type: string
-              enum:
-              - blog
-              - linkedin
-              - instagram
-              - facebook
-            type: array
-            maxItems: 4
-          - type: 'null'
+          items:
+            type: string
+            enum:
+            - blog
+            - linkedin
+            - instagram
+            - facebook
+          type: array
+          maxItems: 4
+          minItems: 1
           title: Channels
         brand_kit_id:
           anyOf:
@@ -5401,6 +5402,22 @@ components:
       - count
       title: CountRow
     DecisionIn:
+      if:
+        properties:
+          action:
+            enum:
+            - approve
+            - reject
+        required:
+        - action
+      then:
+        not:
+          properties:
+            suggestion:
+              type: string
+              pattern: \S
+          required:
+          - suggestion
       properties:
         action:
           type: string
@@ -5413,6 +5430,7 @@ components:
           type: string
           maxLength: 500
           minLength: 3
+          pattern: ^(?:(?:\s*\S){3,}\s*|\s*\S+\s+\S+\s*)$
           title: Reason
           description: Why; shown to the author with the decision
         suggestion:

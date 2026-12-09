@@ -121,3 +121,11 @@ def test_scheduled_post_shows_in_its_month(client, db, auth, refs):
     assert post_id in [p["id"] for p in data["posts"]]
     db.expire_all()  # read the database, not this session's cached row
     assert db.get(ContentPiece, post_id).status == "scheduled"
+
+
+def test_calendar_rejects_year_zero_and_handles_datetime_boundaries(client, auth):
+    """Month 0000-01 is 422; 0001-01 and 9999-12 answer without running past the dates Python can hold."""
+    headers = auth("creator")
+    assert client.get("/api/v1/calendar", params={"month": "0000-01"}, headers=headers).status_code == 422
+    assert client.get("/api/v1/calendar", params={"month": "0001-01"}, headers=headers).status_code == 200
+    assert client.get("/api/v1/calendar", params={"month": "9999-12"}, headers=headers).status_code == 200

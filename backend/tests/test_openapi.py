@@ -137,8 +137,31 @@ def test_review_comments_document_conflicts():
     assert "409" in operation["responses"]
 
 
+def test_campaign_patch_documents_nonempty_channels():
+    """Editing a campaign documents channels as a list of at least one, never null."""
+    schema = app.openapi()["components"]["schemas"]["CampaignFields"]["properties"]["channels"]
+
+    def has_nonempty_array(node):
+        if isinstance(node, dict):
+            if node.get("type") == "array" and node.get("minItems") == 1:
+                return True
+            return any(has_nonempty_array(value) for value in node.values())
+        if isinstance(node, list):
+            return any(has_nonempty_array(value) for value in node)
+        return False
+
+    assert has_nonempty_array(schema)
+
+
 def test_select_option_schema_matches_generated_options():
     """option counts from 0 to one less than the options generated per post."""
     schema = app.openapi()["components"]["schemas"]["SelectIn"]["properties"]["option"]
     assert schema["minimum"] == 0
     assert schema["maximum"] == OPTIONS_PER_CHANNEL - 1
+
+
+def test_decision_schema_documents_suggestion_condition():
+    """Approving or rejecting documents that a suggested edit isn't allowed."""
+    schema = app.openapi()["components"]["schemas"]["DecisionIn"]
+    assert schema["if"]["properties"]["action"]["enum"] == ["approve", "reject"]
+    assert "not" in schema["then"]

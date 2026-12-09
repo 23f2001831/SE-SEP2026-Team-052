@@ -11,6 +11,7 @@ from app.models import CHANNELS
 
 HexColour = Annotated[str, Field(pattern=r"^#[0-9A-Fa-f]{6}$", examples=["#6D4AFF"])]
 Channel = Literal[CHANNELS]  # type: ignore[valid-type]
+Hashtag = Annotated[str, Field(pattern=r"^\s*#*\w*[^\W_]\w*\s*$")]
 
 
 def _clean_words(values: list[str] | None, limit: int = 80) -> list[str] | None:
@@ -56,7 +57,7 @@ class BrandFields(BaseModel):
     glossary: list[str] | None = Field(default=None, max_length=50,
                                        description='Preferred terms, e.g. "drop: a product release, never a price cut"')
     banned_words: list[str] | None = Field(default=None, max_length=100)
-    hashtags: list[str] | None = Field(default=None, max_length=30)
+    hashtags: list[Hashtag] | None = Field(default=None, max_length=30)
     palette: list[HexColour] | None = Field(default=None, max_length=8)
     fonts: list[Font] | None = Field(default=None, max_length=6)
 

@@ -81,20 +81,37 @@ def _pieces(actor: Actor):
     description="month is YYYY-MM (default: this month). Posts from a day either side are included, so a "
                 "calendar in any timezone can place them.",
 )
-def month(actor: Member, db: DB, month: str | None = Query(default=None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$")):
+def month(
+    actor: Member,
+    db: DB,
+    month: str | None = Query(
+        default=None, pattern=r"^(?:000[1-9]|00[1-9]\d|0[1-9]\d{2}|[1-9]\d{3})-(0[1-9]|1[0-2])$"
+    ),
+):
     key = month or utcnow().date().isoformat()[:7]
-    year, mon = int(key[:4]), int(key[5:])
+    year, mon = int(key[:4]), int(key[5:])  # the pattern rules out year 0000
     start = datetime(year, mon, 1, tzinfo=timezone.utc)
-    end = datetime(year + mon // 12, mon % 12 + 1, 1, tzinfo=timezone.utc)
-    pieces = db.scalars(
-        _pieces(actor).where(ContentPiece.status.in_(ON_CALENDAR), ContentPiece.scheduled_at.is_not(None),
-                             ContentPiece.scheduled_at >= start - timedelta(days=1),
-                             ContentPiece.scheduled_at < end + timedelta(days=1))
-        .order_by(ContentPiece.scheduled_at)
+
+    # The day before 0001-01-01 is not representable.
+    lower_bound = start if (year, mon) == (1, 1) else start - timedelta(days=1)
+    query = _pieces(actor).where(
+        ContentPiece.status.in_(ON_CALENDAR),
+        ContentPiece.scheduled_at.is_not(None),
+        ContentPiece.scheduled_at >= lower_bound,
     )
+
+    # December 9999 has no representable exclusive upper bound.
+    if (year, mon) != (9999, 12):
+        next_month = datetime(year + (mon // 12), (mon % 12) + 1, 1, tzinfo=timezone.utc)
+        query = query.where(ContentPiece.scheduled_at < next_month + timedelta(days=1))
+
+    pieces = db.scalars(query.order_by(ContentPiece.scheduled_at))
     events = sample.events(utcnow().date()) if is_demo_workspace(actor.workspace_id) else []
-    return MonthOut(month=key, posts=[_out(p) for p in pieces],
-                    events=[EventOut(**e) for e in events if e["date"].startswith(key)])
+    return MonthOut(
+        month=key,
+        posts=[_out(piece) for piece in pieces],
+        events=[EventOut(**event) for event in events if event["date"].startswith(key)],
+    )
 
 
 @router.get(
