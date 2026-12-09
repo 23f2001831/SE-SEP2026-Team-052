@@ -202,6 +202,13 @@ def test_pin_and_unpin(client, auth, refs):
     assert res.status_code == 200 and res.json()["pinned"] == ["Launch day is 12 March"]
 
 
+@pytest.mark.parametrize("text", ["   ", " a  ", "\x1c\x1db"])
+def test_blank_or_too_short_pin_is_422(client, auth, refs, text):
+    """A pin that is under 3 characters once spaces are collapsed is 422, rather than an empty pinned fact."""
+    url = f"{CAMPAIGNS}/{refs.campaigns['spring']}/pins"
+    assert client.post(url, json={"text": text}, headers=auth("creator")).status_code == 422
+
+
 def test_unpin_unknown_position_is_404(client, auth, refs):
     """Removing pin position 5 when there is one pin is 404."""
     res = client.delete(f"{CAMPAIGNS}/{refs.campaigns['spring']}/pins/5", headers=auth("creator"))

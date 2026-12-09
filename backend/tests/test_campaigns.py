@@ -108,12 +108,19 @@ def test_brief_check_flags_what_generation_needs(client, auth):
     {"title": "ab"},
     {"title": "   "},
     {"brief": ""},
+    {"brief": "   "},
     {"channels": []},
     {"channels": ["email"]},
 ])
 def test_invalid_briefs_are_422(client, auth, change):
-    """A title under 3 characters, an empty brief, no channels or an unknown channel is 422."""
+    """A title under 3 characters, an empty or blank brief, no channels or an unknown channel is 422."""
     assert create(client, auth("manager"), **change).status_code == 422
+
+
+def test_editing_the_brief_to_blank_is_422(client, auth, refs):
+    """Spaces alone can't replace a campaign's brief."""
+    url = f"{CAMPAIGNS}/{refs.campaigns['spring']}"
+    assert client.patch(url, json={"brief": "   "}, headers=auth("manager")).status_code == 422
 
 
 @pytest.mark.parametrize("who", ["creator", "approver"])

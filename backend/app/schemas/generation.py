@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field, field_validator
 
 from app.core.ids import NotBool
+from app.schemas.text import NOT_BLANK, documented
 
 
 class SelectIn(BaseModel):
@@ -14,7 +15,8 @@ class SelectIn(BaseModel):
 
 
 class EditIn(BaseModel):
-    body: str = Field(min_length=1, max_length=6000, description="The post's new text")
+    body: str = Field(min_length=1, max_length=6000, description="The post's new text",
+                      json_schema_extra=documented(NOT_BLANK))
 
     @field_validator("body")
     @classmethod

@@ -11,6 +11,7 @@ from app.core.ids import DatabaseId
 from app.models import CHANNELS, Campaign, ContentPiece
 from app.schemas.copilot import ChatMessageOut
 from app.schemas.review import PostOut
+from app.schemas.text import AT_LEAST_3_AFTER_TRIM, NOT_BLANK, documented
 
 
 class CampaignSummaryOut(BaseModel):
@@ -100,8 +101,10 @@ REQUIRED_FOR_GENERATION = {
 class CampaignFields(BaseModel):
     """Every editable campaign field. All optional, so the same model serves create and update."""
 
-    title: str | None = Field(default=None, min_length=3, max_length=120)
-    brief: str | None = Field(default=None, max_length=4000, description="The goal: what the campaign is about")
+    title: str | None = Field(default=None, min_length=3, max_length=120,
+                              json_schema_extra=documented(AT_LEAST_3_AFTER_TRIM))
+    brief: str | None = Field(default=None, max_length=4000, description="The goal: what the campaign is about",
+                              json_schema_extra=documented(NOT_BLANK))
     objectives: str | None = Field(default=None, max_length=2000)
     audience: str | None = Field(default=None, max_length=1000)
     offer: str | None = Field(default=None, max_length=1000, description="The offer or main message")
@@ -128,6 +131,13 @@ class CampaignFields(BaseModel):
             raise ValueError("Give the campaign a title of at least 3 characters")
         return value
 
+    @field_validator("brief")
+    @classmethod
+    def brief_not_blank(cls, value: str | None) -> str | None:
+        if value is not None and not value:
+            raise ValueError("Write a brief")
+        return value
+
     @field_validator("channels")
     @classmethod
     def unique_channels(cls, value: list[str]) -> list[str]:
@@ -136,8 +146,9 @@ class CampaignFields(BaseModel):
 
 
 class CampaignIn(CampaignFields):
-    title: str = Field(min_length=3, max_length=120)
-    brief: str = Field(min_length=1, max_length=4000, description="The goal: what the campaign is about")
+    title: str = Field(min_length=3, max_length=120, json_schema_extra=documented(AT_LEAST_3_AFTER_TRIM))
+    brief: str = Field(min_length=1, max_length=4000, description="The goal: what the campaign is about",
+                       json_schema_extra=documented(NOT_BLANK))
     channels: list[Channel] = Field(min_length=1, max_length=4)
     constraints: list[str] = Field(default_factory=list, max_length=10,
                                    description="Lines every draft must keep; they start as the campaign's pinned "

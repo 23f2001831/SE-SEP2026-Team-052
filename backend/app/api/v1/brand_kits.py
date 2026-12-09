@@ -26,6 +26,7 @@ from app.schemas.brand import (
     CorrectionOut,
     LogoOut,
 )
+from app.schemas.text import NOT_BLANK, documented
 from app.services import brand_check, logo_store
 from app.services.audit import record
 
@@ -149,7 +150,8 @@ async def upload_logo(
     db: DB,
     actor: Actor = Manager,
     file: UploadFile = File(description="The logo image"),
-    label: str = Form(default="Primary", min_length=1, max_length=80, description='e.g. "Primary", "Monochrome"'),
+    label: str = Form(default="Primary", min_length=1, max_length=80, description='e.g. "Primary", "Monochrome"',
+                      json_schema_extra=documented(NOT_BLANK)),
 ):
     kit = kit_in_workspace(db, actor, kit_id)
     label = label.strip()

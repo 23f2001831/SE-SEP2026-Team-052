@@ -7,8 +7,13 @@ from pydantic import ValidationError
 
 from app.api.v1.platform import WorkspacePatch
 from app.main import app
-from app.schemas.brand import BrandFields
-from app.schemas.campaigns import CampaignFields
+from app.schemas.auth import RegisterIn
+from app.schemas.brand import BrandFields, BrandKitIn, CorrectionIn
+from app.schemas.campaigns import CampaignFields, CampaignIn
+from app.schemas.copilot import ChatIn, PinIn
+from app.schemas.generation import EditIn
+from app.schemas.review import CommentIn, DecisionIn
+from app.schemas.team import AcceptInviteIn
 
 
 def test_workspace_quota_rejects_booleans():
@@ -104,35 +109,56 @@ def test_intentional_validation_responses_are_documented():
     for path, method in checks:
         assert "422" in paths[path][method]["responses"], (path, method)
 
-def test_review_reason_schema_matches_whitespace_normalization():
-    """The documented reason pattern agrees with the reason left after spaces are collapsed."""
-    from pydantic import ValidationError
-    from app.schemas.review import DecisionIn
 
-    schema = DecisionIn.model_json_schema()
-    pattern = schema["properties"]["reason"]["pattern"]
+TRIMMED_FIELDS = [
+    (RegisterIn, "name", {"email": "new.person@demo.dev", "password": "a-long-password"}),
+    (RegisterIn, "workspace_name", {"email": "new.person@demo.dev", "password": "a-long-password"}),
+    (AcceptInviteIn, "name", {"token": "t" * 20, "password": "secret"}),
+    (EditIn, "body", {}),
+    (ChatIn, "message", {}),
+    (PinIn, "text", {}),
+    (CommentIn, "body", {}),
+    (DecisionIn, "reason", {"action": "reject"}),
+    (BrandKitIn, "name", {}),
+    (BrandFields, "name", {}),
+    (CorrectionIn, "text", {}),
+    (CampaignIn, "title", {"title": "Spring launch", "brief": "Launch the range", "channels": ["linkedin"]}),
+    (CampaignIn, "brief", {"title": "Spring launch", "brief": "Launch the range", "channels": ["linkedin"]}),
+    (CampaignFields, "title", {}),
+    (CampaignFields, "brief", {}),
+]
+# Python strips U+001C to U+001F, U+0085 and U+3000 as whitespace but keeps U+FEFF.
+TRICKY_TEXT = ["", " ", "\x1d", "\x1c\x1f", "\x85\xa0", "\ufeff", "a", " a ", "\x1da\x1d", "ab", "a\x1d", "a b",
+               " a  b ", "a\u3000b", "abc", "a\x1cb", "ab\x1c", "\u2028ab\u2029", "a\nb", "  abc  ", "\ufeff\ufeff\ufeff"]
 
-    # A raw three-character input can normalize to fewer than three.
-    assert re.fullmatch(pattern, " Ëñ") is None
 
-    # Valid reasons remain accepted and normalized.
-    for raw, expected in (
-        ("because it matters", "because it matters"),
-        (" a  b ", "a b"),
-        (" abc ", "abc"),
-    ):
-        result = DecisionIn.model_validate({
-            "action": "approve",
-            "reason": raw,
-        })
-        assert result.reason == expected
+def _documented_accepts(schema: dict, value: str) -> bool:
+    string = next((s for s in schema.get("anyOf", [schema]) if s.get("type") == "string"), schema)
+    pattern = schema.get("pattern", string.get("pattern"))
+    return (string.get("minLength", 0) <= len(value) <= string.get("maxLength", len(value))
+            and (pattern is None or re.search(pattern, value) is not None))
 
-    # Values shorter than three characters after normalization are invalid.
-    for raw in (" Ëñ", " ab ", " a "):
-        assert re.fullmatch(pattern, raw) is None
+
+@pytest.mark.parametrize(("model", "field", "base"), TRIMMED_FIELDS, ids=lambda x: getattr(x, "__name__", None))
+def test_trimmed_text_patterns_match_the_validators(model, field, base):
+    """For text the server trims or collapses first, the documented pattern accepts exactly what the validator does."""
+    schema = model.model_json_schema()["properties"][field]
+    for value in TRICKY_TEXT:
         try:
-            DecisionIn.model_validate({"action": "approve", "reason": raw})
+            model.model_validate({**base, field: value})
+            accepted = True
         except ValidationError:
-            pass
-        else:
-            raise AssertionError(f"Expected invalid review reason: {raw!r}")
+            accepted = False
+        assert _documented_accepts(schema, value) == accepted, (model.__name__, field, value)
+
+
+def test_validation_messages_stay_readable():
+    """The documented patterns aren't enforced by Pydantic, so people still see the validator's own message."""
+    for model, data in [
+        (DecisionIn, {"action": "reject", "reason": "a  "}),
+        (BrandKitIn, {"name": "Acme", "hashtags": ["spring sale"]}),
+        (ChatIn, {"message": "\x1d"}),
+    ]:
+        with pytest.raises(ValidationError) as caught:
+            model.model_validate(data)
+        assert "should match pattern" not in str(caught.value)

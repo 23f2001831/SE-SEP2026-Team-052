@@ -7,9 +7,11 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.schemas.text import AT_LEAST_3_AFTER_COLLAPSE, NOT_BLANK, documented
+
 
 class ChatIn(BaseModel):
-    message: str = Field(min_length=1, max_length=2000)
+    message: str = Field(min_length=1, max_length=2000, json_schema_extra=documented(NOT_BLANK))
 
     @field_validator("message")
     @classmethod
@@ -45,7 +47,16 @@ class ChatReplyOut(BaseModel):
 
 
 class PinIn(BaseModel):
-    text: str = Field(min_length=3, max_length=300, description="A fact every later draft for this campaign keeps")
+    text: str = Field(min_length=3, max_length=300, description="A fact every later draft for this campaign keeps",
+                      json_schema_extra=documented(AT_LEAST_3_AFTER_COLLAPSE))
+
+    @field_validator("text")
+    @classmethod
+    def tidy(cls, value: str) -> str:
+        value = " ".join(value.split())
+        if len(value) < 3:
+            raise ValueError("A pinned fact needs at least 3 characters")
+        return value
 
 
 class PinsOut(BaseModel):

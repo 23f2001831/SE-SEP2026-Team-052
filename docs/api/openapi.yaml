@@ -4270,6 +4270,7 @@ components:
             maxLength: 80
             minLength: 1
           - type: 'null'
+          pattern: '[^\t-\r\x1c-\x20\x85\xa0  -                 　]'
           title: Name
       type: object
       required:
@@ -4374,6 +4375,7 @@ components:
           type: string
           maxLength: 80
           minLength: 1
+          pattern: '[^\t-\r\x1c-\x20\x85\xa0  -                 　]'
           title: Label
           description: e.g. "Primary", "Monochrome"
           default: Primary
@@ -4389,6 +4391,7 @@ components:
             maxLength: 80
             minLength: 1
           - type: 'null'
+          pattern: '[^\t-\r\x1c-\x20\x85\xa0  -                 　]'
           title: Name
         tone:
           anyOf:
@@ -4424,7 +4427,7 @@ components:
           anyOf:
           - items:
               type: string
-              pattern: ^\s*#*\w*[^\W_]\w*\s*$
+              pattern: '^[\t-\r\x1c-\x20\x85\xa0  -                     　]*#*\w*[^\W_]\w*[\t-\r\x1c-\x20\x85\xa0  -                     　]*$'
             type: array
             maxItems: 30
           - type: 'null'
@@ -4457,6 +4460,7 @@ components:
           type: string
           maxLength: 80
           minLength: 1
+          pattern: '[^\t-\r\x1c-\x20\x85\xa0  -                 　]'
           title: Name
         tone:
           anyOf:
@@ -4492,7 +4496,7 @@ components:
           anyOf:
           - items:
               type: string
-              pattern: ^\s*#*\w*[^\W_]\w*\s*$
+              pattern: '^[\t-\r\x1c-\x20\x85\xa0  -                     　]*#*\w*[^\W_]\w*[\t-\r\x1c-\x20\x85\xa0  -                     　]*$'
             type: array
             maxItems: 30
           - type: 'null'
@@ -4759,12 +4763,14 @@ components:
             maxLength: 120
             minLength: 3
           - type: 'null'
+          pattern: '[^\t-\r\x1c-\x20\x85\xa0  -                 　][\s\S]+[^\t-\r\x1c-\x20\x85\xa0  -                 　]'
           title: Title
         brief:
           anyOf:
           - type: string
             maxLength: 4000
           - type: 'null'
+          pattern: '[^\t-\r\x1c-\x20\x85\xa0  -                 　]'
           title: Brief
           description: 'The goal: what the campaign is about'
         objectives:
@@ -4844,11 +4850,13 @@ components:
           type: string
           maxLength: 120
           minLength: 3
+          pattern: '[^\t-\r\x1c-\x20\x85\xa0  -                 　][\s\S]+[^\t-\r\x1c-\x20\x85\xa0  -                 　]'
           title: Title
         brief:
           type: string
           maxLength: 4000
           minLength: 1
+          pattern: '[^\t-\r\x1c-\x20\x85\xa0  -                 　]'
           title: Brief
           description: 'The goal: what the campaign is about'
         objectives:
@@ -5135,6 +5143,7 @@ components:
           type: string
           maxLength: 2000
           minLength: 1
+          pattern: '[^\t-\r\x1c-\x20\x85\xa0  -                 　]'
           title: Message
       type: object
       required:
@@ -5241,6 +5250,7 @@ components:
           type: string
           maxLength: 2000
           minLength: 2
+          pattern: '[^\t-\r\x1c-\x20\x85\xa0  -                 　][\s\S]*[^\t-\r\x1c-\x20\x85\xa0  -                 　]'
           title: Body
         suggestion:
           anyOf:
@@ -5360,6 +5370,7 @@ components:
           type: string
           maxLength: 300
           minLength: 3
+          pattern: '[^\t-\r\x1c-\x20\x85\xa0  -                 　](?:[\s\S]*[^\t-\r\x1c-\x20\x85\xa0  -                 　]){2}|[^\t-\r\x1c-\x20\x85\xa0  -                 　][\t-\r\x1c-\x20\x85\xa0  -                 　]+[^\t-\r\x1c-\x20\x85\xa0  -                 　]'
           title: Text
           description: A rule every later draft for this brand should follow
       type: object
@@ -5415,7 +5426,7 @@ components:
           properties:
             suggestion:
               type: string
-              pattern: \S
+              pattern: '[^\t-\r\x1c-\x20\x85\xa0  -                     　]'
           required:
           - suggestion
       properties:
@@ -5430,7 +5441,7 @@ components:
           type: string
           maxLength: 500
           minLength: 3
-          pattern: ^(?:(?:\s*\S){3,}\s*|\s*\S+\s+\S+\s*)$
+          pattern: '[^\t-\r\x1c-\x20\x85\xa0  -                 　](?:[\s\S]*[^\t-\r\x1c-\x20\x85\xa0  -                 　]){2}|[^\t-\r\x1c-\x20\x85\xa0  -                 　][\t-\r\x1c-\x20\x85\xa0  -                 　]+[^\t-\r\x1c-\x20\x85\xa0  -                 　]'
           title: Reason
           description: Why; shown to the author with the decision
         suggestion:
@@ -5498,6 +5509,7 @@ components:
           type: string
           maxLength: 6000
           minLength: 1
+          pattern: '[^\t-\r\x1c-\x20\x85\xa0  -                 　]'
           title: Body
           description: The post's new text
       type: object
@@ -6052,6 +6064,7 @@ components:
           type: string
           maxLength: 300
           minLength: 3
+          pattern: '[^\t-\r\x1c-\x20\x85\xa0  -                 　](?:[\s\S]*[^\t-\r\x1c-\x20\x85\xa0  -                 　]){2}|[^\t-\r\x1c-\x20\x85\xa0  -                 　][\t-\r\x1c-\x20\x85\xa0  -                 　]+[^\t-\r\x1c-\x20\x85\xa0  -                 　]'
           title: Text
           description: A fact every later draft for this campaign keeps
       type: object
@@ -6330,6 +6343,7 @@ components:
             maxLength: 80
             minLength: 1
           - type: 'null'
+          pattern: '[^\t-\r\x1c-\x20\x85\xa0  -                 　]'
           title: Name
           description: Defaults to the email's name part
         workspace_name:
@@ -6338,6 +6352,7 @@ components:
             maxLength: 80
             minLength: 1
           - type: 'null'
+          pattern: '[^\t-\r\x1c-\x20\x85\xa0  -                 　]'
           title: Workspace Name
           description: Defaults to "<name>'s workspace"
       type: object

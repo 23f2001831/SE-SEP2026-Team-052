@@ -7,6 +7,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.schemas.text import AT_LEAST_2_AFTER_TRIM, AT_LEAST_3_AFTER_COLLAPSE, NOT_BLANK, documented
+
 ReviewStatus = Literal["in_review", "awaiting_signoff", "changes_requested", "approved", "rejected"]
 ReviewAction = Literal["approve", "request_changes", "reject"]
 
@@ -33,7 +35,7 @@ class DecisionIn(BaseModel):
                 "not": {
                     "required": ["suggestion"],
                     "properties": {
-                        "suggestion": {"type": "string", "pattern": r"\S"},
+                        "suggestion": {"type": "string", "pattern": NOT_BLANK},
                     },
                 },
             },
@@ -44,7 +46,7 @@ class DecisionIn(BaseModel):
     reason: str = Field(
         min_length=3,
         max_length=500,
-        pattern=r"^(?:(?:\s*\S){3,}\s*|\s*\S+\s+\S+\s*)$",
+        json_schema_extra=documented(AT_LEAST_3_AFTER_COLLAPSE),
         description="Why; shown to the author with the decision",
     )
     suggestion: str | None = SUGGESTION
@@ -70,7 +72,7 @@ class DecisionIn(BaseModel):
 
 
 class CommentIn(BaseModel):
-    body: str = Field(min_length=2, max_length=2000)
+    body: str = Field(min_length=2, max_length=2000, json_schema_extra=documented(AT_LEAST_2_AFTER_TRIM))
     suggestion: str | None = SUGGESTION
 
     @field_validator("body")
