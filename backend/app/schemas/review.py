@@ -5,7 +5,9 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from app.schemas.text import AT_LEAST_2_AFTER_TRIM, AT_LEAST_3_AFTER_COLLAPSE, NOT_BLANK, documented
 
 ReviewStatus = Literal["in_review", "awaiting_signoff", "changes_requested", "approved", "rejected"]
 ReviewAction = Literal["approve", "request_changes", "reject"]
@@ -23,8 +25,30 @@ def _clean_suggestion(value: str | None) -> str | None:
 
 
 class DecisionIn(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "if": {
+                "properties": {"action": {"enum": ["approve", "reject"]}},
+                "required": ["action"],
+            },
+            "then": {
+                "not": {
+                    "required": ["suggestion"],
+                    "properties": {
+                        "suggestion": {"type": "string", "pattern": NOT_BLANK},
+                    },
+                },
+            },
+        }
+    )
+
     action: ReviewAction
-    reason: str = Field(min_length=3, max_length=500, description="Why; shown to the author with the decision")
+    reason: str = Field(
+        min_length=3,
+        max_length=500,
+        json_schema_extra=documented(AT_LEAST_3_AFTER_COLLAPSE),
+        description="Why; shown to the author with the decision",
+    )
     suggestion: str | None = SUGGESTION
 
     @field_validator("reason")
@@ -48,7 +72,7 @@ class DecisionIn(BaseModel):
 
 
 class CommentIn(BaseModel):
-    body: str = Field(min_length=2, max_length=2000)
+    body: str = Field(min_length=2, max_length=2000, json_schema_extra=documented(AT_LEAST_2_AFTER_TRIM))
     suggestion: str | None = SUGGESTION
 
     @field_validator("body")

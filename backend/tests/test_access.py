@@ -13,6 +13,7 @@ import re
 import pytest
 from fastapi.routing import APIRoute
 
+from app.core.ids import MAX_DATABASE_ID
 from app.main import app
 from app.seed import PEOPLE
 
@@ -92,3 +93,25 @@ def test_harbor_sees_only_harbor(client, auth, refs):
     campaigns = client.get("/api/v1/campaigns", headers=auth("lena")).json()
     assert [c["title"] for c in campaigns] == ["Winter blend"]
     assert client.get("/api/v1/content", headers=auth("lena")).json() == []
+
+
+def test_workspace_header_rejects_out_of_range_database_ids(client, auth):
+    """An X-Workspace-Id past the largest 64-bit id is 422, not a database error."""
+    headers = {**auth("manager"), "X-Workspace-Id": str(MAX_DATABASE_ID + 1)}
+    response = client.get("/api/v1/workspace", headers=headers)
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("GET", "/api/v1/campaigns/{id}"),
+        ("GET", "/api/v1/brand-kits/{id}"),
+        ("GET", "/api/v1/review/posts/{id}"),
+    ],
+)
+def test_resource_paths_reject_out_of_range_database_ids(client, auth, method, path):
+    """An id past the largest 64-bit id in the path is 422, not a database error."""
+    url = path.format(id=MAX_DATABASE_ID + 1)
+    response = client.request(method, url, headers=auth("manager"))
+    assert response.status_code == 422

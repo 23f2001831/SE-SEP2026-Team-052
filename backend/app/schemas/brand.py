@@ -8,9 +8,11 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models import CHANNELS
+from app.schemas.text import AT_LEAST_3_AFTER_COLLAPSE, HASHTAG, NOT_BLANK, documented
 
 HexColour = Annotated[str, Field(pattern=r"^#[0-9A-Fa-f]{6}$", examples=["#6D4AFF"])]
 Channel = Literal[CHANNELS]  # type: ignore[valid-type]
+Hashtag = Annotated[str, Field(json_schema_extra=documented(HASHTAG))]
 
 
 def _clean_words(values: list[str] | None, limit: int = 80) -> list[str] | None:
@@ -50,13 +52,13 @@ class Font(BaseModel):
 class BrandFields(BaseModel):
     """Every editable brand-kit field. All optional, so the same model serves create and update."""
 
-    name: str | None = Field(default=None, min_length=1, max_length=80)
+    name: str | None = Field(default=None, min_length=1, max_length=80, json_schema_extra=documented(NOT_BLANK))
     tone: str | None = Field(default=None, max_length=500, description="How the brand sounds, in a sentence or two")
     cta_style: str | None = Field(default=None, max_length=120)
     glossary: list[str] | None = Field(default=None, max_length=50,
                                        description='Preferred terms, e.g. "drop: a product release, never a price cut"')
     banned_words: list[str] | None = Field(default=None, max_length=100)
-    hashtags: list[str] | None = Field(default=None, max_length=30)
+    hashtags: list[Hashtag] | None = Field(default=None, max_length=30)
     palette: list[HexColour] | None = Field(default=None, max_length=8)
     fonts: list[Font] | None = Field(default=None, max_length=6)
 
@@ -79,7 +81,7 @@ class BrandFields(BaseModel):
 
 
 class BrandKitIn(BrandFields):
-    name: str = Field(min_length=1, max_length=80)
+    name: str = Field(min_length=1, max_length=80, json_schema_extra=documented(NOT_BLANK))
 
 
 class LogoOut(BaseModel):
@@ -94,7 +96,8 @@ class LogoOut(BaseModel):
 
 
 class CorrectionIn(BaseModel):
-    text: str = Field(min_length=3, max_length=300, description="A rule every later draft for this brand should follow")
+    text: str = Field(min_length=3, max_length=300, description="A rule every later draft for this brand should follow",
+                      json_schema_extra=documented(AT_LEAST_3_AFTER_COLLAPSE))
 
     @field_validator("text")
     @classmethod

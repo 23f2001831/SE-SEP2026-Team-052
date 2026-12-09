@@ -22,6 +22,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.ids import MAX_DATABASE_ID
 from app.core.security import InvalidToken, decode_access_token
 from app.db import get_db
 from app.models import Campaign, ContentPiece, Membership, User, Workspace
@@ -93,7 +94,12 @@ def get_member(
     user: CurrentUser,
     db: DB,
     x_workspace_id: Annotated[
-        int | None, Header(description="Which workspace to act in, for people in more than one")
+        int | None,
+        Header(
+            description="Which workspace to act in, for people in more than one",
+            ge=1,
+            le=MAX_DATABASE_ID,
+        ),
     ] = None,
 ) -> Actor:
     query = select(Membership).where(Membership.user_id == user.id).order_by(Membership.id)

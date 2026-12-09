@@ -16,6 +16,7 @@ from app.api.v1.auth import _issue as issue_tokens
 from app.core.config import settings
 from app.core.deps import DB, Actor, Member, require_roles
 from app.core.errors import errors
+from app.core.ids import DatabasePathId
 from app.core.passwords import hash_password, verify_password
 from app.core.rate_limit import login_failures
 from app.core.security import hash_token, new_secret_token
@@ -114,7 +115,7 @@ def list_members(actor: Member, db: DB):
     summary="Change a member's role (Manager only)",
     description="The workspace must keep at least one Manager, so the last Manager can't be demoted (409).",
 )
-def change_role(user_id: int, body: RoleIn, db: DB, actor: Actor = Manager):
+def change_role(user_id: DatabasePathId, body: RoleIn, db: DB, actor: Actor = Manager):
     membership = _membership(db, actor, user_id)
     if membership.role == body.role:
         return _member_out(membership.user, membership, _counts(db, actor.workspace_id))
@@ -134,7 +135,7 @@ def change_role(user_id: int, body: RoleIn, db: DB, actor: Actor = Manager):
     description="Their account stays, and so does their work: campaigns, posts and decisions keep their name. "
                 "The last Manager can't be removed (409).",
 )
-def remove_member(user_id: int, db: DB, actor: Actor = Manager):
+def remove_member(user_id: DatabasePathId, db: DB, actor: Actor = Manager):
     membership = _membership(db, actor, user_id)
     if membership.role == "manager" and _managers(db, actor.workspace_id) == 1:
         raise HTTPException(409, "A workspace needs at least one Manager; promote someone else first")
@@ -212,7 +213,7 @@ def list_invites(actor: Member, db: DB):
 
 
 @router.post(
-    "/invites", status_code=201, response_model=InviteCreatedOut, responses=errors(401, 403, 409),
+    "/invites", status_code=201, response_model=InviteCreatedOut, responses=errors(401, 403, 409, 422),
     openapi_extra=US11,
     summary="Invite someone to the workspace with a role (Manager only)",
     description="Returns a one-time token, shown only here. The person accepts with POST /team/invites/accept "
@@ -244,12 +245,13 @@ def create_invite(body: InviteIn, db: DB, actor: Actor = Manager):
     return InviteCreatedOut(**_invite_out(invite).model_dump(), token=token)
 
 
+# :int keeps DELETE /invites/accept from matching this route and answering 422.
 @router.delete(
-    "/invites/{invite_id}", status_code=204, response_class=Response, responses=errors(401, 403, 404, 409),
+    "/invites/{invite_id:int}", status_code=204, response_class=Response, responses=errors(401, 403, 404, 409),
     openapi_extra=US11,
     summary="Revoke a pending invite (Manager only)",
 )
-def revoke_invite(invite_id: int, db: DB, actor: Actor = Manager):
+def revoke_invite(invite_id: DatabasePathId, db: DB, actor: Actor = Manager):
     invite = db.get(Invite, invite_id)
     if invite is None or invite.workspace_id != actor.workspace_id:
         raise HTTPException(404, "Invite not found")

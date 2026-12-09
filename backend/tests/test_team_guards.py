@@ -130,3 +130,11 @@ def test_invites_and_removals_are_audited(client, db, auth, refs):
     assert ("invited creator", "new@acme.dev") in rows
     assert ("revoked invite", "new@acme.dev") in rows
     assert ("removed member", "maya@demo.dev") in rows
+
+
+@pytest.mark.parametrize("method", ["DELETE", "OPTIONS"])
+def test_accept_invite_path_does_not_match_invite_id_route(client, method):
+    """DELETE or OPTIONS on /invites/accept is 405 (POST only), not the revoke route's 422."""
+    response = client.request(method, ACCEPT)
+    assert response.status_code == 405
+    assert response.headers.get("allow", "").upper() == "POST"

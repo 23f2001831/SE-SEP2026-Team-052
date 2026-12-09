@@ -11,6 +11,9 @@ from __future__ import annotations
 from fastapi import FastAPI
 from fastapi.openapi.utils import get_openapi
 
+from app.core.errors import ERROR_MEANINGS
+from app.core.ids import MAX_DATABASE_ID
+
 USER_STORIES: dict[str, dict[str, str]] = {
     "US1": {
         "story": "As a Marketing Executive, I want to provide a campaign brief, so that I can generate content "
@@ -164,6 +167,54 @@ SERVERS = [{"url": "http://localhost:8000", "description": "The API on your mach
 METHODS = ("get", "post", "put", "patch", "delete")
 
 
+def _document_common_errors(schema: dict) -> None:
+    """Document the 400 and 422 bodies FastAPI itself can send.
+
+    FastAPI answers 400 when a request body's bytes can't be decoded at all (invalid UTF-8, a broken
+    multipart upload), and 422 for JSON that doesn't parse or doesn't match the model. A route can also
+    send its own 422 with an ErrorOut sentence, so every 422 is documented as one shape or the other.
+    """
+    components = schema.get("components", {}).get("schemas", {})
+    missing = [name for name in ("HTTPValidationError", "ErrorOut") if name not in components]
+    error_ref = {"$ref": "#/components/schemas/ErrorOut"}
+    validation_ref = {"$ref": "#/components/schemas/HTTPValidationError"}
+
+    for path_item in schema["paths"].values():
+        for method in METHODS:
+            operation = path_item.get(method)
+            if operation is None:
+                continue
+            responses = operation.setdefault("responses", {})
+            if "requestBody" in operation:
+                responses.setdefault("400", {"description": ERROR_MEANINGS[400],
+                                             "content": {"application/json": {"schema": error_ref.copy()}}})
+
+            json_422 = responses.get("422", {}).get("content", {}).get("application/json")
+            if not json_422:
+                continue
+            if missing:
+                raise RuntimeError(f"Missing OpenAPI 422 response schemas: {', '.join(missing)}")
+            json_422["schema"] = {"oneOf": [validation_ref.copy(), error_ref.copy()]}
+            responses["422"]["description"] = ERROR_MEANINGS[422]
+
+
+def _restore_exact_id_limits(node: object) -> None:
+    """Put back the largest database id where FastAPI wrote it as a float.
+
+    FastAPI stores body-schema limits as floats, and 2^63 - 1 has no exact float: it rounds up to 2^63,
+    one past the largest id the database holds, so clients would treat 2^63 as valid.
+    """
+    if isinstance(node, dict):
+        for key in ("maximum", "exclusiveMaximum"):
+            if isinstance(node.get(key), float) and node[key] == float(MAX_DATABASE_ID):
+                node[key] = MAX_DATABASE_ID
+        for value in node.values():
+            _restore_exact_id_limits(value)
+    elif isinstance(node, list):
+        for value in node:
+            _restore_exact_id_limits(value)
+
+
 def build(app: FastAPI) -> dict:
     schema = get_openapi(title=app.title, version=app.version, description=app.description, routes=app.routes,
                          tags=TAGS, servers=SERVERS)
@@ -176,6 +227,8 @@ def build(app: FastAPI) -> dict:
         story: {**details, "operations": served[story]} for story, details in USER_STORIES.items()
     }
     schema["x-integrated-apis"] = INTEGRATED_APIS
+    _document_common_errors(schema)
+    _restore_exact_id_limits(schema)
     return schema
 
 

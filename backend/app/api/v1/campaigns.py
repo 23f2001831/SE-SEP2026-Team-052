@@ -17,6 +17,7 @@ from sqlalchemy import select
 
 from app.core.deps import DB, Actor, Member, campaign_in_workspace, can_edit_campaign, require_roles
 from app.core.errors import errors
+from app.core.ids import DatabasePathId, MAX_DATABASE_ID
 from app.models import PIECE_STATUSES, BrandKit, BrandLogo, Campaign, ContentPiece, Membership
 from app.schemas.campaigns import (
     REQUIRED_FOR_GENERATION,
@@ -91,7 +92,7 @@ def _apply(db, actor: Actor, campaign: Campaign, fields: CampaignFields) -> list
         if role not in DRAFTING_ROLES:
             raise HTTPException(422, "creator_id: pick a Creator or Manager in your workspace")
         data["owner_id"] = creator_id
-    for name in ("title", "brief", "channels"):
+    for name in ("title", "brief"):
         if name in data and data[name] is None:
             raise HTTPException(422, f"{name} can't be removed")
     if data.get("brand_kit_id") is not None:
@@ -128,7 +129,7 @@ def list_campaigns(actor: Member, db: DB):
 
 
 @router.post(
-    "/campaigns", status_code=201, response_model=CampaignOut, responses=errors(401, 403), openapi_extra=US1,
+    "/campaigns", status_code=201, response_model=CampaignOut, responses=errors(401, 403, 422), openapi_extra=US1,
     summary="Create a campaign from a brief and assign it to a Creator (Manager)",
     description="Title, brief and at least one channel are required to save. creator_id picks who drafts the "
                 "posts (the Manager themselves when left out); constraints start as the campaign's pinned "
@@ -153,17 +154,17 @@ def create_campaign(body: CampaignIn, db: DB, actor: Actor = require_roles("mana
     "/campaigns/{campaign_id}", response_model=CampaignOut, responses=errors(401, 403, 404), openapi_extra=US1,
     summary="One campaign with its brief check and posts",
 )
-def get_campaign(campaign_id: int, actor: Member, db: DB):
+def get_campaign(campaign_id: DatabasePathId, actor: Member, db: DB):
     return campaign_out(db, campaign_in_workspace(db, actor, campaign_id), actor)
 
 
 @router.patch(
-    "/campaigns/{campaign_id}", response_model=CampaignOut, responses=errors(401, 403, 404), openapi_extra=US1,
+    "/campaigns/{campaign_id}", response_model=CampaignOut, responses=errors(401, 403, 404, 422), openapi_extra=US1,
     summary="Edit a campaign's brief (its Creator or a Manager)",
     description="Send only the fields to change. Changing the brand kit clears a logo from the old kit. Only "
                 "a Manager can change notes or creator_id (reassigning tells the new Creator).",
 )
-def update_campaign(campaign_id: int, body: CampaignFields, actor: Member, db: DB):
+def update_campaign(campaign_id: DatabasePathId, body: CampaignFields, actor: Member, db: DB):
     campaign = campaign_in_workspace(db, actor, campaign_id)
     if not can_edit_campaign(actor, campaign):
         raise HTTPException(403, "Only the campaign's Creator or a Manager can edit it")
@@ -186,7 +187,7 @@ def update_campaign(campaign_id: int, body: CampaignFields, actor: Member, db: D
     description="Not allowed (409) once any post is scheduled or published, so the record of what went out "
                 "stays. The audit log keeps the campaign's history either way.",
 )
-def delete_campaign(campaign_id: int, actor: Member, db: DB):
+def delete_campaign(campaign_id: DatabasePathId, actor: Member, db: DB):
     campaign = campaign_in_workspace(db, actor, campaign_id)
     if actor.role != "manager":
         raise HTTPException(403, "Only a Manager can delete a campaign")
@@ -205,7 +206,7 @@ def delete_campaign(campaign_id: int, actor: Member, db: DB):
     description="Lists missing goal, audience, offer, call to action or channels, and warns when no brand kit "
                 "is linked or the kit has several logos and none is chosen.",
 )
-def check_brief(campaign_id: int, actor: Member, db: DB):
+def check_brief(campaign_id: DatabasePathId, actor: Member, db: DB):
     return brief_check(campaign_in_workspace(db, actor, campaign_id))
 
 
@@ -217,7 +218,9 @@ def check_brief(campaign_id: int, actor: Member, db: DB):
 def list_content(
     actor: Member,
     db: DB,
-    campaign_id: int | None = Query(default=None, description="Only this campaign's posts"),
+    campaign_id: int | None = Query(
+        default=None, ge=1, le=MAX_DATABASE_ID, description="Only this campaign's posts"
+    ),
     status: PieceStatus | None = Query(default=None, description="Only posts in this status"),
 ):
     query = (
