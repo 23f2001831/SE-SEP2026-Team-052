@@ -36,6 +36,8 @@ Updated at each submission, after the tag is pushed.
 
 | Commit | Branch | Author | Reviewers | PR | Message |
 |---|---|---|---|---|---|
+| `6f1ba65` | `fix/m4/backend-hardening` | Raunak Dey | — | #42 | fix(m4): document trimmed text rules and keep plain error messages |
+| `642f70b` | `fix/m4/backend-hardening` | Raunak Dey | — | #42 | fix(m4): document number limits as minimum and maximum |
 | `9cfe3f4` | `fix/m4/backend-hardening` | Raunak Dey | — | #42 | chore(m4): ignore Schemathesis output, editor settings and env files |
 | `62a7bd0` | `fix/m4/backend-hardening` | Raunak Dey | — | #42 | fix(m4): align month, hashtag, channel and reason rules with the API |
 | `68821d2` | `fix/m4/backend-hardening` | Raunak Dey | — | #42 | fix(m4): document the 400 and both 422 error bodies |
