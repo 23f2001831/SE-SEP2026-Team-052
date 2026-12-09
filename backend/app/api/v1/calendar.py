@@ -122,7 +122,7 @@ def unscheduled(actor: Member, db: DB):
 
 
 @router.post(
-    "/schedule", response_model=CalendarPostOut, responses=errors(401, 403, 404, 409), openapi_extra=SUPPORTING,
+    "/schedule", response_model=CalendarPostOut, responses=errors(401, 403, 404, 409, 422), openapi_extra=SUPPORTING,
     summary="Schedule an approved post (the campaign's Creator or a Manager)",
     description="Only approved posts without a time can be scheduled (409 otherwise), and only for the future "
                 "(422).",

@@ -129,7 +129,7 @@ def list_campaigns(actor: Member, db: DB):
 
 
 @router.post(
-    "/campaigns", status_code=201, response_model=CampaignOut, responses=errors(401, 403), openapi_extra=US1,
+    "/campaigns", status_code=201, response_model=CampaignOut, responses=errors(401, 403, 422), openapi_extra=US1,
     summary="Create a campaign from a brief and assign it to a Creator (Manager)",
     description="Title, brief and at least one channel are required to save. creator_id picks who drafts the "
                 "posts (the Manager themselves when left out); constraints start as the campaign's pinned "
@@ -159,7 +159,7 @@ def get_campaign(campaign_id: DatabasePathId, actor: Member, db: DB):
 
 
 @router.patch(
-    "/campaigns/{campaign_id}", response_model=CampaignOut, responses=errors(401, 403, 404), openapi_extra=US1,
+    "/campaigns/{campaign_id}", response_model=CampaignOut, responses=errors(401, 403, 404, 422), openapi_extra=US1,
     summary="Edit a campaign's brief (its Creator or a Manager)",
     description="Send only the fields to change. Changing the brand kit clears a logo from the old kit. Only "
                 "a Manager can change notes or creator_id (reassigning tells the new Creator).",

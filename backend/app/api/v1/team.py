@@ -213,7 +213,7 @@ def list_invites(actor: Member, db: DB):
 
 
 @router.post(
-    "/invites", status_code=201, response_model=InviteCreatedOut, responses=errors(401, 403, 409),
+    "/invites", status_code=201, response_model=InviteCreatedOut, responses=errors(401, 403, 409, 422),
     openapi_extra=US11,
     summary="Invite someone to the workspace with a role (Manager only)",
     description="Returns a one-time token, shown only here. The person accepts with POST /team/invites/accept "

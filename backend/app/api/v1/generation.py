@@ -81,7 +81,7 @@ def _current_body(piece: ContentPiece) -> str:
 
 
 @router.post(
-    "/campaigns/{campaign_id}/generate", response_model=CampaignOut, responses=errors(401, 403, 404, 409, 429),
+    "/campaigns/{campaign_id}/generate", response_model=CampaignOut, responses=errors(401, 403, 404, 409, 422, 429),
     openapi_extra={"x-user-stories": ["US2", "US6", "US7"], "x-integrated-apis": ["OpenRouter", "Groq", "Gemini"]},
     summary="Generate the core message, then three options for each channel",
     description="Needs a complete brief (422 lists what is missing). New channels get a draft; drafts and posts "

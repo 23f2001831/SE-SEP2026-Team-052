@@ -89,6 +89,54 @@ def test_yaml_file_is_up_to_date():
     assert yaml.safe_load(YAML_FILE.read_text(encoding="utf-8")) == app.openapi()
 
 
+def test_request_body_operations_document_undecodable_bodies():
+    """Every operation with a body documents the 400 FastAPI sends when the bytes can't be decoded."""
+    for name, _, operation in OPERATIONS:
+        if "requestBody" in operation:
+            assert "400" in operation["responses"], name
+
+
+def test_undecodable_body_is_400_and_malformed_json_is_422(client):
+    """Bytes that aren't UTF-8 get 400 with a sentence; JSON that doesn't parse gets 422 with a field list."""
+    headers = {"Content-Type": "application/json"}
+    undecodable = client.post("/api/v1/auth/login", content=b"\xff\xfe{", headers=headers)
+    assert undecodable.status_code == 400 and isinstance(undecodable.json()["detail"], str)
+    malformed = client.post("/api/v1/auth/login", content=b"{bad", headers=headers)
+    assert malformed.status_code == 422 and isinstance(malformed.json()["detail"], list)
+
+
+def test_422_documents_exactly_framework_and_application_error_shapes():
+    """Every 422 is documented as FastAPI's field list or an ErrorOut sentence, and nothing else."""
+    spec = app.openapi()
+    expected = {
+        "oneOf": [
+            {"$ref": "#/components/schemas/HTTPValidationError"},
+            {"$ref": "#/components/schemas/ErrorOut"},
+        ]
+    }
+    checked = 0
+
+    for path, path_item in spec["paths"].items():
+        for method, operation in path_item.items():
+            if not isinstance(operation, dict):
+                continue
+            response = operation.get("responses", {}).get("422")
+            if response is None:
+                continue
+
+            schema = response["content"]["application/json"]["schema"]
+            assert schema == expected, f"Unexpected 422 contract: {method.upper()} {path}"
+            checked += 1
+
+    assert checked > 0
+
+
+def test_review_comments_document_conflicts():
+    """Commenting documents its 409 for suggestions on an approved post."""
+    operation = app.openapi()["paths"]["/api/v1/review/posts/{post_id}/comments"]["post"]
+    assert "409" in operation["responses"]
+
+
 def test_select_option_schema_matches_generated_options():
     """option counts from 0 to one less than the options generated per post."""
     schema = app.openapi()["components"]["schemas"]["SelectIn"]["properties"]["option"]

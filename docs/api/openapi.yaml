@@ -70,11 +70,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US10
       - US11
@@ -132,11 +134,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+        '400':
+          description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US10
       - US11
@@ -168,11 +178,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+        '400':
+          description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US11
   /api/v1/auth/login:
@@ -216,11 +234,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+        '400':
+          description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US11
   /api/v1/auth/refresh:
@@ -258,11 +284,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+        '400':
+          description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US11
   /api/v1/auth/logout:
@@ -283,11 +317,19 @@ paths:
         '204':
           description: Successful Response
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+        '400':
+          description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US11
   /api/v1/auth/me:
@@ -362,11 +404,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US11
   /api/v1/brand-kits:
@@ -414,11 +458,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US3
       - US10
@@ -470,11 +516,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+        '400':
+          description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US3
       - US10
@@ -534,11 +588,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US3
       - US10
@@ -605,11 +661,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+        '400':
+          description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US3
       - US10
@@ -672,11 +736,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US3
       - US10
@@ -763,11 +829,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+        '400':
+          description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US3
       - US10
@@ -831,11 +905,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US3
       - US10
@@ -898,11 +974,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US3
       - US10
@@ -975,11 +1053,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+        '400':
+          description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US12
       - US10
@@ -1047,11 +1133,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US12
       - US10
@@ -1119,11 +1207,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+        '400':
+          description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US3
       - US7
@@ -1180,11 +1276,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US8
   /api/v1/calendar/upcoming:
@@ -1241,11 +1339,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US8
   /api/v1/calendar/unscheduled:
@@ -1293,11 +1393,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US8
   /api/v1/calendar/schedule:
@@ -1362,11 +1464,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+        '400':
+          description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US8
   /api/v1/campaigns:
@@ -1414,11 +1524,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US1
     post:
@@ -1471,11 +1583,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+        '400':
+          description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US1
   /api/v1/campaigns/{campaign_id}:
@@ -1534,11 +1654,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US1
     patch:
@@ -1604,11 +1726,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+        '400':
+          description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US1
     delete:
@@ -1670,11 +1800,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US1
   /api/v1/campaigns/{campaign_id}/brief-check:
@@ -1735,11 +1867,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US1
   /api/v1/content:
@@ -1819,11 +1953,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US1
       - US8
@@ -1886,11 +2022,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US12
     post:
@@ -1962,11 +2100,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+        '400':
+          description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US12
       - US1
@@ -2043,11 +2189,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+        '400':
+          description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US12
   /api/v1/campaigns/{campaign_id}/pins/{position}:
@@ -2112,11 +2266,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US12
   /api/v1/campaigns/{campaign_id}/context:
@@ -2177,11 +2333,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US12
       - US3
@@ -2249,18 +2407,20 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: The request failed input validation or a domain-level validation rule.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
         '429':
           description: Too many attempts or the workspace's quota is used up; try again later.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
       x-user-stories:
       - US2
       - US6
@@ -2337,11 +2497,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+        '400':
+          description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US2
   /api/v1/pieces/{piece_id}/edit:
@@ -2413,11 +2581,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+        '400':
+          description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US4
   /api/v1/pieces/{piece_id}/suggestions/{comment_id}/apply:
@@ -2492,11 +2668,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US9
       - US4
@@ -2574,11 +2752,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+        '400':
+          description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US5
       x-integrated-apis:
@@ -2660,11 +2846,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+        '400':
+          description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US5
       x-integrated-apis:
@@ -2735,11 +2929,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US8
   /api/v1/insights/overview:
@@ -2794,11 +2990,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
       x-user-stories: []
       x-supporting: true
   /api/v1/notifications:
@@ -2985,11 +3183,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+        '400':
+          description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US11
   /api/v1/platform/workspaces:
@@ -3076,11 +3282,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+        '400':
+          description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US11
   /api/v1/platform/audit:
@@ -3206,11 +3420,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US8
   /api/v1/review/posts/{post_id}:
@@ -3269,11 +3485,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US8
       - US9
@@ -3349,11 +3567,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+        '400':
+          description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US8
   /api/v1/review/posts/{post_id}/comments:
@@ -3420,12 +3646,26 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
-        '422':
-          description: Validation Error
+        '409':
+          description: Conflicts with the current state, for example a duplicate or a post in the wrong status.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: The request failed input validation or a domain-level validation rule.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+        '400':
+          description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US9
   /api/v1/team/members:
@@ -3473,11 +3713,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US10
       - US11
@@ -3550,11 +3792,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+        '400':
+          description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US11
     delete:
@@ -3616,11 +3866,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US11
   /api/v1/team/overview:
@@ -3665,11 +3917,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US10
       - US11
@@ -3718,11 +3972,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US10
       - US11
@@ -3771,11 +4027,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US11
     post:
@@ -3833,11 +4091,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+        '400':
+          description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US11
   /api/v1/team/invites/{invite_id}:
@@ -3898,11 +4164,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US11
   /api/v1/team/invites/accept:
@@ -3953,11 +4221,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '422':
-          description: Validation Error
+          description: The request failed input validation or a domain-level validation rule.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+        '400':
+          description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US11
   /health:

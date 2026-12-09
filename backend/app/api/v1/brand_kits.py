@@ -74,7 +74,7 @@ def list_kits(actor: Member, db: DB):
 
 
 @router.post(
-    "", status_code=201, response_model=BrandKitOut, responses=errors(401, 403), openapi_extra=US3_10,
+    "", status_code=201, response_model=BrandKitOut, responses=errors(401, 403, 422), openapi_extra=US3_10,
     summary="Create a brand kit (Manager only)",
     description="Hashtags are normalised to start with #, and duplicate words and hashtags are dropped.",
 )
@@ -97,7 +97,7 @@ def get_kit(kit_id: DatabasePathId, actor: Member, db: DB):
 
 
 @router.patch(
-    "/{kit_id}", response_model=BrandKitOut, responses=errors(401, 403, 404), openapi_extra=US3_10,
+    "/{kit_id}", response_model=BrandKitOut, responses=errors(401, 403, 404, 422), openapi_extra=US3_10,
     summary="Change a brand kit's guidelines (Manager only)",
     description="Send only the fields to change. The next generation for any campaign using this kit uses the "
                 "new guidelines.",

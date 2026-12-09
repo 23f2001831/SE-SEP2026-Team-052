@@ -195,7 +195,7 @@ def decide(post_id: DatabasePathId, body: DecisionIn, actor: Member, db: DB):
 
 
 @router.post(
-    "/posts/{post_id}/comments", status_code=201, response_model=PostOut, responses=errors(401, 403, 404),
+    "/posts/{post_id}/comments", status_code=201, response_model=PostOut, responses=errors(401, 403, 404, 409),
     openapi_extra={"x-user-stories": ["US9"]},
     summary="Comment on a post, optionally with a suggested edit (any member)",
     description="The comment is attached to the post's current version, so later edits don't lose what it was "
