@@ -42,7 +42,7 @@ def _check_can_sign_in(user: User) -> None:
 
 
 @router.post(
-    "/auth/register", status_code=201, response_model=TokenOut, responses=errors(409), openapi_extra=US11,
+    "/auth/register", status_code=201, response_model=TokenOut, responses=errors(409, 422), openapi_extra=US11,
     summary="Create an account and a new workspace",
     description="Signing up creates a new workspace with you as its Manager, plus an empty brand kit. "
                 "Approvers and creators join an existing workspace through a Manager's invite instead.",

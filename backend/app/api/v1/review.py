@@ -22,6 +22,7 @@ from sqlalchemy.orm import selectinload
 
 from app.core.deps import DB, Actor, Member, piece_in_workspace
 from app.core.errors import errors
+from app.core.ids import DatabasePathId
 from app.models import AuditLog, Campaign, ContentPiece, ContentVersion, ReviewComment, User
 from app.schemas.campaigns import preview
 from app.schemas.review import (
@@ -138,7 +139,7 @@ def list_posts(actor: Member, db: DB, status: ReviewStatus | None = None):
     openapi_extra={"x-user-stories": ["US8", "US9"]},
     summary="One post with its versions, comments, decisions and brand flags",
 )
-def get_post(post_id: int, actor: Member, db: DB):
+def get_post(post_id: DatabasePathId, actor: Member, db: DB):
     return _post(db, actor, post_id)
 
 
@@ -152,7 +153,7 @@ def get_post(post_id: int, actor: Member, db: DB):
                 "decision, and a request for changes can carry a suggested edit. Nobody can decide a post they "
                 "wrote any version of (403).",
 )
-def decide(post_id: int, body: DecisionIn, actor: Member, db: DB):
+def decide(post_id: DatabasePathId, body: DecisionIn, actor: Member, db: DB):
     if actor.role not in REVIEWER_ROLES:
         raise HTTPException(403, "Only an Approver or Manager can review posts")
     piece = piece_in_workspace(db, actor, post_id)
@@ -194,7 +195,7 @@ def decide(post_id: int, body: DecisionIn, actor: Member, db: DB):
 
 
 @router.post(
-    "/posts/{post_id}/comments", status_code=201, response_model=PostOut, responses=errors(401, 403, 404),
+    "/posts/{post_id}/comments", status_code=201, response_model=PostOut, responses=errors(401, 403, 404, 409),
     openapi_extra={"x-user-stories": ["US9"]},
     summary="Comment on a post, optionally with a suggested edit (any member)",
     description="The comment is attached to the post's current version, so later edits don't lose what it was "
@@ -202,7 +203,7 @@ def decide(post_id: int, body: DecisionIn, actor: Member, db: DB):
                 "POST /pieces/{piece_id}/suggestions/{comment_id}/apply. Suggestions can't be made once a post "
                 "is approved (409).",
 )
-def comment(post_id: int, body: CommentIn, actor: Member, db: DB):
+def comment(post_id: DatabasePathId, body: CommentIn, actor: Member, db: DB):
     piece = piece_in_workspace(db, actor, post_id)
     if body.suggestion:
         current = db.get(ContentVersion, piece.current_version_id) if piece.current_version_id else None

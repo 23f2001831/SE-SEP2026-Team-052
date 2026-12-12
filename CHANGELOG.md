@@ -32,6 +32,17 @@ Updated at each submission, after the tag is pushed.
 ## Ledger
 
 <!-- ledger:start -->
+### 2026-12-09
+
+| Commit | Branch | Author | Reviewers | PR | Message |
+|---|---|---|---|---|---|
+| `6f1ba65` | `fix/m4/backend-hardening` | Raunak Dey | — | #42 | fix(m4): document trimmed text rules and keep plain error messages |
+| `642f70b` | `fix/m4/backend-hardening` | Raunak Dey | — | #42 | fix(m4): document number limits as minimum and maximum |
+| `9cfe3f4` | `fix/m4/backend-hardening` | Raunak Dey | — | #42 | chore(m4): ignore Schemathesis output, editor settings and env files |
+| `62a7bd0` | `fix/m4/backend-hardening` | Raunak Dey | — | #42 | fix(m4): align month, hashtag, channel and reason rules with the API |
+| `68821d2` | `fix/m4/backend-hardening` | Raunak Dey | — | #42 | fix(m4): document the 400 and both 422 error bodies |
+| `3a8c793` | `fix/m4/backend-hardening` | Raunak Dey | — | #42 | fix(m4): bound ids and reject true or false as numbers |
+
 ### 2026-12-08
 
 | Commit | Branch | Author | Reviewers | PR | Message |
@@ -43,18 +54,18 @@ Updated at each submission, after the tag is pushed.
 
 | Commit | Branch | Author | Reviewers | PR | Message |
 |---|---|---|---|---|---|
-| `e94a2b6` | `feat/m4/manager-signoff` | Kirandwip Paul | — | #35 | docs(m4): setup for WSL, Fedora and macOS, live mode first, how a post gets approved |
-| `4a6ff29` | `feat/m4/manager-signoff` | Kirandwip Paul | — | #35 | build(m4): scripts/dev.sh sets up and runs the API and the app |
-| `0ccc92d` | `feat/m4/manager-signoff` | Kirandwip Paul | — | #35 | ci(m4): Node 22 for Vite 8, npm audit and the demo build |
-| `9aae367` | `feat/m4/manager-signoff` | Kirandwip Paul | — | #35 | build(m4): pin frontend versions, npm audit clean, dev:demo and build:demo scripts |
-| `f683aac` | `feat/m4/manager-signoff` | Kirandwip Paul | — | #35 | style(m4): identical icon borders and headings that don't repeat the navbar |
-| `07e11f0` | `feat/m4/manager-signoff` | Kirandwip Paul | — | #35 | feat(m4): platform console pages, role redirects, invite link and join page, error boundary |
-| `1a6010d` | `feat/m4/manager-signoff` | Kirandwip Paul | — | #35 | feat(m4): decision bar, sign-off and suggested edits in the review board, studio and demo |
-| `1b73993` | `feat/m4/manager-signoff` | Kirandwip Paul | — | #35 | build(m4): bump backend packages to current patch releases |
-| `c0f9da6` | `feat/m4/manager-signoff` | Kirandwip Paul | — | #35 | docs(m4): API document lists the local server and a Trying it out section |
-| `2e3541f` | `feat/m4/manager-signoff` | Kirandwip Paul | — | #35 | fix(m4): accept pasted Bearer tokens, distinct 401 messages, SQLite path relative to backend |
-| `c236811` | `feat/m4/manager-signoff` | Kirandwip Paul | — | #35 | feat(m4): platform console API, calendar and insights on the database, invite tokens |
-| `03f60c5` | `feat/m4/manager-signoff` | Kirandwip Paul | — | #35 | feat(m4): manager-led campaigns, manager sign-off and suggested edits in the API |
+| `e94a2b6` | `feat/m4/manager-signoff` | Kirandwip Paul | Raunak Dey | #35 | docs(m4): setup for WSL, Fedora and macOS, live mode first, how a post gets approved |
+| `4a6ff29` | `feat/m4/manager-signoff` | Kirandwip Paul | Raunak Dey | #35 | build(m4): scripts/dev.sh sets up and runs the API and the app |
+| `0ccc92d` | `feat/m4/manager-signoff` | Kirandwip Paul | Raunak Dey | #35 | ci(m4): Node 22 for Vite 8, npm audit and the demo build |
+| `9aae367` | `feat/m4/manager-signoff` | Kirandwip Paul | Raunak Dey | #35 | build(m4): pin frontend versions, npm audit clean, dev:demo and build:demo scripts |
+| `f683aac` | `feat/m4/manager-signoff` | Kirandwip Paul | Raunak Dey | #35 | style(m4): identical icon borders and headings that don't repeat the navbar |
+| `07e11f0` | `feat/m4/manager-signoff` | Kirandwip Paul | Raunak Dey | #35 | feat(m4): platform console pages, role redirects, invite link and join page, error boundary |
+| `1a6010d` | `feat/m4/manager-signoff` | Kirandwip Paul | Raunak Dey | #35 | feat(m4): decision bar, sign-off and suggested edits in the review board, studio and demo |
+| `1b73993` | `feat/m4/manager-signoff` | Kirandwip Paul | Raunak Dey | #35 | build(m4): bump backend packages to current patch releases |
+| `c0f9da6` | `feat/m4/manager-signoff` | Kirandwip Paul | Raunak Dey | #35 | docs(m4): API document lists the local server and a Trying it out section |
+| `2e3541f` | `feat/m4/manager-signoff` | Kirandwip Paul | Raunak Dey | #35 | fix(m4): accept pasted Bearer tokens, distinct 401 messages, SQLite path relative to backend |
+| `c236811` | `feat/m4/manager-signoff` | Kirandwip Paul | Raunak Dey | #35 | feat(m4): platform console API, calendar and insights on the database, invite tokens |
+| `03f60c5` | `feat/m4/manager-signoff` | Kirandwip Paul | Raunak Dey | #35 | feat(m4): manager-led campaigns, manager sign-off and suggested edits in the API |
 | `07ed87b` | `feat/m4/campaign-edit` | Kirandwip Paul | — | #32 | fix(m4): dialogs scroll when they are taller than the screen |
 | `4df850d` | `feat/m4/campaign-edit` | Kirandwip Paul | — | #32 | feat(m4): edit and delete a campaign from the studio |
 | `272d314` | `feat/m4/copilot-brief-help` | Kirandwip Paul | Raunak Dey | #33 | feat(m4): demo copilot asks for missing fields and suggests them too |

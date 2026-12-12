@@ -87,6 +87,11 @@ def test_bad_month_and_limit_are_422(client, auth):
     assert client.get("/api/v1/calendar/upcoming", params={"limit": 0}, headers=h).status_code == 422
 
 
+def test_schedule_takes_a_post_id_not_true_or_false(client, auth):
+    """post_id true is 422 rather than being read as post 1."""
+    assert schedule(client, auth("manager"), True).status_code == 422
+
+
 def test_schedule_roles(client, auth, refs):
     """An Approver can't schedule (403); a Manager can (200)."""
     post_id = refs.pieces["stories_linkedin_approved"]
@@ -116,3 +121,11 @@ def test_scheduled_post_shows_in_its_month(client, db, auth, refs):
     assert post_id in [p["id"] for p in data["posts"]]
     db.expire_all()  # read the database, not this session's cached row
     assert db.get(ContentPiece, post_id).status == "scheduled"
+
+
+def test_calendar_rejects_year_zero_and_handles_datetime_boundaries(client, auth):
+    """Month 0000-01 is 422; 0001-01 and 9999-12 answer without running past the dates Python can hold."""
+    headers = auth("creator")
+    assert client.get("/api/v1/calendar", params={"month": "0000-01"}, headers=headers).status_code == 422
+    assert client.get("/api/v1/calendar", params={"month": "0001-01"}, headers=headers).status_code == 200
+    assert client.get("/api/v1/calendar", params={"month": "9999-12"}, headers=headers).status_code == 200

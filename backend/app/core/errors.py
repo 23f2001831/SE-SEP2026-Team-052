@@ -1,8 +1,9 @@
 """The error body every endpoint returns, and helpers to document it in OpenAPI.
 
 Errors are ``{"detail": "A sentence saying what went wrong"}`` with the HTTP
-status that says what kind of error it is. Validation errors (422) keep
-FastAPI's own body, which lists each invalid field.
+status that says what kind of error it is. Validation errors (422) come in two
+shapes: FastAPI's own body, which lists each invalid field, or this sentence
+when a route rejects the input itself. ``app.core.openapi`` documents both.
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ ERROR_MEANINGS = {
     409: "Conflicts with the current state, for example a duplicate or a post in the wrong status.",
     413: "The upload is larger than allowed.",
     415: "The upload's file type isn't allowed.",
+    422: "The request failed input validation or a domain-level validation rule.",
     429: "Too many attempts or the workspace's quota is used up; try again later.",
     502: "The AI provider failed and no fallback could answer.",
 }
@@ -30,4 +32,7 @@ class ErrorOut(BaseModel):
 
 def errors(*codes: int) -> dict[int | str, dict[str, Any]]:
     """OpenAPI ``responses`` for the error statuses an endpoint can return."""
+    unknown = [code for code in codes if code not in ERROR_MEANINGS]
+    if unknown:
+        raise ValueError(f"No error description registered for HTTP {unknown}")
     return {code: {"model": ErrorOut, "description": ERROR_MEANINGS[code]} for code in codes}

@@ -14,6 +14,7 @@ from sqlalchemy import func, select
 from app.core.config import settings
 from app.core.deps import DB, Actor, Member, require_roles
 from app.core.errors import errors
+from app.core.ids import DatabasePathId
 from app.models import BrandCorrection, BrandKit, BrandLogo
 from app.schemas.brand import (
     BrandFields,
@@ -25,6 +26,7 @@ from app.schemas.brand import (
     CorrectionOut,
     LogoOut,
 )
+from app.schemas.text import NOT_BLANK, documented
 from app.services import brand_check, logo_store
 from app.services.audit import record
 
@@ -73,7 +75,7 @@ def list_kits(actor: Member, db: DB):
 
 
 @router.post(
-    "", status_code=201, response_model=BrandKitOut, responses=errors(401, 403), openapi_extra=US3_10,
+    "", status_code=201, response_model=BrandKitOut, responses=errors(401, 403, 422), openapi_extra=US3_10,
     summary="Create a brand kit (Manager only)",
     description="Hashtags are normalised to start with #, and duplicate words and hashtags are dropped.",
 )
@@ -91,17 +93,17 @@ def create_kit(body: BrandKitIn, db: DB, actor: Actor = Manager):
     "/{kit_id}", response_model=BrandKitOut, responses=errors(401, 403, 404), openapi_extra=US3_10,
     summary="One brand kit",
 )
-def get_kit(kit_id: int, actor: Member, db: DB):
+def get_kit(kit_id: DatabasePathId, actor: Member, db: DB):
     return kit_out(kit_in_workspace(db, actor, kit_id))
 
 
 @router.patch(
-    "/{kit_id}", response_model=BrandKitOut, responses=errors(401, 403, 404), openapi_extra=US3_10,
+    "/{kit_id}", response_model=BrandKitOut, responses=errors(401, 403, 404, 422), openapi_extra=US3_10,
     summary="Change a brand kit's guidelines (Manager only)",
     description="Send only the fields to change. The next generation for any campaign using this kit uses the "
                 "new guidelines.",
 )
-def update_kit(kit_id: int, body: BrandFields, db: DB, actor: Actor = Manager):
+def update_kit(kit_id: DatabasePathId, body: BrandFields, db: DB, actor: Actor = Manager):
     kit = kit_in_workspace(db, actor, kit_id)
     changed = apply_fields(kit, body)
     if changed:
@@ -118,7 +120,7 @@ def update_kit(kit_id: int, body: BrandFields, db: DB, actor: Actor = Manager):
     description="Campaigns that used it keep their content and lose the link. A workspace keeps at least one "
                 "brand kit, so deleting the last one is 409.",
 )
-def delete_kit(kit_id: int, db: DB, actor: Actor = Manager):
+def delete_kit(kit_id: DatabasePathId, db: DB, actor: Actor = Manager):
     kit = kit_in_workspace(db, actor, kit_id)
     count = db.scalar(select(func.count(BrandKit.id)).where(BrandKit.workspace_id == actor.workspace_id))
     if count == 1:
@@ -144,11 +146,12 @@ def delete_kit(kit_id: int, db: DB, actor: Actor = Manager):
                 f"{MAX_LOGOS_PER_KIT} logos (409). Logos are reused exactly as uploaded, never generated.",
 )
 async def upload_logo(
-    kit_id: int,
+    kit_id: DatabasePathId,
     db: DB,
     actor: Actor = Manager,
     file: UploadFile = File(description="The logo image"),
-    label: str = Form(default="Primary", min_length=1, max_length=80, description='e.g. "Primary", "Monochrome"'),
+    label: str = Form(default="Primary", min_length=1, max_length=80, description='e.g. "Primary", "Monochrome"',
+                      json_schema_extra=documented(NOT_BLANK)),
 ):
     kit = kit_in_workspace(db, actor, kit_id)
     label = label.strip()
@@ -191,7 +194,7 @@ def _logo(db, actor: Actor, kit_id: int, logo_id: int) -> BrandLogo:
     openapi_extra=US3_10,
     summary="Download a logo file",
 )
-def download_logo(kit_id: int, logo_id: int, actor: Member, db: DB):
+def download_logo(kit_id: DatabasePathId, logo_id: DatabasePathId, actor: Member, db: DB):
     logo = _logo(db, actor, kit_id, logo_id)
     path = logo_store.path_for(logo.storage_key)
     if not path.is_file():
@@ -209,7 +212,7 @@ def download_logo(kit_id: int, logo_id: int, actor: Member, db: DB):
     openapi_extra=US3_10,
     summary="Delete a logo (Manager only)",
 )
-def delete_logo(kit_id: int, logo_id: int, db: DB, actor: Actor = Manager):
+def delete_logo(kit_id: DatabasePathId, logo_id: DatabasePathId, db: DB, actor: Actor = Manager):
     logo = _logo(db, actor, kit_id, logo_id)
     key = logo.storage_key
     record(db, actor.user, "deleted logo", workspace_id=actor.workspace_id, target=logo.label)
@@ -228,7 +231,7 @@ def delete_logo(kit_id: int, logo_id: int, db: DB, actor: Actor = Manager):
     summary="Save a correction for every later draft of this brand (Manager only)",
     description="For one campaign, creators pin facts in the copilot instead. Saving the same text twice is 409.",
 )
-def add_correction(kit_id: int, body: CorrectionIn, db: DB, actor: Actor = Manager):
+def add_correction(kit_id: DatabasePathId, body: CorrectionIn, db: DB, actor: Actor = Manager):
     kit = kit_in_workspace(db, actor, kit_id)
     text = " ".join(body.text.split())
     if text.lower() in {c.text.lower() for c in kit.corrections}:
@@ -244,7 +247,7 @@ def add_correction(kit_id: int, body: CorrectionIn, db: DB, actor: Actor = Manag
     openapi_extra={"x-user-stories": ["US12", "US10"]},
     summary="Remove a saved correction (Manager only)",
 )
-def delete_correction(kit_id: int, correction_id: int, db: DB, actor: Actor = Manager):
+def delete_correction(kit_id: DatabasePathId, correction_id: DatabasePathId, db: DB, actor: Actor = Manager):
     kit = kit_in_workspace(db, actor, kit_id)
     correction = next((c for c in kit.corrections if c.id == correction_id), None)
     if correction is None:
@@ -266,6 +269,6 @@ def delete_correction(kit_id: int, correction_id: int, db: DB, actor: Actor = Ma
     description="Flags banned words, text over the channel's length limit and too many hashtags. Every member "
                 "can check; the same text always gives the same flags.",
 )
-def check_text(kit_id: int, body: CheckIn, actor: Member, db: DB):
+def check_text(kit_id: DatabasePathId, body: CheckIn, actor: Member, db: DB):
     kit = kit_in_workspace(db, actor, kit_id)
     return CheckOut(flags=brand_check.check(body.text, body.channel, kit))

@@ -7,6 +7,8 @@ from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
+from app.schemas.text import NOT_BLANK, documented
+
 WorkspaceRole = Literal["manager", "approver", "creator"]
 
 
@@ -71,7 +73,7 @@ class AcceptInviteIn(BaseModel):
     token: str = Field(min_length=10, max_length=200)
     password: str = Field(min_length=1, max_length=128,
                           description="A new password (at least 8 characters), or the existing account's password")
-    name: str | None = Field(default=None, min_length=1, max_length=80)
+    name: str | None = Field(default=None, min_length=1, max_length=80, json_schema_extra=documented(NOT_BLANK))
 
     @field_validator("name")
     @classmethod

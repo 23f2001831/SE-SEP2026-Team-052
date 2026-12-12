@@ -8,6 +8,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.models import Membership, User
+from app.schemas.text import NOT_BLANK, documented
 
 Role = Literal["manager", "approver", "creator", "platform_admin"]
 
@@ -15,9 +16,11 @@ Role = Literal["manager", "approver", "creator", "platform_admin"]
 class RegisterIn(BaseModel):
     email: EmailStr
     password: str = Field(min_length=8, max_length=128, description="At least 8 characters")
-    name: str | None = Field(default=None, min_length=1, max_length=80, description="Defaults to the email's name part")
+    name: str | None = Field(default=None, min_length=1, max_length=80, description="Defaults to the email's name part",
+                             json_schema_extra=documented(NOT_BLANK))
     workspace_name: str | None = Field(default=None, min_length=1, max_length=80,
-                                       description="Defaults to \"<name>'s workspace\"")
+                                       description="Defaults to \"<name>'s workspace\"",
+                                       json_schema_extra=documented(NOT_BLANK))
 
     @field_validator("name", "workspace_name")
     @classmethod

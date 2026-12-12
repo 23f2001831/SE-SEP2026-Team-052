@@ -73,6 +73,60 @@ def test_workspaces_and_quota(client, db, auth, refs):
                         headers=auth("platform")).status_code == 422
 
 
+def test_workspace_generation_quota_rejects_boolean(client, auth, refs):
+    """JSON booleans must not be accepted as integer generation quotas."""
+    headers = auth("platform")
+    workspace_id = refs.workspaces["vibe"]
+    url = f"{P}/workspaces/{workspace_id}"
+
+    before = client.get(f"{P}/workspaces", headers=headers)
+    assert before.status_code == 200
+    quota_before = next(
+        item["generation_quota"] for item in before.json()
+        if item["id"] == workspace_id
+    )
+
+    response = client.patch(
+        url, json={"generation_quota": False}, headers=headers
+    )
+    assert response.status_code == 422
+
+    after = client.get(f"{P}/workspaces", headers=headers)
+    quota_after = next(
+        item["generation_quota"] for item in after.json()
+        if item["id"] == workspace_id
+    )
+    assert quota_after == quota_before
+
+
+def test_workspace_generation_quota_accepts_integral_float_and_rejects_fraction(
+    client, auth, refs
+):
+    """Integral JSON numbers are accepted; fractional quotas are not."""
+    headers = auth("platform")
+    workspace_id = refs.workspaces["vibe"]
+    url = f"{P}/workspaces/{workspace_id}"
+
+    accepted = client.patch(
+        url, json={"generation_quota": 11035.0}, headers=headers
+    )
+    assert accepted.status_code == 200
+    assert accepted.json()["generation_quota"] == 11035
+
+    rejected = client.patch(
+        url, json={"generation_quota": 11035.5}, headers=headers
+    )
+    assert rejected.status_code == 422
+
+    current = client.get(f"{P}/workspaces", headers=headers)
+    assert current.status_code == 200
+    saved = next(
+        item["generation_quota"] for item in current.json()
+        if item["id"] == workspace_id
+    )
+    assert saved == 11035
+
+
 def test_suspended_workspace_locks_its_members_out(client, auth, refs):
     """Suspending Harbor Coffee makes its content 403 for Lena; reactivating restores it."""
     harbor = refs.workspaces["harbor"]
