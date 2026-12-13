@@ -111,7 +111,7 @@ INTEGRATED_APIS: list[dict[str, str]] = [
         "name": "OpenRouter",
         "kind": "GenAI (chat completions)",
         "endpoint": "https://openrouter.ai/api/v1/chat/completions",
-        "default_model": "meta-llama/llama-3.3-70b-instruct:free",
+        "default_model": "nvidia/nemotron-3-ultra-550b-a55b:free",
         "used_for": "The campaign copilot and post generation; tried first. Needs OPENROUTER_API_KEY; OPENROUTER_MODEL changes the model.",
     },
     {

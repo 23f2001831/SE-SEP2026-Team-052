@@ -29,12 +29,11 @@ def test_posts_need_auth(client, refs):
 
 
 def test_board_lists_reviewable_posts_newest_first(client, auth, refs):
-    """The six posts in review, awaiting sign-off, sent back, approved or rejected; the most recently submitted
-    comes first."""
+    """An Approver sees the five posts in review, awaiting sign-off, sent back or approved, the most recently
+    submitted first; the dropped post isn't on their board."""
     posts = client.get(POSTS, headers=auth("approver")).json()
-    assert len(posts) == 6
-    assert {p["status"] for p in posts} == {"in_review", "awaiting_signoff", "changes_requested", "approved",
-                                            "rejected"}
+    assert len(posts) == 5
+    assert {p["status"] for p in posts} == {"in_review", "awaiting_signoff", "changes_requested", "approved"}
     assert posts[0]["id"] == refs.pieces["linkedin_review"]
 
 
@@ -45,6 +44,7 @@ def test_filter_by_status(client, auth, refs):
     assert sorted(p["id"] for p in waiting) == sorted([refs.pieces["linkedin_review"],
                                                       refs.pieces["campus_instagram_review"]])
     assert client.get(POSTS, params={"status": "scheduled"}, headers=h).status_code == 422
+    assert client.get(POSTS, params={"status": "rejected"}, headers=h).json() == []  # not on an Approver's board
 
 
 def test_another_workspace_sees_an_empty_board(client, auth):
@@ -149,7 +149,7 @@ def test_manager_signs_off(client, db, auth, refs):
 
 @pytest.mark.parametrize("action, status", [("request_changes", "changes_requested"), ("reject", "rejected")])
 def test_manager_can_send_back_at_sign_off(client, auth, refs, action, status):
-    """At sign-off a Manager can still send the post back or reject it."""
+    """At sign-off a Manager can still send the post back or drop it."""
     res = decide(client, auth("manager"), refs.pieces["campus_linkedin_signoff"], action, "Not this week.")
     assert res.status_code == 200 and res.json()["status"] == status
 
@@ -168,9 +168,74 @@ def test_a_managers_own_review_is_the_sign_off(client, auth, refs):
 
 
 def test_reject_needs_and_keeps_a_reason(client, auth, refs):
-    """A rejection is 200 and its reason is kept, whitespace tidied."""
-    res = decide(client, auth("approver"), refs.pieces["campus_instagram_review"], "reject", "  Off   brief.  ")
+    """A Manager dropping a post is 200 and its reason is kept, whitespace tidied."""
+    res = decide(client, auth("manager"), refs.pieces["campus_instagram_review"], "reject", "  Off   brief.  ")
     assert res.status_code == 200 and res.json()["history"][-1]["reason"] == "Off brief."
+
+
+# ---------- sending back and dropping ----------
+
+EDIT = "/api/v1/pieces/{}/edit"
+SUBMIT = "/api/v1/pieces/{}/submit"
+
+
+def revise_and_resubmit(client, auth, post_id, who="maya"):
+    """The campaign's Creator changes the post and sends it again."""
+    client.post(EDIT.format(post_id), json={"body": "A revised post. Shop the range."}, headers=auth(who))
+    return client.post(SUBMIT.format(post_id), headers=auth(who))
+
+
+@pytest.mark.parametrize("who", ["approver", "dev"])
+def test_only_a_manager_can_drop_a_post(client, auth, refs, who):
+    """An Approver who tries to drop a post gets 403 and is told to send it back instead."""
+    res = decide(client, auth(who), refs.pieces["campus_instagram_review"], "reject", "Not for us.")
+    assert res.status_code == 403 and "send it back" in res.json()["detail"]
+
+
+def test_a_dropped_post_is_locked(client, db, auth, refs):
+    """After a Manager drops a post, nobody can edit, resubmit or suggest edits on it (409), and the author is told."""
+    post_id = refs.pieces["campus_instagram_review"]
+    assert decide(client, auth("manager"), post_id, "reject", "Off brief.").json()["status"] == "rejected"
+    assert client.post(EDIT.format(post_id), json={"body": "Try again."}, headers=auth("maya")).status_code == 409
+    assert client.post(SUBMIT.format(post_id), headers=auth("maya")).status_code == 409
+    res = client.post(f"{POSTS}/{post_id}/comments", json={"body": "How about this?", "suggestion": "New text."},
+                      headers=auth("approver"))
+    assert res.status_code == 409
+    note = db.scalar(select(Notification).where(Notification.user_id == refs.users["maya"])
+                     .order_by(Notification.id.desc()))
+    assert note.text.startswith("manager@demo.dev dropped your Instagram post")
+
+
+def test_a_dropped_post_stays_on_the_managers_board_only(client, auth, refs):
+    """Once a Manager drops a post it is under the Manager's Dropped tab, and off the Approver's and Creator's board."""
+    post_id = refs.pieces["campus_instagram_review"]
+    decide(client, auth("manager"), post_id, "reject", "Off brief.")
+    dropped = client.get(POSTS, params={"status": "rejected"}, headers=auth("manager")).json()
+    assert post_id in [p["id"] for p in dropped]
+    for who in ["approver", "maya"]:
+        assert post_id not in [p["id"] for p in client.get(POSTS, headers=auth(who)).json()]
+
+
+def test_a_post_the_manager_sent_back_returns_to_the_manager(client, db, auth, refs):
+    """Sent back at sign-off, then revised: it goes straight to awaiting_signoff, and only Managers are told."""
+    post_id = refs.pieces["campus_linkedin_signoff"]
+    decide(client, auth("manager"), post_id, "request_changes", "Mention the free shipping.")
+    before = db.scalar(select(Notification.id).order_by(Notification.id.desc()))
+    res = revise_and_resubmit(client, auth, post_id)
+    assert res.status_code == 200 and res.json()["status"] == "awaiting_signoff"
+    told = db.scalars(select(Notification.user_id).where(Notification.id > before)).all()
+    assert refs.users["manager"] in told and refs.users["approver"] not in told
+    # The Manager can sign it off at once; an Approver still can't.
+    assert decide(client, auth("approver"), post_id).status_code == 403
+    assert decide(client, auth("manager"), post_id, reason="Good now.").json()["status"] == "approved"
+
+
+def test_a_post_the_approver_sent_back_returns_to_the_approver(client, auth, refs):
+    """Sent back during review, then revised: it goes back to in_review for an Approver."""
+    post_id = refs.pieces["campus_instagram_review"]
+    decide(client, auth("approver"), post_id, "request_changes", "Shorter, please.")
+    res = revise_and_resubmit(client, auth, post_id)
+    assert res.status_code == 200 and res.json()["status"] == "in_review"
 
 
 @pytest.mark.parametrize("body", [

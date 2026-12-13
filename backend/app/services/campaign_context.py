@@ -21,6 +21,7 @@ BRIEF_FIELDS = [
     ("audience", "Audience"),
     ("offer", "Offer"),
     ("cta", "Call to action"),
+    ("notes", "The Manager's notes (follow them)"),
 ]
 NEEDED = {"brief": "the goal", "audience": "the audience", "offer": "the offer", "cta": "the call to action"}
 

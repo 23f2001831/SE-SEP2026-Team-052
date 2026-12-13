@@ -191,3 +191,5 @@ class CampaignOut(CampaignSummaryOut):
     brief_check: BriefCheckOut
     chat: list[ChatMessageOut] = Field(description="The copilot conversation, oldest first")
     pieces: list[PostOut] = Field(description="Every post in full: text, options, versions, comments and flags")
+    ai_notice: str | None = Field(default=None, description="Set when this request's text came from the offline "
+                                                            "writer instead of an AI model, and why")

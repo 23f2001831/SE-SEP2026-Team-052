@@ -67,12 +67,12 @@ def test_constraints_need_3_to_300_characters(client, auth):
 
 
 def test_reassigning_tells_the_new_creator(client, db, auth, refs):
-    """A Manager moves Spring launch to Maya: she can edit it and is told; the first Creator no longer can."""
+    """A Manager moves Spring launch to Maya: she can draft it and is told; the first Creator no longer can."""
     url = f"{CAMPAIGNS}/{refs.campaigns['spring']}"
     res = client.patch(url, json={"creator_id": refs.users["maya"]}, headers=auth("manager"))
     assert res.status_code == 200 and res.json()["owner_email"] == "maya@demo.dev"
-    assert client.patch(url, json={"cta": "Pre-order now"}, headers=auth("maya")).status_code == 200
-    assert client.patch(url, json={"cta": "Pre-order"}, headers=auth("creator")).status_code == 403
+    assert client.get(url, headers=auth("maya")).json()["can_edit"] is True
+    assert client.get(url, headers=auth("creator")).json()["can_edit"] is False
     note = db.scalar(select(Notification).where(Notification.user_id == refs.users["maya"])
                      .order_by(Notification.id.desc()))
     assert note.text == "manager@demo.dev assigned you the campaign Spring launch"
@@ -87,9 +87,9 @@ def test_assignment_takes_an_id_not_true_or_false(client, auth, refs):
     assert res.status_code == 200 and res.json()["owner_email"] == "maya@demo.dev"
 
 
-@pytest.mark.parametrize("change", [{"notes": "Be bold."}, {"creator_id": 5}])
-def test_creators_cant_change_notes_or_assignment(client, auth, refs, change):
-    """The Creator of Spring launch edits the brief but not the Manager's notes or who drafts it (403)."""
+@pytest.mark.parametrize("change", [{"notes": "Be bold."}, {"creator_id": 5}, {"cta": "Pre-order now"}])
+def test_creators_cant_change_the_brief(client, auth, refs, change):
+    """The Creator of Spring launch drafts its posts but can't change its brief, notes or who drafts it (403)."""
     res = client.patch(f"{CAMPAIGNS}/{refs.campaigns['spring']}", json=change, headers=auth("creator"))
     assert res.status_code == 403
 
@@ -160,23 +160,23 @@ def test_get_another_workspaces_campaign_is_404(client, auth, refs):
 
 
 def test_owner_edits_only_what_was_sent(client, auth, refs):
-    """The owner changes the audience (200); the title stays; the brief check updates."""
+    """A Manager changes the audience (200); the title stays; the brief check updates."""
     url = f"{CAMPAIGNS}/{refs.campaigns['campus']}"
-    res = client.patch(url, json={"audience": "First-year students"}, headers=auth("maya"))
+    res = client.patch(url, json={"audience": "First-year students"}, headers=auth("manager"))
     assert res.status_code == 200
     assert res.json()["audience"] == "First-year students" and res.json()["title"] == "Back-to-campus"
 
 
-@pytest.mark.parametrize("who,status", [("creator", 403), ("approver", 403), ("manager", 200)])
-def test_who_can_edit_someone_elses_campaign(client, auth, refs, who, status):
-    """Maya's campaign: another Creator and an Approver get 403; a Manager can edit it."""
+@pytest.mark.parametrize("who,status", [("maya", 403), ("creator", 403), ("approver", 403), ("manager", 200)])
+def test_only_a_manager_edits_the_brief(client, auth, refs, who, status):
+    """Maya's campaign: Maya herself, another Creator and an Approver get 403; a Manager can edit it."""
     res = client.patch(f"{CAMPAIGNS}/{refs.campaigns['campus']}", json={"cta": "Claim it"}, headers=auth(who))
     assert res.status_code == status
 
 
 def test_required_fields_cant_be_cleared(client, auth, refs):
     """Setting the title to null is 422."""
-    res = client.patch(f"{CAMPAIGNS}/{refs.campaigns['campus']}", json={"title": None}, headers=auth("maya"))
+    res = client.patch(f"{CAMPAIGNS}/{refs.campaigns['campus']}", json={"title": None}, headers=auth("manager"))
     assert res.status_code == 422
 
 
@@ -189,8 +189,8 @@ def test_choosing_a_logo_from_the_kit(client, db, auth, refs):
     db.add_all([vibe, partner])
     db.commit()
     url = f"{CAMPAIGNS}/{refs.campaigns['spring']}"
-    assert client.patch(url, json={"logo_id": partner.id}, headers=auth("creator")).status_code == 422
-    res = client.patch(url, json={"logo_id": vibe.id}, headers=auth("creator"))
+    assert client.patch(url, json={"logo_id": partner.id}, headers=auth("manager")).status_code == 422
+    res = client.patch(url, json={"logo_id": vibe.id}, headers=auth("manager"))
     assert res.status_code == 200 and res.json()["logo_id"] == vibe.id
 
 

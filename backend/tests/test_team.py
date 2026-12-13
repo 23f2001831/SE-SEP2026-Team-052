@@ -30,7 +30,7 @@ def test_members_are_this_workspace_with_their_work(client, auth):
                             "dev@demo.dev"}
     assert members["creator@demo.dev"]["role"] == "creator"
     assert members["creator@demo.dev"]["campaigns"] == 2 and members["creator@demo.dev"]["pieces"] == 8
-    assert members["approver@demo.dev"]["reviews"] == 6 and members["manager@demo.dev"]["reviews"] == 5
+    assert members["approver@demo.dev"]["reviews"] == 5 and members["manager@demo.dev"]["reviews"] == 6
 
 
 def test_overview_counts(client, auth):

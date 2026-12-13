@@ -240,6 +240,12 @@ def test_context_has_brand_corrections_brief_and_pins(client, db, auth, refs):
     assert "Saved corrections (always follow):" in ctx["text"] and ctx["approx_tokens"] > 0
 
 
+def test_the_managers_notes_reach_the_ai(client, auth, refs):
+    """The Manager's notes on Spring launch are in the context every AI prompt starts from."""
+    ctx = client.get(f"{CAMPAIGNS}/{refs.campaigns['spring']}/context", headers=auth("creator")).json()
+    assert "The Manager's notes (follow them): Keep it upbeat." in ctx["text"]
+
+
 def test_a_correction_saved_once_reaches_every_campaign_of_the_brand(client, db, auth, refs):
     """A correction on the Vibe Studio kit appears in both campaigns that use that kit (US12)."""
     db.add(BrandCorrection(brand_kit_id=refs.brand_kits["vibe"], text="No exclamation marks."))
@@ -265,3 +271,38 @@ def test_skipping_a_cooling_provider_still_counts_as_a_fallback(db, refs):
     router.complete(db, workspace, [Message("user", "one")], purpose="copilot")
     second = router.complete(db, workspace, [Message("user", "two")], purpose="copilot")
     assert second.provider == "fake" and second.fallback_used
+
+
+@pytest.mark.parametrize("name, model, field, value", [
+    ("openrouter", "openrouter/free", "reasoning", {"effort": "low", "exclude": True}),
+    ("groq", "openai/gpt-oss-20b", "reasoning_effort", "low"),
+])
+def test_thinking_models_are_told_to_think_briefly(name, model, field, value):
+    """OpenRouter (whose free router can pick a thinking model) and Groq's gpt-oss get a short-thinking setting,
+    so their thinking can't use every token and leave the answer empty."""
+    sent = []
+
+    def handler(request):
+        sent.append(json.loads(request.content))
+        return httpx2.Response(200, json={"choices": [{"message": {"content": "hi"}}]})
+
+    provider = OpenAICompatibleProvider(name, "https://example.test/v1", "key", model,
+                                        httpx2.Client(transport=httpx2.MockTransport(handler)))
+    provider.complete([Message("user", "hello")], max_tokens=50)
+    assert sent[0][field] == value
+
+
+def test_an_answer_cut_off_while_thinking_is_retried_with_more_room():
+    """An empty answer that ran out of tokens is asked once more with three times the room, and that answer is used."""
+    budgets = []
+
+    def handler(request):
+        budgets.append(json.loads(request.content)["max_tokens"])
+        if len(budgets) == 1:
+            return httpx2.Response(200, json={"choices": [{"message": {"content": ""}, "finish_reason": "length"}]})
+        return httpx2.Response(200, json={"choices": [{"message": {"content": "done"}, "finish_reason": "stop"}]})
+
+    provider = OpenAICompatibleProvider("openrouter", "https://example.test/v1", "key", "openrouter/free",
+                                        httpx2.Client(transport=httpx2.MockTransport(handler)))
+    assert provider.complete([Message("user", "hello")], max_tokens=400).text == "done"
+    assert budgets == [400, 1200]

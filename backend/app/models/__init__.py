@@ -5,7 +5,9 @@ from app.models.base import Base, utcnow
 from app.models.brand import BrandCorrection, BrandKit, BrandLogo
 from app.models.content import (
     CHANNELS,
+    EDITABLE_STATUSES,
     PIECE_STATUSES,
+    AgentStep,
     Campaign,
     ChatMessage,
     ContentPiece,
@@ -16,12 +18,14 @@ from app.models.content import (
 from app.models.identity import WORKSPACE_ROLES, Invite, Membership, RefreshToken, User, Workspace
 
 __all__ = [
+    "AgentStep",
     "AuditLog",
     "Base",
     "BrandCorrection",
     "BrandKit",
     "BrandLogo",
     "CHANNELS",
+    "EDITABLE_STATUSES",
     "Campaign",
     "ChatMessage",
     "ContentPiece",

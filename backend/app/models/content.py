@@ -26,6 +26,8 @@ PIECE_STATUSES = (
     "published",
     "failed",
 )
+# Posts the Creator can still change: drafts and posts sent back. Later ones, and dropped ones, are locked.
+EDITABLE_STATUSES = ("draft", "changes_requested")
 
 
 def _in(column: str, values: tuple[str, ...]) -> str:
@@ -154,6 +156,37 @@ class ReviewComment(CreatedAt, Base):
     piece: Mapped[ContentPiece] = relationship(back_populates="comments")
     version: Mapped[ContentVersion | None] = relationship()
     author: Mapped[User | None] = relationship()
+
+
+class AgentStep(CreatedAt, Base):
+    """One step of the writer-critic loop for a post: a writer's draft or a critic's verdict on it.
+
+    A run is one click of "Draft with AI"; it has up to three rounds, and each round has a writer step
+    and a critic step. The studio shows the rounds, the review board shows the last verdict as a
+    scorecard, and the rows give the M5 report its numbers (rounds per run, pass rate).
+    """
+
+    __tablename__ = "agent_steps"
+    __table_args__ = (CheckConstraint("role IN ('writer', 'critic')", name="role"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    piece_id: Mapped[int] = mapped_column(ForeignKey("content_pieces.id", ondelete="CASCADE"), index=True)
+    run: Mapped[int]  # 1 for the post's first run, then 2, 3, ...
+    round: Mapped[int]  # 1 to 3 within the run
+    role: Mapped[str] = mapped_column(String(16))
+    provider: Mapped[str] = mapped_column(String(32))
+    model: Mapped[str] = mapped_column(String(120))
+    # The writer's draft, or the critic's whole answer as text
+    output: Mapped[str] = mapped_column(Text, default="")
+    # Critic only: {"on_brand_tone": 1-5, ...}, its verdict, what to fix and the brand checker's flags
+    scores: Mapped[dict | None]
+    passed: Mapped[bool | None]
+    fix: Mapped[list] = mapped_column(default=list)
+    flags: Mapped[list] = mapped_column(default=list)
+    feedback: Mapped[str] = mapped_column(Text, default="")  # the creator's steer, on the run's first writer step
+    # The version the run saved, on the critic step of the round it kept, so the review board finds the verdict
+    version_id: Mapped[int | None] = mapped_column(ForeignKey("content_versions.id", ondelete="SET NULL"))
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
 
 
 class PublishAttempt(Base):

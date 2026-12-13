@@ -40,7 +40,7 @@ function WorkspaceHome() {
   const waiting = (posts.data ?? [])
     .filter((p) => p.status === "in_review" && p.author !== me)
     .sort((a, b) => a.submitted_at.localeCompare(b.submitted_at));
-  const attention = (posts.data ?? []).filter((p) => p.author === me && ["changes_requested", "rejected"].includes(p.status));
+  const attention = (posts.data ?? []).filter((p) => p.author === me && p.status === "changes_requested");
   const decided = (posts.data ?? [])
     .flatMap((p) => p.history.filter((h) => h.by === me).map((h) => ({ p, h })))
     .sort((a, b) => b.h.at.localeCompare(a.h.at))

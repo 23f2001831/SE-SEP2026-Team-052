@@ -3,8 +3,10 @@
 A post sent for review goes to an Approver. When the Approver approves it, it
 waits for a Manager's sign-off; only the sign-off makes it "approved", ready to
 schedule. A Manager who reviews a post themselves signs it off in the same step.
-Either reviewer can send it back or reject it, and every decision needs a reason
-(M1 C5). With a request for changes, or in a comment, a reviewer can suggest an
+Either reviewer can send it back to the Creator with a note (request_changes);
+when it comes back revised it returns to whoever sent it back (see submit in
+generation.py). Only a Manager can drop a post (reject): a dropped post is final
+and can't be edited again. Every decision needs a reason (M1 C5). With a request for changes, or in a comment, a reviewer can suggest an
 edit: the whole new text, which the author applies in one step, like a
 suggestion in a code review. Nobody decides a post they wrote any version of.
 Decisions are written to the audit log against the exact version they were made
@@ -20,10 +22,19 @@ from fastapi import APIRouter, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
-from app.core.deps import DB, Actor, Member, piece_in_workspace
+from app.core.deps import DB, Actor, Member, can_edit_campaign, piece_in_workspace
 from app.core.errors import errors
 from app.core.ids import DatabasePathId
-from app.models import AuditLog, Campaign, ContentPiece, ContentVersion, ReviewComment, User
+from app.models import (
+    EDITABLE_STATUSES,
+    AgentStep,
+    AuditLog,
+    Campaign,
+    ContentPiece,
+    ContentVersion,
+    ReviewComment,
+    User,
+)
 from app.schemas.campaigns import preview
 from app.schemas.review import (
     CommentIn,
@@ -33,22 +44,31 @@ from app.schemas.review import (
     FlagOut,
     PostOut,
     ReviewStatus,
+    ScorecardOut,
     VersionOut,
 )
 from app.services import brand_check, notify
+from app.services.agents.critic import total
 from app.services.audit import record
 
 router = APIRouter(prefix="/api/v1/review", tags=["review"])
 
+# The review board. A dropped post (rejected) stays on a Manager's board, under its own tab;
+# Approvers and Creators no longer see it there.
 REVIEW_STATUSES = ("in_review", "awaiting_signoff", "changes_requested", "approved", "rejected")
+
+
+def board_statuses(role: str) -> tuple[str, ...]:
+    """What this role's review board lists: everything for a Manager, everything but dropped posts for the rest."""
+    return REVIEW_STATUSES if role == "manager" else tuple(s for s in REVIEW_STATUSES if s != "rejected")
 REVIEWER_ROLES = {"approver", "manager"}
 OUTCOME = {"approve": "approved", "request_changes": "changes_requested", "reject": "rejected"}
 VERB = {"approve": "approved", "request_changes": "requested changes on", "reject": "rejected"}
 SIGNED_OFF = "signed off"
 ACTION_OF_VERB = {**{verb: action for action, verb in VERB.items()}, SIGNED_OFF: "approve"}
 POSITIVE_VERBS = ("approved", SIGNED_OFF)
-# Posts that can still change, so a suggested edit can still be applied
-SUGGESTABLE = ("draft", "in_review", "awaiting_signoff", "changes_requested", "rejected")
+# Posts that can still change, so a suggested edit can still be applied (a dropped post can't)
+SUGGESTABLE = ("draft", "in_review", "awaiting_signoff", "changes_requested")
 
 
 def check_suggestion(piece: ContentPiece, current: ContentVersion | None, suggestion: str) -> None:
@@ -66,8 +86,12 @@ def _with_details(query):
     )
 
 
-def posts_out(db, pieces: list[ContentPiece]) -> list[PostOut]:
-    """Pieces as review posts, with three queries in all instead of a few per piece."""
+def posts_out(db, pieces: list[ContentPiece], actor: Actor) -> list[PostOut]:
+    """Pieces as review posts, with four queries in all instead of a few per piece.
+
+    The generated options are the Creator's scratch paper: only someone who can edit the post, while it can
+    still change, gets them. Reviewers see the one version that was sent, with the critic's scorecard.
+    """
     if not pieces:
         return []
     decisions = db.scalars(
@@ -82,6 +106,9 @@ def posts_out(db, pieces: list[ContentPiece]) -> list[PostOut]:
     user_ids = {v.created_by_id for p in pieces for v in p.versions}
     user_ids |= {c.author_id for p in pieces for c in p.comments} | {row.actor_id for row in decisions}
     emails = {u.id: u.email for u in db.scalars(select(User).where(User.id.in_(user_ids - {None})))}
+    current_ids = [p.current_version_id for p in pieces if p.current_version_id]
+    verdicts = {s.version_id: s for s in db.scalars(
+        select(AgentStep).where(AgentStep.role == "critic", AgentStep.version_id.in_(current_ids)))}
 
     out = []
     for piece in pieces:
@@ -96,7 +123,8 @@ def posts_out(db, pieces: list[ContentPiece]) -> list[PostOut]:
             author=emails.get(piece.versions[0].created_by_id) if piece.versions else None,
             body=body,
             current_version=current.number if current else None,
-            options=list(piece.options),
+            options=list(piece.options) if piece.status in EDITABLE_STATUSES
+            and can_edit_campaign(actor, piece.campaign) else [],
             selected_option=piece.selected_option,
             versions=[VersionOut(number=v.number, body=v.body, note=v.note, created_by=emails.get(v.created_by_id),
                                  created_at=v.created_at) for v in piece.versions],
@@ -107,6 +135,7 @@ def posts_out(db, pieces: list[ContentPiece]) -> list[PostOut]:
                                  by=emails.get(row.actor_id), at=row.created_at, version=numbers.get(row.version_id))
                      for row in history[piece.id]],
             flags=[FlagOut(**flag) for flag in brand_check.check(body, piece.channel, piece.campaign.brand_kit)],
+            scorecard=scorecard(verdicts[current.id]) if current and current.id in verdicts else None,
             submitted_at=piece.submitted_at,
             scheduled_at=piece.scheduled_at,
             created_at=piece.created_at,
@@ -114,24 +143,34 @@ def posts_out(db, pieces: list[ContentPiece]) -> list[PostOut]:
     return out
 
 
+def scorecard(step: AgentStep) -> ScorecardOut:
+    """A critic step of the writer-critic loop, as the scorecard the studio and the review board show."""
+    return ScorecardOut(provider=step.provider, model=step.model, scores=step.scores, score=total(step.scores),
+                        passed=bool(step.passed), fix=list(step.fix), flags=[FlagOut(**f) for f in step.flags],
+                        notes=step.output)
+
+
 def _post(db, actor: Actor, post_id: int) -> PostOut:
-    return posts_out(db, [piece_in_workspace(db, actor, post_id)])[0]
+    return posts_out(db, [piece_in_workspace(db, actor, post_id)], actor)[0]
 
 
 @router.get(
     "/posts", response_model=list[PostOut], responses=errors(401, 403), openapi_extra={"x-user-stories": ["US8"]},
     summary="Posts on the review board, most recently submitted first",
-    description="Posts that are in review, sent back, approved or rejected. Filter with ?status=.",
+    description="Posts that are in review, awaiting sign-off, sent back or approved. Dropped posts are listed "
+                "for Managers only (an Approver or Creator asking for ?status=rejected gets an empty list). "
+                "Filter with ?status=.",
 )
 def list_posts(actor: Member, db: DB, status: ReviewStatus | None = None):
+    statuses = board_statuses(actor.role)
     query = (
         select(ContentPiece)
         .join(Campaign)
         .where(Campaign.workspace_id == actor.workspace_id,
-               ContentPiece.status.in_([status] if status else REVIEW_STATUSES))
+               ContentPiece.status.in_([s for s in statuses if s == status] if status else statuses))
         .order_by(ContentPiece.submitted_at.desc().nulls_last(), ContentPiece.id.desc())
     )
-    return posts_out(db, list(db.scalars(_with_details(query))))
+    return posts_out(db, list(db.scalars(_with_details(query))), actor)
 
 
 @router.get(
@@ -146,16 +185,19 @@ def get_post(post_id: DatabasePathId, actor: Member, db: DB):
 @router.post(
     "/posts/{post_id}/decision", response_model=PostOut, responses=errors(401, 403, 404, 409),
     openapi_extra={"x-user-stories": ["US8"]},
-    summary="Decide a post: approve, request changes or reject (Approver or Manager)",
+    summary="Decide a post: approve, send back with a note, or drop (Approver or Manager)",
     description="A post in review is decided by an Approver or a Manager; an Approver's approval sends it to "
                 "awaiting_signoff, and a Manager's approval signs it off (approved). A post awaiting sign-off is "
-                "decided by a Manager only. Other posts can't be decided (409). A reason is required for every "
-                "decision, and a request for changes can carry a suggested edit. Nobody can decide a post they "
-                "wrote any version of (403).",
+                "decided by a Manager only. request_changes sends it back to the Creator; reject drops it for "
+                "good and only a Manager can do it (403 otherwise). Other posts can't be decided (409). A reason is "
+                "required for every decision, and a request for changes can carry a suggested edit. Nobody can "
+                "decide a post they wrote any version of (403).",
 )
 def decide(post_id: DatabasePathId, body: DecisionIn, actor: Member, db: DB):
     if actor.role not in REVIEWER_ROLES:
         raise HTTPException(403, "Only an Approver or Manager can review posts")
+    if body.action == "reject" and actor.role != "manager":
+        raise HTTPException(403, "Only a Manager can drop a post; send it back with a note instead")
     piece = piece_in_workspace(db, actor, post_id)
     if piece.status == "awaiting_signoff" and actor.role != "manager":
         raise HTTPException(403, "This post is approved and waiting for a Manager's sign-off")
@@ -186,9 +228,11 @@ def decide(post_id: DatabasePathId, body: DecisionIn, actor: Member, db: DB):
                     link=f"/review?post={piece.id}")
     elif signs_off:
         text = f"{actor.email} signed off your {name}. It's ready to schedule"
+    elif body.action == "reject":
+        text = f"{actor.email} dropped your {name}: “{body.reason}”"
     else:
         extra = " with a suggested edit" if body.suggestion else ""
-        text = f"{actor.email} {verb} your {name}{extra}: “{body.reason}”"
+        text = f"{actor.email} sent back your {name}{extra}: “{body.reason}”"
     notify.send(db, [notify.author_id(piece)], text, link=link)
     db.commit()
     return _post(db, actor, post_id)

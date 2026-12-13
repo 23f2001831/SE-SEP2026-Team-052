@@ -32,21 +32,23 @@ export function decisionMeta(kind: DecisionKind, role: string): { label: string;
     case "approve":
       return role === "manager" ? { label: "sign off", icon: Stamp, variant: "lime" } : { label: "approve", icon: CheckCircle2, variant: "lime" };
     case "request_changes":
-      return { label: "request changes", icon: RotateCcw, variant: "outline" };
+      return { label: "send back", icon: RotateCcw, variant: "outline" };
     case "suggest":
       return { label: "suggest an edit", icon: PenLine, variant: "outline" };
     case "reject":
-      return { label: "reject", icon: XCircle, variant: "danger" };
+      return { label: "drop post", icon: XCircle, variant: "danger" };
   }
 }
 
-const KINDS: DecisionKind[] = ["approve", "request_changes", "suggest", "reject"];
+/** Approve, send back (with or without new text), and, for a Manager only, drop the post for good. */
+const kindsFor = (role: string): DecisionKind[] =>
+  role === "manager" ? ["approve", "request_changes", "suggest", "reject"] : ["approve", "request_changes", "suggest"];
 
 /** The decision buttons, shown wherever a post appears: the review board and the campaign studio. */
 export function DecisionBar({ role, onDecide, label }: { role: string; onDecide: (kind: DecisionKind) => void; label: string }) {
   return (
     <div className="flex flex-wrap gap-2" role="group" aria-label={`Decide: ${label}`}>
-      {KINDS.map((k) => {
+      {kindsFor(role).map((k) => {
         const m = decisionMeta(k, role);
         const Icon = m.icon;
         return (

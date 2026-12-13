@@ -121,6 +121,20 @@ class FlagOut(BaseModel):
     message: str
 
 
+class ScorecardOut(BaseModel):
+    """The writer-critic loop's verdict on one draft: the critic's scores and the code checks."""
+
+    provider: str = Field(description="Which provider the critic used; 'fake' when no model scored it")
+    model: str
+    scores: dict[str, int] | None = Field(description="1 to 5 for on_brand_tone, clarity, channel_fit, "
+                                                      "facts_only_from_brief and cta; null when no model scored it")
+    score: int | None = Field(description="The scores as one number out of 100")
+    passed: bool = Field(description="Every score at least 4 and no flags from the code checks")
+    fix: list[str] = Field(description="What the critic and the code checks asked the writer to change")
+    flags: list[FlagOut]
+    notes: str = Field(default="", description="Caveats, e.g. that only the code checks ran")
+
+
 class PostOut(BaseModel):
     """A post with everything a reviewer needs: every version, comments, decisions and brand flags."""
 
@@ -132,12 +146,17 @@ class PostOut(BaseModel):
     author: str | None = Field(description="Who wrote the first version")
     body: str = Field(description="The current version's text")
     current_version: int | None
-    options: list[str]
+    options: list[str] = Field(description="The generated options, the Creator's scratch paper: only sent to someone "
+                                           "who can edit the post while it is a draft or sent back, otherwise empty")
     selected_option: int | None
     versions: list[VersionOut]
     comments: list[CommentOut]
     history: list[DecisionOut] = Field(description="Review decisions, oldest first, from the audit log")
     flags: list[FlagOut] = Field(description="Brand and channel checks on the current version; they warn, never block")
+    scorecard: ScorecardOut | None = Field(default=None, description="The critic's verdict on the current version, "
+                                                                     "when the writer-critic loop wrote it")
+    ai_notice: str | None = Field(default=None, description="Set when this request's text came from the offline "
+                                                            "writer instead of an AI model, and why")
     submitted_at: datetime | None
     scheduled_at: datetime | None
     created_at: datetime

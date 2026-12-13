@@ -150,6 +150,175 @@ paths:
       x-user-stories:
       - US10
       - US11
+  /api/v1/pieces/{piece_id}/ai-draft:
+    post:
+      tags:
+      - generation
+      summary: Draft the post with the writer-critic loop
+      description: A writer drafts the post, the brand checker and a second model critique it, and the writer revises,
+        for at most three rounds, stopping early when a draft passes (every score at least 4, no flags). The kept
+        draft becomes a new version noted 'AI draft, round N'. With feedback, the writer revises the current text.
+        Uses two generations a round (429 when fewer than two are left). `notice` is set when no model answered
+        and the offline writer stood in.
+      operationId: ai_draft_api_v1_pieces__piece_id__ai_draft_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: piece_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          title: Piece Id
+      - name: x-workspace-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
+          - type: 'null'
+          description: Which workspace to act in, for people in more than one
+          title: X-Workspace-Id
+        description: Which workspace to act in, for people in more than one
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AiDraftIn'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiDraftOut'
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '404':
+          description: Not found, or not in your workspace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '409':
+          description: Conflicts with the current state, for example a duplicate or a post in the wrong status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '429':
+          description: Too many attempts or the workspace's quota is used up; try again later.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: The request failed input validation or a domain-level validation rule.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+        '400':
+          description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+      x-user-stories:
+      - US2
+      - US5
+      x-integrated-apis:
+      - OpenRouter
+      - Groq
+      - Gemini
+  /api/v1/pieces/{piece_id}/ai-steps:
+    get:
+      tags:
+      - generation
+      summary: Every writer-critic run for the post, newest first
+      description: Each round's draft and the critic's verdict on it. Only the campaign's Creator or a Manager;
+        reviewers see the verdict on the version they review, as the post's scorecard.
+      operationId: ai_steps_api_v1_pieces__piece_id__ai_steps_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: piece_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          title: Piece Id
+      - name: x-workspace-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
+          - type: 'null'
+          description: Which workspace to act in, for people in more than one
+          title: X-Workspace-Id
+        description: Which workspace to act in, for people in more than one
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RunOut'
+                title: Response Ai Steps Api V1 Pieces  Piece Id  Ai Steps Get
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '404':
+          description: Not found, or not in your workspace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: The request failed input validation or a domain-level validation rule.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+      x-user-stories:
+      - US5
   /api/v1/auth/register:
     post:
       tags:
@@ -1666,9 +1835,10 @@ paths:
     patch:
       tags:
       - campaigns
-      summary: Edit a campaign's brief (its Creator or a Manager)
-      description: Send only the fields to change. Changing the brand kit clears a logo from the old kit. Only a
-        Manager can change notes or creator_id (reassigning tells the new Creator).
+      summary: Edit a campaign's brief (Manager only)
+      description: 'Send only the fields to change. The brief is the Manager''s: a Creator drafts the posts but
+        asks the Manager to change the brief (403). Changing the brand kit clears a logo from the old kit; reassigning
+        (creator_id) tells the new Creator.'
       operationId: update_campaign_api_v1_campaigns__campaign_id__patch
       security:
       - HTTPBearer: []
@@ -2348,9 +2518,9 @@ paths:
       tags:
       - generation
       summary: Generate the core message, then three options for each channel
-      description: Needs a complete brief (422 lists what is missing). New channels get a draft; drafts and posts
-        sent back get new options and a new version; posts in review or later are left alone. Uses two of the workspace's
-        generations (429 when they run out).
+      description: Needs a complete brief (422 lists what is missing). New channels, and channels whose post was
+        dropped, get a draft; drafts and posts sent back get new options and a new version; posts in review or later
+        are left alone. Uses two of the workspace's generations (429 when they run out).
       operationId: generate_api_v1_campaigns__campaign_id__generate_post
       security:
       - HTTPBearer: []
@@ -2870,8 +3040,9 @@ paths:
       tags:
       - generation
       summary: Send the post for review
-      description: The workspace's Approvers are notified (its Managers when it has no Approver). A post that was
-        sent back must change first (409).
+      description: 'The workspace''s Approvers are notified (its Managers when it has no Approver). A post that
+        was sent back must change first (409), and goes back to whoever sent it back: a post a Manager sent back
+        from sign-off returns straight to awaiting_signoff, without a second Approver review.'
       operationId: submit_api_v1_pieces__piece_id__submit_post
       security:
       - HTTPBearer: []
@@ -3365,7 +3536,8 @@ paths:
       tags:
       - review
       summary: Posts on the review board, most recently submitted first
-      description: Posts that are in review, sent back, approved or rejected. Filter with ?status=.
+      description: Posts that are in review, awaiting sign-off, sent back or approved. Dropped posts are listed
+        for Managers only (an Approver or Creator asking for ?status=rejected gets an empty list). Filter with ?status=.
       operationId: list_posts_api_v1_review_posts_get
       security:
       - HTTPBearer: []
@@ -3499,11 +3671,12 @@ paths:
     post:
       tags:
       - review
-      summary: 'Decide a post: approve, request changes or reject (Approver or Manager)'
+      summary: 'Decide a post: approve, send back with a note, or drop (Approver or Manager)'
       description: A post in review is decided by an Approver or a Manager; an Approver's approval sends it to awaiting_signoff,
         and a Manager's approval signs it off (approved). A post awaiting sign-off is decided by a Manager only.
-        Other posts can't be decided (409). A reason is required for every decision, and a request for changes can
-        carry a suggested edit. Nobody can decide a post they wrote any version of (403).
+        request_changes sends it back to the Creator; reject drops it for good and only a Manager can do it (403
+        otherwise). Other posts can't be decided (409). A reason is required for every decision, and a request for
+        changes can carry a suggested edit. Nobody can decide a post they wrote any version of (403).
       operationId: decide_api_v1_review_posts__post_id__decision_post
       security:
       - HTTPBearer: []
@@ -4321,6 +4494,35 @@ components:
       - channel
       - at
       title: ActivityOut
+    AiDraftIn:
+      properties:
+        feedback:
+          type: string
+          maxLength: 300
+          title: Feedback
+          description: The Creator's steer, e.g. 'lead with the price'. With feedback the writer revises the current
+            text; without, it writes from the core message.
+          default: ''
+      type: object
+      title: AiDraftIn
+    AiDraftOut:
+      properties:
+        post:
+          $ref: '#/components/schemas/PostOut'
+        run:
+          $ref: '#/components/schemas/RunOut'
+        notice:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Notice
+          description: Set when the offline writer stepped in, and why
+      type: object
+      required:
+      - post
+      - run
+      - notice
+      title: AiDraftOut
     AuditRowOut:
       properties:
         id:
@@ -5036,6 +5238,12 @@ components:
           type: array
           title: Pieces
           description: 'Every post in full: text, options, versions, comments and flags'
+        ai_notice:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Ai Notice
+          description: Set when this request's text came from the offline writer instead of an AI model, and why
       type: object
       required:
       - id
@@ -6164,6 +6372,8 @@ components:
             type: string
           type: array
           title: Options
+          description: 'The generated options, the Creator''s scratch paper: only sent to someone who can edit the
+            post while it is a draft or sent back, otherwise empty'
         selected_option:
           anyOf:
           - type: integer
@@ -6191,6 +6401,17 @@ components:
           type: array
           title: Flags
           description: Brand and channel checks on the current version; they warn, never block
+        scorecard:
+          anyOf:
+          - $ref: '#/components/schemas/ScorecardOut'
+          - type: 'null'
+          description: The critic's verdict on the current version, when the writer-critic loop wrote it
+        ai_notice:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Ai Notice
+          description: Set when this request's text came from the offline writer instead of an AI model, and why
         submitted_at:
           anyOf:
           - type: string
@@ -6373,6 +6594,75 @@ components:
       required:
       - role
       title: RoleIn
+    RoundOut:
+      properties:
+        round:
+          type: integer
+          title: Round
+        writer:
+          $ref: '#/components/schemas/WriterStepOut'
+        critic:
+          $ref: '#/components/schemas/ScorecardOut'
+      type: object
+      required:
+      - round
+      - writer
+      - critic
+      title: RoundOut
+    RunOut:
+      properties:
+        run:
+          type: integer
+          title: Run
+        feedback:
+          type: string
+          title: Feedback
+        rounds:
+          items:
+            $ref: '#/components/schemas/RoundOut'
+          type: array
+          title: Rounds
+        kept_round:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Kept Round
+          description: The round whose draft became a version
+        version:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Version
+          description: The version number that round saved
+        passed:
+          type: boolean
+          title: Passed
+        stopped:
+          type: string
+          enum:
+          - passed
+          - max_rounds
+          - offline
+          - quota
+          title: Stopped
+          description: 'passed: a draft passed; max_rounds: three rounds without a pass; offline: no model answered,
+            so the loop couldn''t revise; quota: the workspace ran out of generations'
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - run
+      - feedback
+      - rounds
+      - kept_round
+      - version
+      - passed
+      - stopped
+      - created_at
+      title: RunOut
+      description: 'One click of Draft with AI: up to three rounds of write, check and critique.'
     ScheduleIn:
       properties:
         post_id:
@@ -6417,6 +6707,61 @@ components:
       - due_now
       - next_post
       title: SchedulerHealth
+    ScorecardOut:
+      properties:
+        provider:
+          type: string
+          title: Provider
+          description: Which provider the critic used; 'fake' when no model scored it
+        model:
+          type: string
+          title: Model
+        scores:
+          anyOf:
+          - additionalProperties:
+              type: integer
+            type: object
+          - type: 'null'
+          title: Scores
+          description: 1 to 5 for on_brand_tone, clarity, channel_fit, facts_only_from_brief and cta; null when
+            no model scored it
+        score:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Score
+          description: The scores as one number out of 100
+        passed:
+          type: boolean
+          title: Passed
+          description: Every score at least 4 and no flags from the code checks
+        fix:
+          items:
+            type: string
+          type: array
+          title: Fix
+          description: What the critic and the code checks asked the writer to change
+        flags:
+          items:
+            $ref: '#/components/schemas/FlagOut'
+          type: array
+          title: Flags
+        notes:
+          type: string
+          title: Notes
+          description: Caveats, e.g. that only the code checks ran
+          default: ''
+      type: object
+      required:
+      - provider
+      - model
+      - scores
+      - score
+      - passed
+      - fix
+      - flags
+      title: ScorecardOut
+      description: 'The writer-critic loop''s verdict on one draft: the critic''s scores and the code checks.'
     SelectIn:
       properties:
         option:
@@ -6737,6 +7082,24 @@ components:
       - region
       - plan
       title: WorkspaceSettings
+    WriterStepOut:
+      properties:
+        provider:
+          type: string
+          title: Provider
+          description: Which provider wrote it; 'fake' when the offline writer did
+        model:
+          type: string
+          title: Model
+        text:
+          type: string
+          title: Text
+      type: object
+      required:
+      - provider
+      - model
+      - text
+      title: WriterStepOut
     app__api__v1__platform__OverviewOut:
       properties:
         workspaces:
@@ -6924,6 +7287,7 @@ x-user-stories:
     priority: Must
     sprint: Sprint 2 (M4)
     operations:
+    - POST /api/v1/pieces/{piece_id}/ai-draft
     - POST /api/v1/campaigns/{campaign_id}/generate
     - POST /api/v1/pieces/{piece_id}/select
   US3:
@@ -6959,6 +7323,8 @@ x-user-stories:
     priority: Should
     sprint: Sprint 2 (M4)
     operations:
+    - POST /api/v1/pieces/{piece_id}/ai-draft
+    - GET /api/v1/pieces/{piece_id}/ai-steps
     - POST /api/v1/pieces/{piece_id}/refine
     - POST /api/v1/pieces/{piece_id}/regenerate
   US6:
@@ -7077,7 +7443,7 @@ x-integrated-apis:
 - name: OpenRouter
   kind: GenAI (chat completions)
   endpoint: https://openrouter.ai/api/v1/chat/completions
-  default_model: meta-llama/llama-3.3-70b-instruct:free
+  default_model: nvidia/nemotron-3-ultra-550b-a55b:free
   used_for: The campaign copilot and post generation; tried first. Needs OPENROUTER_API_KEY; OPENROUTER_MODEL changes
     the model.
 - name: Groq

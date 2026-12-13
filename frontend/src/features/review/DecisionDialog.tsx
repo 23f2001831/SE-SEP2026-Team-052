@@ -20,9 +20,9 @@ export interface DecisionTarget {
 
 const HINT: Record<DecisionKind, string> = {
   approve: "What works well about this post?",
-  request_changes: "What should change before it can be approved?",
+  request_changes: "What should change? The Creator sees this note next to the post.",
   suggest: "Why this change? The author sees it with your suggestion.",
-  reject: "Why is this post rejected?",
+  reject: "Why drop this post? It's final: nobody can edit or resubmit it.",
 };
 
 /** Asks for the reason every decision needs; "suggest an edit" also takes the new text, like a code review. */

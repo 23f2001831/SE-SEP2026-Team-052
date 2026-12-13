@@ -7,6 +7,7 @@ import { parseDate, spring } from "../../lib/motion";
 import { DecisionBar, type DecisionKind } from "./DecisionBar";
 import { ReviewSignals, ReviewThread } from "./ReviewExtras";
 import { Suggestions } from "./Suggestions";
+import { Scorecard } from "./Scorecard";
 import type { ReviewPost } from "./api";
 import { handle } from "../../lib/handle";
 
@@ -56,6 +57,12 @@ export function PostCard({
       )}
 
       <ReviewSignals post={post} />
+
+      {post.scorecard && (
+        <div className="mt-3">
+          <Scorecard card={post.scorecard} title={`AI critic on v${post.current_version ?? ""}`} showFix={false} />
+        </div>
+      )}
 
       <button
         type="button"
