@@ -261,7 +261,7 @@ def _seed_pieces(db: Session, ago, users: dict[str, User], campaigns: dict[str, 
         ], 8, [], {}),
         "campus_facebook_rejected": (campus, "facebook", "rejected", [
             ("Leverage our synergy with campus clubs for maximum student engagement.", "option 3", maya, 30),
-        ], 29, [("reject", "Uses two banned words and reads like a press release.", "approver", 26)], {}),
+        ], 29, [("reject", "Uses two banned words and reads like a press release.", "manager", 26)], {}),
         "spring_linkedin_scheduled": (spring, "linkedin", "scheduled", [
             ("Launch day is close. Here's a first look at the spring palette.", "option 2", creator, 80),
         ], 75, [("approve", "Nice teaser.", "approver", 70), ("signoff", "Go.", "manager", 68)],
@@ -356,7 +356,7 @@ def _seed_activity(db: Session, ago, users: dict[str, User], workspaces: dict[st
          f"/campaigns/{spring}?post={pieces['instagram_changes'].id}", 30, False),
         ("creator", "approver@demo.dev commented on your Linkedin post in Spring launch",
          f"/campaigns/{spring}?post={pieces['linkedin_review'].id}", 3, False),
-        ("maya", "approver@demo.dev rejected your Facebook post in Back-to-campus: “Uses two banned words and reads "
+        ("maya", "manager@demo.dev dropped your Facebook post in Back-to-campus: “Uses two banned words and reads "
                  "like a press release.”", f"/campaigns/{campus}?post={pieces['campus_facebook_rejected'].id}", 26,
          False),
         ("maya", "manager@demo.dev assigned you the campaign Back-to-campus", f"/campaigns/{campus}", 20, True),

@@ -74,7 +74,7 @@ def campaign_out(db, campaign: Campaign, actor: Actor) -> CampaignOut:
         can_edit=can_edit_campaign(actor, campaign),
         brief_check=brief_check(campaign),
         chat=messages_out(db, campaign),
-        pieces=posts_out(db, list(campaign.pieces)),
+        pieces=posts_out(db, list(campaign.pieces), actor),
     )
 
 
@@ -160,14 +160,15 @@ def get_campaign(campaign_id: DatabasePathId, actor: Member, db: DB):
 
 @router.patch(
     "/campaigns/{campaign_id}", response_model=CampaignOut, responses=errors(401, 403, 404, 422), openapi_extra=US1,
-    summary="Edit a campaign's brief (its Creator or a Manager)",
-    description="Send only the fields to change. Changing the brand kit clears a logo from the old kit. Only "
-                "a Manager can change notes or creator_id (reassigning tells the new Creator).",
+    summary="Edit a campaign's brief (Manager only)",
+    description="Send only the fields to change. The brief is the Manager's: a Creator drafts the posts but asks "
+                "the Manager to change the brief (403). Changing the brand kit clears a logo from the old kit; "
+                "reassigning (creator_id) tells the new Creator.",
 )
 def update_campaign(campaign_id: DatabasePathId, body: CampaignFields, actor: Member, db: DB):
     campaign = campaign_in_workspace(db, actor, campaign_id)
-    if not can_edit_campaign(actor, campaign):
-        raise HTTPException(403, "Only the campaign's Creator or a Manager can edit it")
+    if actor.role != "manager":
+        raise HTTPException(403, "Only a Manager can edit the brief; ask them for the change")
     before = campaign.owner_id
     changed = _apply(db, actor, campaign, body)
     if changed:

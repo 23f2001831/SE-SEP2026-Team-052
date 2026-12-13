@@ -6,8 +6,8 @@ select an option, edit the text, refine it, regenerate it, or send it for review
 
 Rules, the same as the demo the frontend was built against:
 - Only the campaign's Creator or a Manager can do these (403 otherwise).
-- Only drafts and posts sent back (changes requested, rejected) can change;
-  a post in review, approved, scheduled or published is locked (409).
+- Only drafts and posts sent back (changes requested) can change; a post in
+  review, approved, dropped (rejected), scheduled or published is locked (409).
 - Every change makes a new immutable version, so nothing is ever overwritten.
 - A post sent back must change before it goes back to review (409).
 """
@@ -24,7 +24,7 @@ from app.api.v1.review import ACTION_OF_VERB, posts_out
 from app.core.deps import DB, Actor, Member, campaign_in_workspace, can_edit_campaign, piece_in_workspace
 from app.core.errors import errors
 from app.core.ids import DatabasePathId
-from app.models import AuditLog, Campaign, ContentPiece, ContentVersion, utcnow
+from app.models import EDITABLE_STATUSES, AuditLog, Campaign, ContentPiece, ContentVersion, utcnow
 from app.schemas.campaigns import CampaignOut, preview
 from app.schemas.generation import EditIn, RefineIn, RegenerateIn, SelectIn
 from app.schemas.review import PostOut
@@ -34,7 +34,7 @@ from app.services.llm import LLMRouter, get_llm
 
 router = APIRouter(prefix="/api/v1", tags=["generation"])
 LLM = Annotated[LLMRouter, Depends(get_llm)]
-EDITABLE = ("draft", "changes_requested", "rejected")
+EDITABLE = EDITABLE_STATUSES  # drafts and posts sent back; a dropped post is final
 CALLS_PER_GENERATION = 2  # stage 1 and stage 2
 
 
@@ -68,9 +68,12 @@ def _add_version(db, piece: ContentPiece, body: str, note: str, actor: Actor) ->
     return version
 
 
-def _post(db, piece: ContentPiece) -> PostOut:
+def _post(db, piece: ContentPiece, actor: Actor) -> PostOut:
+    """The changed post. Its ai_notice says if the offline writer stood in for the AI in this request."""
     db.commit()
-    return posts_out(db, [piece])[0]
+    post = posts_out(db, [piece], actor)[0]
+    post.ai_notice = generation.notice(db)
+    return post
 
 
 def _current_body(piece: ContentPiece) -> str:
@@ -84,8 +87,9 @@ def _current_body(piece: ContentPiece) -> str:
     "/campaigns/{campaign_id}/generate", response_model=CampaignOut, responses=errors(401, 403, 404, 409, 422, 429),
     openapi_extra={"x-user-stories": ["US2", "US6", "US7"], "x-integrated-apis": ["OpenRouter", "Groq", "Gemini"]},
     summary="Generate the core message, then three options for each channel",
-    description="Needs a complete brief (422 lists what is missing). New channels get a draft; drafts and posts "
-                "sent back get new options and a new version; posts in review or later are left alone. "
+    description="Needs a complete brief (422 lists what is missing). New channels, and channels whose post was "
+                "dropped, get a draft; drafts and posts sent back get new options and a new version; posts in "
+                "review or later are left alone. "
                 "Uses two of the workspace's generations (429 when they run out).",
 )
 def generate(campaign_id: DatabasePathId, actor: Member, db: DB, llm: LLM):
@@ -98,10 +102,11 @@ def generate(campaign_id: DatabasePathId, actor: Member, db: DB, llm: LLM):
         raise HTTPException(429, "This workspace has used its generation quota; ask the platform admin for more")
 
     # For each channel: redraft its first editable post, or make a post if the channel has none yet.
+    # A dropped post (rejected) doesn't count, so its channel gets a fresh draft.
     # A channel whose posts are all in review or later is left alone.
     targets: dict[str, ContentPiece | None] = {}
     for channel in campaign.channels:
-        posts = [p for p in campaign.pieces if p.channel == channel]
+        posts = [p for p in campaign.pieces if p.channel == channel and p.status != "rejected"]
         editable = next((p for p in posts if p.status in EDITABLE), None)
         if editable or not posts:
             targets[channel] = editable
@@ -122,7 +127,9 @@ def generate(campaign_id: DatabasePathId, actor: Member, db: DB, llm: LLM):
         record(db, actor.user, verb, workspace_id=actor.workspace_id, target=preview(version.body), piece=piece,
                version=version, to_status=piece.status)
     db.commit()
-    return campaign_out(db, campaign, actor)
+    out = campaign_out(db, campaign, actor)
+    out.ai_notice = generation.notice(db)
+    return out
 
 
 # ---------- changing one post ----------
@@ -138,7 +145,7 @@ def select_option(piece_id: DatabasePathId, body: SelectIn, actor: Member, db: D
         raise HTTPException(422, f"This post has {len(piece.options)} options")
     piece.selected_option = body.option
     _add_version(db, piece, piece.options[body.option], f"option {body.option + 1}", actor)
-    return _post(db, piece)
+    return _post(db, piece, actor)
 
 
 @router.post(
@@ -150,7 +157,7 @@ def edit(piece_id: DatabasePathId, body: EditIn, actor: Member, db: DB):
     piece = _editable_piece(db, actor, piece_id)
     if body.body != _current_body(piece):
         _add_version(db, piece, body.body, "edited", actor)
-    return _post(db, piece)
+    return _post(db, piece, actor)
 
 
 @router.post(
@@ -174,7 +181,7 @@ def apply_suggestion(piece_id: DatabasePathId, comment_id: DatabasePathId, actor
            target=preview(comment.suggestion), piece=piece, version=version, comment=f"suggested by {by}")
     notify.send(db, [comment.author_id], f"{actor.email} applied your suggested edit to the {notify.post_name(piece)}",
                 notify.post_link(piece), skip=actor.id)
-    return _post(db, piece)
+    return _post(db, piece, actor)
 
 
 @router.post(
@@ -186,7 +193,7 @@ def refine(piece_id: DatabasePathId, body: RefineIn, actor: Member, db: DB, llm:
     piece = _editable_piece(db, actor, piece_id)
     text, note = generation.refine(db, llm, piece.campaign, piece.channel, _current_body(piece), body.kind)
     _add_version(db, piece, text, note, actor)
-    return _post(db, piece)
+    return _post(db, piece, actor)
 
 
 @router.post(
@@ -204,14 +211,15 @@ def regenerate(piece_id: DatabasePathId, body: RegenerateIn, actor: Member, db: 
                                          attempt=len(piece.versions))[piece.channel]
     piece.options, piece.selected_option = options, 0
     _add_version(db, piece, options[0], "regenerated with feedback" if feedback else "regenerated", actor)
-    return _post(db, piece)
+    return _post(db, piece, actor)
 
 
 @router.post(
     "/pieces/{piece_id}/submit", response_model=PostOut, responses=errors(401, 403, 404, 409),
     openapi_extra={"x-user-stories": ["US8"]}, summary="Send the post for review",
     description="The workspace's Approvers are notified (its Managers when it has no Approver). A post that was "
-                "sent back must change first (409).",
+                "sent back must change first (409), and goes back to whoever sent it back: a post a Manager sent "
+                "back from sign-off returns straight to awaiting_signoff, without a second Approver review.",
 )
 def submit(piece_id: DatabasePathId, actor: Member, db: DB):
     piece = _editable_piece(db, actor, piece_id)
@@ -221,10 +229,20 @@ def submit(piece_id: DatabasePathId, actor: Member, db: DB):
     )
     if last_decision is not None and last_decision.version_id == piece.current_version_id:
         raise HTTPException(409, "Make a change before sending it back for review")
+    # Back to whoever sent it back: a Manager who sent it back from sign-off gets it straight back,
+    # since the Approver already approved it. Anything else starts at the Approver again.
+    to_manager = last_decision is not None and last_decision.from_status == "awaiting_signoff"
+    to_status = "awaiting_signoff" if to_manager else "in_review"
     record(db, actor.user, "sent for review", workspace_id=actor.workspace_id, target=preview(_current_body(piece)),
-           piece=piece, version=piece.current_version, from_status=piece.status, to_status="in_review")
-    piece.status = "in_review"
+           piece=piece, version=piece.current_version, from_status=piece.status, to_status=to_status)
+    piece.status = to_status
     piece.submitted_at = utcnow()
-    notify.send(db, notify.reviewers(db, actor.workspace_id), f"{actor.email} sent the {notify.post_name(piece)} for review",
-                f"/review?post={piece.id}", skip=actor.id)
-    return _post(db, piece)
+    name = notify.post_name(piece)
+    if to_manager:
+        notify.send(db, notify.managers(db, actor.workspace_id),
+                    f"{actor.email} revised the {name} you sent back. It's ready for your sign-off",
+                    f"/review?post={piece.id}", skip=actor.id)
+    else:
+        notify.send(db, notify.reviewers(db, actor.workspace_id), f"{actor.email} sent the {name} for review",
+                    f"/review?post={piece.id}", skip=actor.id)
+    return _post(db, piece, actor)

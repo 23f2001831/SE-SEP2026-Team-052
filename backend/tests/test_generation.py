@@ -111,6 +111,20 @@ def test_a_bad_model_answer_falls_back_to_the_offline_writer(client, auth, refs)
     assert all(len(p["options"]) == 3 for p in body["pieces"])
 
 
+def test_a_channel_whose_post_was_dropped_gets_a_fresh_draft(client, auth, refs):
+    """After a Manager drops the LinkedIn post, generating again makes a new LinkedIn draft; the dropped one stays."""
+    campaign = new_campaign(client, auth, refs)
+    linkedin = generate(client, auth, campaign["id"]).json()["pieces"][0]
+    client.post(f"{PIECES}/{linkedin['id']}/submit", headers=auth("creator"))
+    res = client.post(f"/api/v1/review/posts/{linkedin['id']}/decision", headers=auth("manager"),
+                      json={"action": "reject", "reason": "Wrong angle for LinkedIn."})
+    assert res.json()["status"] == "rejected"
+    pieces = generate(client, auth, campaign["id"]).json()["pieces"]
+    on_linkedin = [(p["id"], p["status"]) for p in pieces if p["channel"] == "linkedin"]
+    assert (linkedin["id"], "rejected") in on_linkedin and len(on_linkedin) == 2
+    assert any(status == "draft" for _, status in on_linkedin)
+
+
 def test_generate_needs_a_complete_brief(client, auth, refs):
     """422 that names what is missing when the brief has no offer."""
     res = generate(client, auth, new_campaign(client, auth, refs, offer="")["id"])
