@@ -8,6 +8,7 @@ import { ErrorNote } from "../../components/ui/error";
 import { errMsg } from "../../lib/api";
 import { addPin, campaignKey, chat, removePin, updateCampaign, type BriefField, type CampaignDetail } from "./api";
 import { ChatText } from "./ChatText";
+import { useAuth } from "../../lib/auth-context";
 
 /** How each brief field is named on screen, matching the brief form. */
 const FIELD_LABEL: Record<BriefField, string> = {
@@ -21,6 +22,8 @@ const FIELD_LABEL: Record<BriefField, string> = {
 /** Campaign copilot: chat about the brief, and pin lines every future draft must follow. */
 export function CopilotPanel({ campaign }: { campaign: CampaignDetail }) {
   const qc = useQueryClient();
+  const { user } = useAuth();
+  const canFillBrief = user?.role === "manager"; // only a Manager edits the brief
   const [text, setText] = useState("");
   const box = useRef<HTMLDivElement>(null);
   // After a change, reload the campaign so the chat and the pinned list come from the server.
@@ -95,7 +98,7 @@ export function CopilotPanel({ campaign }: { campaign: CampaignDetail }) {
                 </button>
               )}
 
-              {campaign.can_edit && open.length > 0 && (
+              {canFillBrief && open.length > 0 && (
                 <div className="mt-1.5 w-full max-w-[85%] space-y-1.5">
                   {open.map((s) => {
                     const replaces = !!(campaign[s.field] ?? "").trim();

@@ -11,7 +11,7 @@ import { ErrorNote } from "../components/ui/error";
 import { errMsg } from "../lib/api";
 import { useAuth } from "../lib/auth-context";
 import { spring } from "../lib/motion";
-import { listReviewPosts, REVIEW_STATUSES, type ReviewPost, type ReviewStatus } from "../features/review/api";
+import { boardStatuses, listReviewPosts, type ReviewPost, type ReviewStatus } from "../features/review/api";
 import { canDecide, type DecisionKind } from "../features/review/DecisionBar";
 import { PostCard } from "../features/review/PostCard";
 import { DecisionDialog } from "../features/review/DecisionDialog";
@@ -33,9 +33,10 @@ export function Review() {
     if (focus && posts.data) document.getElementById(`post-${focus}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [focus, posts.data]);
 
-  const counts = Object.fromEntries(REVIEW_STATUSES.map((s) => [s, posts.data?.filter((p) => p.status === s).length ?? 0]));
+  const statuses = boardStatuses(user?.role ?? "");
+  const counts = Object.fromEntries(statuses.map((s) => [s, posts.data?.filter((p) => p.status === s).length ?? 0]));
   const shown = posts.data?.filter((p) => filter === "all" || p.status === filter) ?? [];
-  const tabs: Filter[] = ["all", ...REVIEW_STATUSES];
+  const tabs: Filter[] = ["all", ...statuses];
 
   return (
     <Layout>

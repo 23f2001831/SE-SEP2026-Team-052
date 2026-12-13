@@ -1,8 +1,11 @@
+import { useState } from "react";
 import { Heart, MessageCircle, Repeat2, Send, ThumbsUp } from "lucide-react";
 import type { Channel } from "./api";
+import { CHANNEL_RULES } from "./channelRules";
 
 /** A rough mock of how the post will look on the channel. Not pixel-exact; it's there to judge length and line breaks. */
 export function ChannelPreview({ channel, body, brand }: { channel: Channel; body: string; brand: string }) {
+  const [more, setMore] = useState(false);
   const name = brand || "Your brand";
   const initial = name[0]?.toUpperCase() ?? "B";
   if (channel === "blog") {
@@ -23,7 +26,8 @@ export function ChannelPreview({ channel, body, brand }: { channel: Channel; bod
                 </h4>
               ) : (
                 <p key={i} className="whitespace-pre-wrap">
-                  {para}
+                  {/* A blog page renders Markdown bold, so the preview does too. */}
+                  {para.split(/\*\*(.+?)\*\*/g).map((part, j) => (j % 2 ? <strong key={j}>{part}</strong> : part))}
                 </p>
               )
             )}
@@ -40,9 +44,13 @@ export function ChannelPreview({ channel, body, brand }: { channel: Channel; bod
       </div>
     </div>
   );
+  // Cut the post where the channel does, with its own "…see more", so the first lines can be judged.
+  const { fold, foldLabel } = CHANNEL_RULES[channel];
+  const folded = fold !== null && !more && body.length > fold;
+  const shown = folded ? body.slice(0, fold).trimEnd() : body;
   const text = (
     <p className="mt-2 whitespace-pre-wrap text-sm">
-      {body.split(/(#\w+)/g).map((part, i) =>
+      {shown.split(/(#\w+)/g).map((part, i) =>
         part.startsWith("#") ? (
           <span key={i} className="font-semibold text-sky-700 dark:text-sky">
             {part}
@@ -50,6 +58,11 @@ export function ChannelPreview({ channel, body, brand }: { channel: Channel; bod
         ) : (
           part
         )
+      )}
+      {folded && (
+        <button type="button" onClick={() => setMore(true)} className="font-semibold text-muted hover:text-fg">
+          {foldLabel}
+        </button>
       )}
     </p>
   );

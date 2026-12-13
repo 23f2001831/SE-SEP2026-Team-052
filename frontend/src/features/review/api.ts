@@ -1,4 +1,5 @@
 import { api } from "../../lib/api";
+import type { Scorecard } from "../studio/api";
 
 export type ReviewStatus = "in_review" | "awaiting_signoff" | "changes_requested" | "approved" | "rejected";
 export type ReviewAction = "approve" | "request_changes" | "reject";
@@ -41,12 +42,16 @@ export interface ReviewPost {
   history: ReviewEvent[];
   /** Present in demo mode and from M3 on; the M2 stub API leaves them out. */
   current_version?: number;
+  scorecard?: Scorecard | null; // the AI critic's verdict on this version, if the writer-critic loop wrote it
   versions?: ReviewVersion[];
   comments?: ReviewComment[];
   flags?: { kind: string; message: string }[];
 }
 
+// The board's tabs. Only a Manager has the Dropped tab (rejected); the API lists dropped posts for Managers only.
 export const REVIEW_STATUSES: ReviewStatus[] = ["in_review", "awaiting_signoff", "changes_requested", "approved", "rejected"];
+export const boardStatuses = (role: string): ReviewStatus[] =>
+  role === "manager" ? REVIEW_STATUSES : REVIEW_STATUSES.filter((s) => s !== "rejected");
 
 export async function listReviewPosts(status?: ReviewStatus) {
   const { data } = await api.get<ReviewPost[]>("/review/posts", { params: status ? { status } : undefined });

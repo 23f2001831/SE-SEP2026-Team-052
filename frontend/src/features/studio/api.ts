@@ -46,6 +46,38 @@ export interface BrandFlag {
   kind: string;
   message: string;
 }
+/** The writer-critic loop's verdict on one draft: the critic's 1-5 scores plus the code checks. */
+export interface Scorecard {
+  provider: string; // "fake" when no model scored it
+  model: string;
+  scores: Record<string, number> | null; // null when only the code checks ran
+  score: number | null; // out of 100
+  passed: boolean;
+  fix: string[];
+  flags: BrandFlag[];
+  notes: string;
+}
+export interface AiRound {
+  round: number;
+  writer: { provider: string; model: string; text: string };
+  critic: Scorecard;
+}
+/** One click of "write with AI": up to three rounds of write, check and critique. */
+export interface AiRun {
+  run: number;
+  feedback: string;
+  rounds: AiRound[];
+  kept_round: number | null;
+  version: number | null;
+  passed: boolean;
+  stopped: "passed" | "max_rounds" | "offline" | "quota";
+  created_at: string;
+}
+export interface AiDraftResult {
+  post: PieceDetail;
+  run: AiRun;
+  notice: string | null; // set when the offline writer stood in for the AI
+}
 export interface PieceDetail {
   id: string;
   campaign_id: string;
@@ -61,6 +93,8 @@ export interface PieceDetail {
   comments: Comment[];
   history: Decision[];
   flags: BrandFlag[];
+  scorecard?: Scorecard | null; // the critic's verdict on the current version, if the loop wrote it
+  ai_notice?: string | null; // set when this request's text came from the offline writer
   submitted_at: string;
   scheduled_at: string | null;
 }
@@ -101,6 +135,7 @@ export interface CampaignDetail {
   can_edit: boolean;
   brief_check?: BriefCheck; // the real API sends it; demo mode doesn't
   pieces: PieceDetail[];
+  ai_notice?: string | null; // set when generation fell back to the offline writer
   created_at: string;
 }
 export interface NewCampaign {
@@ -143,11 +178,15 @@ export const editPiece = async (id: string, body: string) => (await api.post<Pie
 export const refinePiece = async (id: string, kind: string) => (await api.post<PieceDetail>(`/pieces/${id}/refine`, { kind })).data;
 export const regeneratePiece = async (id: string, feedback: string) =>
   (await api.post<PieceDetail>(`/pieces/${id}/regenerate`, { feedback })).data;
+export const aiDraft = async (id: string, feedback: string) =>
+  (await api.post<AiDraftResult>(`/pieces/${id}/ai-draft`, { feedback })).data;
+export const aiSteps = async (id: string) => (await api.get<AiRun[]>(`/pieces/${id}/ai-steps`)).data;
 export const submitPiece = async (id: string) => (await api.post<PieceDetail>(`/pieces/${id}/submit`)).data;
 export const addComment = async (id: string, body: string) =>
   (await api.post<PieceDetail>(`/review/posts/${id}/comments`, { body })).data;
 
-export const EDITABLE = ["draft", "changes_requested", "rejected"];
+// A dropped post (rejected) is final, so it isn't here.
+export const EDITABLE = ["draft", "changes_requested"];
 
 /** The cache key for one campaign. The URL gives the id as text and the API as a number, so always use text. */
 export const campaignKey = (id: string | number) => ["campaign", String(id)];
