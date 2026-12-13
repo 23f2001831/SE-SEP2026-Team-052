@@ -9,6 +9,7 @@ frontend shows on review cards and in the studio.
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -38,9 +39,10 @@ class BrandRules(Protocol):
 def check(body: str, channel: str, kit: BrandRules | None = None) -> list[dict[str, str]]:
     """Flags for ``body`` posted on ``channel`` under ``kit``'s rules, in a stable order."""
     flags: list[dict[str, str]] = []
+    plain = unicodedata.normalize("NFKC", body)  # bold letters (𝗳𝗿𝗲𝗲) read as plain ones (free)
     for word in (kit.banned_words if kit else []) or []:
         word = word.strip()
-        if word and _contains_word(body, word):
+        if word and _contains_word(plain, word):
             flags.append({"kind": "banned_word", "message": f"Uses the banned word “{word}”"})
     limit = CHANNEL_LIMITS.get(channel)
     if limit is None:

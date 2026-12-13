@@ -14,8 +14,9 @@ Every prompt starts from campaign_context, so the brand kit, saved corrections
 and pinned facts reach the model (US3, US12). The model is asked for JSON. If
 the answer isn't usable, or only the offline model answered, the offline
 writer at the bottom builds the same shape from the brief, so the studio
-always gets drafts (M1 A7) and tests never need the network. Whatever writes
-the text, fit() keeps it within the channel's hashtag and length limits.
+always gets drafts (M1 A7) and tests never need the network. That fallback
+is never silent: notice() tells the route, which tells the creator. Whatever
+writes the text, fit() keeps it within the channel's hashtag and length limits.
 """
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ import re
 from sqlalchemy.orm import Session
 
 from app.models import Campaign
-from app.services import campaign_context
+from app.services import campaign_context, formatting
 from app.services.brand_check import CHANNEL_LIMITS
 from app.services.llm import LLMRouter, Message
 
@@ -40,12 +41,28 @@ SYSTEM_PROMPT = """You write marketing posts for a brand's content team.
 
 {context}"""
 
+# How long each channel's post should be, in words. The prompts ask for it and the critic checks it in code.
+CHANNEL_WORDS = {"blog": (400, 700), "linkedin": (150, 300), "instagram": (60, 150), "facebook": (80, 150)}
+
 CHANNEL_RULES = {
-    "blog": 'a title line starting with "# ", then 150 to 250 words in short paragraphs, no hashtags',
-    "linkedin": "professional, 60 to 150 words, up to 5 hashtags at the end",
-    "instagram": "friendly, under 80 words, one or two emoji are fine, up to 3 hashtags at the end",
-    "facebook": "conversational, under 100 words, up to 3 hashtags at the end",
+    "blog": 'a title line starting with "# ", then {} to {} words: an opening that names the reader\'s problem, '
+            'two or three short sections with their own "## " headings, and a closing paragraph with the call to '
+            "action; no hashtags",
+    "linkedin": "professional and specific, {} to {} words; a first line that makes people stop scrolling, short "
+                "paragraphs, the call to action, then up to 5 hashtags at the end",
+    "instagram": "friendly and visual, {} to {} words; one or two emoji are fine, the call to action, then up to 3 "
+                 "hashtags at the end",
+    "facebook": "conversational, {} to {} words; ask the reader something, give the call to action, then up to 3 "
+                "hashtags at the end",
 }
+CHANNEL_RULES = {ch: rule.format(*CHANNEL_WORDS[ch]) for ch, rule in CHANNEL_RULES.items()}
+
+# Room for the answer, in tokens, for one post of each channel (a word is about 1.4 tokens).
+CHANNEL_TOKENS = {"blog": 1100, "linkedin": 500, "instagram": 300, "facebook": 300}
+
+OFFLINE_NOTICE = ("No AI model answered (no API key is set, or every provider failed), so the offline writer "
+                  "built this from the brief. Add a key in backend/.env for real AI drafts.")
+UNREADABLE_NOTICE = "The AI's answer couldn't be read, so the offline writer built this from the brief instead."
 
 REFINEMENTS = {
     "shorter": ("about half as long", "shorter"),
@@ -66,6 +83,8 @@ def core_message(db: Session, llm: LLMRouter, campaign: Campaign) -> dict:
            "each under 15 words.")
     answer = _ask_json(db, llm, campaign, ask, purpose="core_message", max_tokens=400)
     core = _clean_core(answer) if answer else None
+    if core is None:
+        note_offline(db, UNREADABLE_NOTICE)
     return core or offline_core(campaign)
 
 
@@ -81,7 +100,8 @@ def channel_options(db: Session, llm: LLMRouter, campaign: Campaign, channels: l
     if feedback:
         ask += f'\nThe creator\'s feedback on the last draft, which you must follow: "{feedback}"\n'
     ask += f"\nReply as JSON: {{{shape}}}"
-    answer = _ask_json(db, llm, campaign, ask, purpose="variants", max_tokens=600 + 700 * len(channels)) or {}
+    budget = 200 + sum(OPTIONS_PER_CHANNEL * CHANNEL_TOKENS[ch] for ch in channels)
+    answer = _ask_json(db, llm, campaign, ask, purpose="variants", max_tokens=budget) or {}
 
     result = {}
     for channel in channels:
@@ -90,6 +110,7 @@ def channel_options(db: Session, llm: LLMRouter, campaign: Campaign, channels: l
             options = [t.strip() for t in written if isinstance(t, str) and t.strip()][:OPTIONS_PER_CHANNEL]
         else:
             options = offline_options(campaign, channel, core, attempt)
+            note_offline(db, UNREADABLE_NOTICE)
         result[channel] = [fit(text, channel) for text in options]
     return result
 
@@ -103,6 +124,7 @@ def refine(db: Session, llm: LLMRouter, campaign: Campaign, channel: str, body: 
     text = answer.get("text") if answer else None
     if not isinstance(text, str) or not text.strip():
         text = offline_refine(body, kind)
+        note_offline(db, UNREADABLE_NOTICE)
     return fit(text.strip(), channel), note
 
 
@@ -117,8 +139,24 @@ def _ask_json(db: Session, llm: LLMRouter, campaign: Campaign, ask: str, *, purp
     reply = llm.complete(db, campaign.workspace, messages, purpose=purpose, campaign_id=campaign.id,
                          max_tokens=max_tokens)
     if reply.provider == "fake":
+        note_offline(db, OFFLINE_NOTICE)
         return None  # the offline model chats; it doesn't write JSON, so the offline writer takes over
     return parse_json(reply.text)
+
+
+# ---------- saying when the offline writer stepped in ----------
+# The note lives on the request's database session (a fresh one per request), so the route can read it
+# after the writing is done without every function returning an extra value.
+
+
+def note_offline(db: Session, message: str) -> None:
+    """Remember that this request's text came from the offline writer. The first reason given is kept."""
+    db.info.setdefault("ai_notice", message)
+
+
+def notice(db: Session) -> str | None:
+    """Why the offline writer was used in this request, or None if a real model wrote everything."""
+    return db.info.pop("ai_notice", None)
 
 
 def parse_json(text: str) -> dict | None:
@@ -149,8 +187,10 @@ _HASHTAG = re.compile(r"(?<![\w#])#\w+")
 
 
 def fit(text: str, channel: str) -> str:
-    """Drop hashtags beyond the channel's limit, then cut to its length limit at a word."""
+    """Make Markdown show on social channels, drop hashtags beyond the limit, then cut to the length limit at a word."""
     limit = CHANNEL_LIMITS[channel]
+    if channel != "blog":
+        text = formatting.social_text(text)  # **bold** -> real bold letters; a blog keeps its Markdown
     seen = 0
 
     def keep_or_drop(match: re.Match) -> str:

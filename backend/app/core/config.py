@@ -100,6 +100,10 @@ class Settings:
     llm_timeout_seconds: int
     provider_keys: dict[str, str] = field(default_factory=dict)
     provider_models: dict[str, str] = field(default_factory=dict)
+    # Which provider each AI role asks first (the writer-critic loop). The critic prefers a
+    # different provider from the writer, so a model never grades its own writing.
+    writer_providers: list[str] = field(default_factory=list)
+    critic_providers: list[str] = field(default_factory=list)
 
     @property
     def is_production(self) -> bool:
@@ -138,10 +142,12 @@ def load_settings() -> Settings:
             "gemini": _str("GEMINI_API_KEY", ""),
         },
         provider_models={
-            "openrouter": _str("OPENROUTER_MODEL", "meta-llama/llama-3.3-70b-instruct:free"),
+            "openrouter": _str("OPENROUTER_MODEL", "nvidia/nemotron-3-ultra-550b-a55b:free"),
             "groq": _str("GROQ_MODEL", "openai/gpt-oss-20b"),
             "gemini": _str("GEMINI_MODEL", "gemini-3.6-flash"),
         },
+        writer_providers=_list("WRITER_PROVIDERS", "gemini,groq,openrouter"),
+        critic_providers=_list("CRITIC_PROVIDERS", "groq,openrouter,gemini"),
     )
     if settings.is_production and settings.problems():
         raise RuntimeError("Refusing to start in production: " + "; ".join(settings.problems()))

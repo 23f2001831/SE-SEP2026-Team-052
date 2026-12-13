@@ -26,6 +26,8 @@ from app.models import LLMCall, Workspace
 
 COOLDOWN_SECONDS = 60
 
+RETRY_TOKEN_CAP = 4000  # the most room a retry after an empty, out-of-room answer gets
+
 ENDPOINTS = {
     "openrouter": "https://openrouter.ai/api/v1/chat/completions",
     "groq": "https://api.groq.com/openai/v1/chat/completions",
@@ -70,30 +72,53 @@ class OpenAICompatibleProvider:
         self._api_key = api_key
         self._client = client or httpx2.Client(timeout=settings.llm_timeout_seconds)
 
-    def complete(self, messages: list[Message], max_tokens: int) -> Completion:
+    def complete(self, messages: list[Message], max_tokens: int, *, retried: bool = False) -> Completion:
         payload = {
             "model": self.model,
             "messages": [{"role": m.role, "content": m.content} for m in messages],
             "max_tokens": max_tokens,
             "temperature": 0.7,
         }
+        # Reasoning ("thinking") models can spend every token thinking and leave the answer empty, so keep the
+        # thinking short. OpenRouter's free router may pick one at any time, so it always gets the setting.
+        if self.name == "openrouter":
+            payload["reasoning"] = {"effort": "low", "exclude": True}  # OpenRouter's own field; ignored by others
+        elif "gpt-oss" in self.model:
+            payload["reasoning_effort"] = "low"
         try:
             res = self._client.post(self.url, json=payload, headers={"Authorization": f"Bearer {self._api_key}"})
         except httpx2.HTTPError as exc:
             raise ProviderError(f"{self.name}: {type(exc).__name__}") from exc
         if res.status_code != 200:
-            raise ProviderError(f"{self.name} answered {res.status_code}", status=res.status_code)
+            raise ProviderError(f"{self.name} answered {res.status_code}: {_reason(res)}", status=res.status_code)
         try:
             data = res.json()
-            text = data["choices"][0]["message"]["content"].strip()
+            choice = data["choices"][0]
+            text = (choice["message"].get("content") or "").strip()
         except (ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:
             raise ProviderError(f"{self.name} sent an unexpected response") from exc
         if not text:
-            raise ProviderError(f"{self.name} sent an empty answer")
+            out_of_room = choice.get("finish_reason") == "length"
+            if out_of_room and not retried:
+                # A thinking model ran out of room before answering: one more try with three times the room.
+                return self.complete(messages, min(max_tokens * 3, RETRY_TOKEN_CAP), retried=True)
+            why = " (it used every token before answering)" if out_of_room else ""
+            raise ProviderError(f"{self.name} sent an empty answer{why}")
         usage = data.get("usage") or {}
         return Completion(text=text, provider=self.name, model=data.get("model") or self.model,
                           prompt_tokens=int(usage.get("prompt_tokens") or 0),
                           completion_tokens=int(usage.get("completion_tokens") or 0))
+
+
+def _reason(res: httpx2.Response) -> str:
+    """The provider's own error message (e.g. "API key not valid"), short; it never contains the key."""
+    try:
+        body = res.json()
+        body = body[0] if isinstance(body, list) and body else body
+        message = body["error"]["message"] if isinstance(body.get("error"), dict) else body.get("error") or body
+    except (ValueError, KeyError, TypeError, AttributeError):
+        message = res.text
+    return " ".join(str(message).split())[:200]
 
 
 class FakeProvider:
@@ -151,12 +176,17 @@ class LLMRouter:
         purpose: str,
         campaign_id: int | None = None,
         max_tokens: int = 400,
+        prefer: list[str] | None = None,
     ) -> Completion:
-        """Answer from the first provider that works, logging every attempt. 429 when the quota is used up."""
+        """Answer from the first provider that works, logging every attempt. 429 when the quota is used up.
+
+        ``prefer`` names providers to try first, in that order (the writer and the critic each have their own);
+        the rest follow in the usual order, and the offline model is always last.
+        """
         if workspace.generations_used >= workspace.generation_quota:
             raise HTTPException(429, "This workspace has used its generation quota; ask the platform admin for more")
         attempts = 0
-        for provider in [*self.providers, self.fallback]:
+        for provider in [*self._ordered(prefer), self.fallback]:
             if provider is not self.fallback and self._cooling_until.get(provider.name, 0) > time.monotonic():
                 attempts += 1  # skipped while cooling down, so whoever answers next is a fallback
                 continue
@@ -178,6 +208,12 @@ class LLMRouter:
             workspace.generations_used += 1
             return result
         raise HTTPException(502, "No AI provider could answer; try again shortly")
+
+    def _ordered(self, prefer: list[str] | None) -> list[Provider]:
+        if not prefer:
+            return list(self.providers)
+        rank = {name: i for i, name in enumerate(prefer)}
+        return sorted(self.providers, key=lambda p: rank.get(p.name, len(rank)))  # stable: ties keep their order
 
 
 def _ms(started: float) -> int:
