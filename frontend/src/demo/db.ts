@@ -104,11 +104,27 @@ export interface Comment {
 }
 export interface Decision {
   action: "approve" | "request_changes" | "reject";
+  from?: PieceStatus; // the status it was decided from, so a send-back at sign-off returns to the Manager
   status: "approved" | "awaiting_signoff" | "changes_requested" | "rejected";
   reason: string;
   by: string;
   at: string;
   version: number;
+}
+/** One demo run of the writer-critic loop (the shape GET /pieces/{id}/ai-steps returns). */
+export interface DemoAiRun {
+  run: number;
+  feedback: string;
+  rounds: {
+    round: number;
+    writer: { provider: string; model: string; text: string };
+    critic: { provider: string; model: string; scores: Record<string, number> | null; score: number | null; passed: boolean; fix: string[]; flags: { kind: string; message: string }[]; notes: string };
+  }[];
+  kept_round: number | null;
+  version: number | null;
+  passed: boolean;
+  stopped: "passed" | "max_rounds" | "offline" | "quota";
+  created_at: string;
 }
 export interface Piece {
   id: string;
@@ -120,6 +136,7 @@ export interface Piece {
   versions: Version[];
   comments: Comment[];
   history: Decision[];
+  ai_runs?: DemoAiRun[]; // the writer-critic runs, newest first
   submitted_at: string | null;
   scheduled_at: string | null;
   impressions: number;
@@ -462,7 +479,7 @@ function build() {
       status: "rejected",
       versions: [v(1, "Leverage our synergy with campus clubs for maximum student engagement.", "option 3", "maya@demo.dev", 30)],
       submitted_at: ago(29),
-      history: [{ action: "reject", status: "rejected", reason: "Uses two banned words and reads like a press release.", by: "approver@demo.dev", at: ago(26), version: 1 }],
+      history: [{ action: "reject", status: "rejected", reason: "Uses two banned words and reads like a press release.", by: "manager@demo.dev", at: ago(26), version: 1 }],
     }),
     piece({
       id: "p_10",

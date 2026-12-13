@@ -20,7 +20,7 @@ import {
   userByEmail,
   userById,
 } from "./db";
-import { brandCheck, copilotReply, coreMessage, options, refine, type Refinement } from "./generate";
+import { aiRounds, brandCheck, copilotReply, coreMessage, options, refine, type Refinement } from "./generate";
 
 export class HttpError extends Error {
   constructor(public status: number, public detail: string) {
@@ -96,7 +96,7 @@ function findPiece(u: DUser, id: string): Piece {
   return p;
 }
 const canEdit = (u: DUser, c: Campaign) => u.role === "manager" || (u.role === "creator" && c.owner_id === u.id);
-const EDITABLE: PieceStatus[] = ["draft", "changes_requested", "rejected"];
+const EDITABLE: PieceStatus[] = ["draft", "changes_requested"]; // a dropped (rejected) post is final
 function editable(u: DUser, p: Piece) {
   if (!canEdit(u, campaignOf(p))) throw new HttpError(403, "Only the campaign's creator or a Manager can edit this post");
   if (!EDITABLE.includes(p.status))
@@ -160,8 +160,11 @@ export const userOut = (u: DUser) => ({
   created_at: u.created_at,
 });
 const historyOut = (p: Piece) => p.history.map(({ action, status, reason, by, at, version }) => ({ action, status, reason, by, at, version }));
-const pieceOut = (p: Piece) => {
+const pieceOut = (p: Piece, u?: DUser) => {
   const c = campaignOf(p);
+  // The options are the Creator's scratch paper; the scorecard is the critic's verdict on the current version.
+  const showOptions = !u || (canEdit(u, c) && EDITABLE.includes(p.status));
+  const kept = p.ai_runs?.find((r) => r.version === current(p).number);
   return {
     id: p.id,
     campaign_id: p.campaign_id,
@@ -171,12 +174,13 @@ const pieceOut = (p: Piece) => {
     author: author(p),
     body: current(p).body,
     current_version: current(p).number,
-    options: p.options,
+    options: showOptions ? p.options : [],
     selected_option: p.selected_option,
     versions: p.versions,
     comments: p.comments,
     history: historyOut(p),
     flags: brandCheck(current(p).body, p.channel, kitOf(c)),
+    scorecard: kept?.rounds.find((r) => r.round === kept.kept_round)?.critic ?? null,
     submitted_at: p.submitted_at ?? p.created_at,
     scheduled_at: p.scheduled_at,
     created_at: p.created_at,
@@ -206,7 +210,7 @@ const campaignOut = (c: Campaign, u: DUser) => ({
   owner_email: userById(c.owner_id)?.email ?? "",
   brand_kit: kitOf(c) ?? null,
   can_edit: canEdit(u, c),
-  pieces: db.pieces.filter((p) => p.campaign_id === c.id).map(pieceOut),
+  pieces: db.pieces.filter((p) => p.campaign_id === c.id).map((p) => pieceOut(p, u)),
 });
 
 /* ================= auth ================= */
@@ -294,7 +298,7 @@ route("GET", "/campaigns/:id", (ctx) => {
 route("PATCH", "/campaigns/:id", (ctx) => {
   const u = member(ctx);
   const c = findCampaign(u, ctx.params.id);
-  if (!canEdit(u, c)) throw new HttpError(403, "Only the campaign's Creator or a Manager can edit it");
+  if (u.role !== "manager") throw new HttpError(403, "Only a Manager can edit the brief; ask them for the change");
   const b = ctx.body;
   if (b.title !== undefined && String(b.title).trim().length < 3) throw new HttpError(422, "Give the campaign a title of at least 3 characters");
   if (b.channels !== undefined && !b.channels.length) throw new HttpError(422, "Pick at least one channel");
@@ -336,7 +340,8 @@ route("POST", "/campaigns/:id/generate", (ctx) => {
       existing.options = opts;
       existing.selected_option = 0;
       addVersion(u, existing, opts[0], "regenerated");
-    } else if (!db.pieces.some((p) => p.campaign_id === c.id && p.channel === ch)) {
+    } else if (!db.pieces.some((p) => p.campaign_id === c.id && p.channel === ch && p.status !== "rejected")) {
+      // A new post for a new channel, or for one whose post was dropped (like the API).
       const p: Piece = {
         id: nextId("p"),
         campaign_id: c.id,
@@ -398,7 +403,7 @@ route("POST", "/pieces/:id/select", (ctx) => {
   if (!(i >= 0 && i < p.options.length)) throw new HttpError(422, "Unknown option");
   p.selected_option = i;
   addVersion(u, p, p.options[i], `option ${i + 1}`);
-  return pieceOut(p);
+  return pieceOut(p, u);
 });
 route("POST", "/pieces/:id/edit", (ctx) => {
   const u = member(ctx);
@@ -406,9 +411,9 @@ route("POST", "/pieces/:id/edit", (ctx) => {
   editable(u, p);
   const body = String(ctx.body.body || "").trim();
   if (!body) throw new HttpError(422, "The post can't be empty");
-  if (body === current(p).body) return pieceOut(p);
+  if (body === current(p).body) return pieceOut(p, u);
   addVersion(u, p, body, "edited");
-  return pieceOut(p);
+  return pieceOut(p, u);
 });
 route("POST", "/pieces/:id/refine", (ctx) => {
   const u = member(ctx);
@@ -417,7 +422,7 @@ route("POST", "/pieces/:id/refine", (ctx) => {
   useGeneration(u);
   const kind = ctx.body.kind as Refinement;
   addVersion(u, p, refine(current(p).body, kind), kind === "formal" ? "more formal" : kind === "stat" ? "added a stat" : kind);
-  return pieceOut(p);
+  return pieceOut(p, u);
 });
 route("POST", "/pieces/:id/regenerate", (ctx) => {
   const u = member(ctx);
@@ -430,7 +435,42 @@ route("POST", "/pieces/:id/regenerate", (ctx) => {
   p.options = options(c, p.channel, kitOf(c), p.versions.length);
   p.selected_option = 0;
   addVersion(u, p, p.options[0], feedback ? "regenerated with feedback" : "regenerated");
-  return pieceOut(p);
+  return pieceOut(p, u);
+});
+// Draft with AI: the writer-critic loop (like POST /pieces/{id}/ai-draft), scripted in demo mode.
+route("POST", "/pieces/:id/ai-draft", (ctx) => {
+  const u = member(ctx);
+  const p = findPiece(u, ctx.params.id);
+  editable(u, p);
+  const c = campaignOf(p);
+  const feedback = String(ctx.body.feedback || "").trim();
+  const number = (p.ai_runs?.[0]?.run ?? 0) + 1;
+  const rounds = aiRounds(c, p.channel, kitOf(c), feedback, number);
+  rounds.forEach(() => {
+    useGeneration(u); // the writer
+    useGeneration(u); // the critic
+  });
+  const kept = rounds.find((r) => r.critic.passed) ?? rounds[rounds.length - 1];
+  addVersion(u, p, kept.writer.text, `AI draft, round ${kept.round}${kept.critic.passed ? ", passed" : ""}`);
+  const run = {
+    run: number,
+    feedback,
+    rounds,
+    kept_round: kept.round,
+    version: current(p).number,
+    passed: kept.critic.passed,
+    stopped: kept.critic.passed ? ("passed" as const) : ("max_rounds" as const),
+    created_at: iso(Date.now()),
+  };
+  p.ai_runs = [run, ...(p.ai_runs ?? [])];
+  audit(u, "drafted with AI", p);
+  return { post: pieceOut(p, u), run, notice: null };
+});
+route("GET", "/pieces/:id/ai-steps", (ctx) => {
+  const u = member(ctx);
+  const p = findPiece(u, ctx.params.id);
+  if (!canEdit(u, campaignOf(p))) throw new HttpError(403, "Only the campaign's Creator or a Manager can see the AI drafting steps");
+  return p.ai_runs ?? [];
 });
 route("POST", "/pieces/:id/submit", (ctx) => {
   const u = member(ctx);
@@ -440,11 +480,15 @@ route("POST", "/pieces/:id/submit", (ctx) => {
   if (last && current(p).number <= last.version)
     throw new HttpError(409, "Make a change before sending it back for review");
   const from = p.status;
-  p.status = "in_review";
+  // Back to whoever sent it back: from sign-off it returns straight to the Manager (like the API).
+  const toManager = last?.action === "request_changes" && last.from === "awaiting_signoff";
+  p.status = toManager ? "awaiting_signoff" : "in_review";
   p.submitted_at = iso(Date.now());
   audit(u, "sent for review", p, { from_status: from });
-  notify(reviewers(campaignOf(p).workspace_id), `${u.email} sent the ${postName(p)} for review`, `/review?post=${p.id}`, u.id);
-  return pieceOut(p);
+  const ws = campaignOf(p).workspace_id;
+  if (toManager) notify(inWorkspace(ws, "manager"), `${u.email} revised the ${postName(p)} you sent back. It's ready for your sign-off`, `/review?post=${p.id}`, u.id);
+  else notify(reviewers(ws), `${u.email} sent the ${postName(p)} for review`, `/review?post=${p.id}`, u.id);
+  return pieceOut(p, u);
 });
 
 // Apply a reviewer's suggested edit: a new version, once (like POST /pieces/{id}/suggestions/{cid}/apply).
@@ -460,12 +504,14 @@ route("POST", "/pieces/:id/suggestions/:cid/apply", (ctx) => {
   audit(u, "applied a suggestion to", p);
   const by = userByEmail(cm.author);
   if (by) notify([by.id], `${u.email} applied your suggested edit to the ${postName(p)}`, postLink(p), u.id);
-  return pieceOut(p);
+  return pieceOut(p, u);
 });
 
 /* ================= review ================= */
+// Like the API: a dropped post (rejected) is on a Manager's board only.
 const REVIEWABLE = ["in_review", "awaiting_signoff", "changes_requested", "approved", "rejected"];
-const SUGGESTABLE: PieceStatus[] = ["draft", "in_review", "awaiting_signoff", "changes_requested", "rejected"];
+const boardFor = (role: string) => (role === "manager" ? REVIEWABLE : REVIEWABLE.filter((s) => s !== "rejected"));
+const SUGGESTABLE: PieceStatus[] = ["draft", "in_review", "awaiting_signoff", "changes_requested"];
 function checkSuggestion(p: Piece, suggestion: string) {
   if (!SUGGESTABLE.includes(p.status)) throw new HttpError(409, `This post is ${p.status.replace("_", " ")}, so edits can't be suggested`);
   if (suggestion === current(p).body.trim()) throw new HttpError(422, "suggestion: it's the same as the current text; change something first");
@@ -473,11 +519,14 @@ function checkSuggestion(p: Piece, suggestion: string) {
 route("GET", "/review/posts", (ctx) => {
   const u = member(ctx);
   return wsPieces(u)
-    .filter((p) => REVIEWABLE.includes(p.status) && (!ctx.query.status || p.status === ctx.query.status))
+    .filter((p) => boardFor(u.role).includes(p.status) && (!ctx.query.status || p.status === ctx.query.status))
     .sort((a, b) => (b.submitted_at ?? "").localeCompare(a.submitted_at ?? ""))
-    .map(pieceOut);
+    .map((p) => pieceOut(p, u));
 });
-route("GET", "/review/posts/:id", (ctx) => pieceOut(findPiece(member(ctx), ctx.params.id)));
+route("GET", "/review/posts/:id", (ctx) => {
+  const u = member(ctx);
+  return pieceOut(findPiece(u, ctx.params.id), u);
+});
 const VERDICT = { approve: "approved", request_changes: "changes_requested", reject: "rejected" } as const;
 route("POST", "/review/posts/:id/decision", (ctx) => {
   const u = member(ctx);
@@ -487,6 +536,7 @@ route("POST", "/review/posts/:id/decision", (ctx) => {
   if (!VERDICT[action]) throw new HttpError(422, "Unknown action");
   if (reason.length < 3) throw new HttpError(422, "A reason is required (at least 3 characters)");
   if (!["approver", "manager"].includes(u.role)) throw new HttpError(403, "Only an Approver or Manager can review posts");
+  if (action === "reject" && u.role !== "manager") throw new HttpError(403, "Only a Manager can drop a post; send it back with a note instead");
   const p = findPiece(u, ctx.params.id);
   if (p.status === "awaiting_signoff" && u.role !== "manager") throw new HttpError(403, "This post is approved and waiting for a Manager's sign-off");
   if (p.status !== "in_review" && p.status !== "awaiting_signoff")
@@ -500,7 +550,7 @@ route("POST", "/review/posts/:id/decision", (ctx) => {
     p.comments.push({ id: nextId("cm"), version: current(p).number, author: u.email, body: reason, suggestion, applied_in: null, at: iso(Date.now()) });
   }
   const from = p.status;
-  p.history.push({ action, status, reason, by: u.email, at: iso(Date.now()), version: current(p).number });
+  p.history.push({ action, status, reason, by: u.email, at: iso(Date.now()), version: current(p).number, from });
   p.status = status;
   audit(u, verb, p, { from_status: from, to_status: status });
   const name = postName(p);
@@ -510,11 +560,13 @@ route("POST", "/review/posts/:id/decision", (ctx) => {
     notify(inWorkspace(campaignOf(p).workspace_id, "manager"), `${u.email} approved the ${name}. It's ready for your sign-off`, `/review?post=${p.id}`, u.id);
   } else if (signsOff) {
     text = `${u.email} signed off your ${name}. It's ready to schedule`;
+  } else if (action === "reject") {
+    text = `${u.email} dropped your ${name}: “${reason}”`;
   } else {
-    text = `${u.email} ${verb} your ${name}${suggestion ? " with a suggested edit" : ""}: “${reason}”`;
+    text = `${u.email} sent back your ${name}${suggestion ? " with a suggested edit" : ""}: “${reason}”`;
   }
   notify(authorIds(p), text, postLink(p));
-  return pieceOut(p);
+  return pieceOut(p, u);
 });
 route("POST", "/review/posts/:id/comments", (ctx) => {
   const u = member(ctx);
@@ -525,7 +577,7 @@ route("POST", "/review/posts/:id/comments", (ctx) => {
   if (suggestion) checkSuggestion(p, suggestion);
   p.comments.push({ id: nextId("cm"), version: current(p).number, author: u.email, body, suggestion: suggestion || null, applied_in: null, at: iso(Date.now()) });
   notify(authorIds(p), `${u.email} ${suggestion ? "suggested an edit to" : "commented on"} your ${postName(p)}`, postLink(p), u.id);
-  return pieceOut(p);
+  return pieceOut(p, u);
 });
 
 /* ================= calendar ================= */

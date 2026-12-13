@@ -141,3 +141,35 @@ export function copilotReply(c: Campaign, message: string): { content: string; s
       : "The brief has everything drafts need: press **generate drafts** to write the posts.";
   return { content: thanks + ask, suggestions };
 }
+
+/**
+ * The writer-critic loop in demo mode: two scripted rounds. Round 1 buries the call to action and the critic
+ * says so; round 2 opens with the headline, ends with the call to action and passes. No model is called.
+ */
+export function aiRounds(c: Campaign, ch: Channel, kit: BrandKit | undefined, feedback: string, run: number) {
+  const cm = c.core_message ?? coreMessage(c);
+  const drafts = options(c, ch, kit, run);
+  const first = drafts[2].replace(sentence(cm.cta), "").trim();
+  const second = (feedback ? `${sentence(feedback.replace(/^lead with /i, ""))}
+
+` : "") + drafts[0];
+  const critic = (scores: Record<string, number>, fix: string[], body: string) => {
+    const flags = brandCheck(body, ch, kit);
+    const passed = !flags.length && Object.values(scores).every((v) => v >= 4);
+    const score = Math.round((100 * Object.values(scores).reduce((a, b) => a + b, 0)) / (5 * Object.keys(scores).length));
+    return { provider: "demo", model: "demo-critic", scores, score, passed, fix: [...fix, ...flags.map((f) => f.message)], flags, notes: "" };
+  };
+  return [
+    {
+      round: 1,
+      writer: { provider: "demo", model: "demo-writer", text: first },
+      critic: critic({ on_brand_tone: 4, clarity: 4, channel_fit: 3, facts_only_from_brief: 5, cta: 2, ...(feedback ? { follows_instruction: 2 } : {}) },
+        [...(feedback ? [`Do what was asked: “${feedback}”`] : []), "Open with the headline so the first line stops the scroll", `End with the call to action: “${cm.cta}”`], first),
+    },
+    {
+      round: 2,
+      writer: { provider: "demo", model: "demo-writer", text: second },
+      critic: critic({ on_brand_tone: 5, clarity: 4, channel_fit: 5, facts_only_from_brief: 5, cta: 5, ...(feedback ? { follows_instruction: 5 } : {}) }, [], second),
+    },
+  ];
+}
