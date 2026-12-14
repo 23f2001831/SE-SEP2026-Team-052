@@ -85,7 +85,7 @@ python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 .venv/bin/alembic upgrade head
 .venv/bin/python -m app.seed
-.venv/bin/python -m uvicorn app.main:app --reload --port 8000
+.venv/bin/python -m uvicorn app.main:app --reload --port 8000 --no-server-header
 ```
 
 In a second terminal, start the app:
@@ -118,7 +118,7 @@ While the API runs, open http://localhost:8000/docs. Sign in with `POST /api/v1/
 - **Settings:** every setting has a working default. To change one, copy `backend/.env.example` to `backend/.env`. It covers the database, the token secret and lifetimes, CORS, upload limits and the AI providers. A relative SQLite path is relative to `backend/`, wherever you start the API from.
 - **PostgreSQL:** set `DATABASE_URL=postgresql+psycopg://user:password@localhost:5432/vibe`, then run the same `alembic` and `app.seed` commands.
 - **Start again:** `python -m app.seed --reset` empties every table and seeds again.
-- **Deploying:** set `APP_ENV=production` and a long `SECRET_KEY`. The API then refuses to start with the development secret or a wildcard CORS origin, and the seed refuses to run.
+- **Deploying:** set `APP_ENV=production` and a long `SECRET_KEY`. The API then refuses to start with the development secret or a wildcard CORS origin, and the seed refuses to run. Swagger, ReDoc and `/openapi.json` are switched off unless `DOCS_ENABLED=true`, and responses add `Strict-Transport-Security`. Behind a reverse proxy, start uvicorn with `--proxy-headers` so the sign-in and sign-up limits count each visitor's own address.
 
 ## How a post gets approved
 

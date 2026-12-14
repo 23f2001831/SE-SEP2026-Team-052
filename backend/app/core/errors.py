@@ -18,7 +18,7 @@ ERROR_MEANINGS = {
     403: "Signed in, but this account or role isn't allowed to do this, or the account or workspace is suspended.",
     404: "Not found, or not in your workspace.",
     409: "Conflicts with the current state, for example a duplicate or a post in the wrong status.",
-    413: "The upload is larger than allowed.",
+    413: "The request or upload is larger than allowed.",
     415: "The upload's file type isn't allowed.",
     422: "The request failed input validation or a domain-level validation rule.",
     429: "Too many attempts or the workspace's quota is used up; try again later.",

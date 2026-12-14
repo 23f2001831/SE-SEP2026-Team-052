@@ -12,6 +12,7 @@ from sqlalchemy import inspect
 import app.api.v1 as api_v1
 from app.core import openapi
 from app.core.config import settings
+from app.core.hardening import BodySizeLimit, SecurityHeaders
 from app.db import engine, get_db
 
 log = logging.getLogger("uvicorn.error")
@@ -19,6 +20,9 @@ log = logging.getLogger("uvicorn.error")
 
 @asynccontextmanager
 async def lifespan(api: FastAPI):
+    if settings.is_production:
+        for warning in settings.warnings():
+            log.warning("Production setting: %s", warning)
     # Tests swap in their own database, so only the real one is checked.
     if get_db not in api.dependency_overrides and "users" not in inspect(engine).get_table_names():
         log.error("The database has no tables yet. Run `alembic upgrade head` (and `python -m app.seed` "
@@ -28,6 +32,10 @@ async def lifespan(api: FastAPI):
 
 app = FastAPI(
     lifespan=lifespan,
+    # Off in production unless DOCS_ENABLED=true; scripts/export_openapi.py still builds the document.
+    docs_url="/docs" if settings.docs_enabled else None,
+    redoc_url="/redoc" if settings.docs_enabled else None,
+    openapi_url="/openapi.json" if settings.docs_enabled else None,
     title="Vibe Studio API",
     version="0.4.0",
     description=(
@@ -47,12 +55,17 @@ app = FastAPI(
     ),
 )
 
+# The last middleware added runs first: CORS wraps everything, so even a 413 from the size limit
+# reaches the browser with CORS headers it can read.
+app.add_middleware(BodySizeLimit)
+app.add_middleware(SecurityHeaders)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE"],
+    allow_headers=["Authorization", "Content-Type", "X-Workspace-Id"],
+    expose_headers=["Retry-After"],
 )
 
 # Every module in app/api/v1 that defines `router` is served, in alphabetical

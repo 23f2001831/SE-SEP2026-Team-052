@@ -147,6 +147,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
+        '413':
+          description: The request or upload is larger than allowed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US10
       - US11
@@ -242,6 +248,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
+        '413':
+          description: The request or upload is larger than allowed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US2
       - US5
@@ -325,7 +337,8 @@ paths:
       - auth
       summary: Create an account and a new workspace
       description: Signing up creates a new workspace with you as its Manager, plus an empty brand kit. Approvers
-        and creators join an existing workspace through a Manager's invite instead.
+        and creators join an existing workspace through a Manager's invite instead. One address can sign up 10 times
+        an hour; after that, 429 says when to try again.
       operationId: register_api_v1_auth_register_post
       requestBody:
         content:
@@ -354,8 +367,20 @@ paths:
                 oneOf:
                 - $ref: '#/components/schemas/HTTPValidationError'
                 - $ref: '#/components/schemas/ErrorOut'
+        '429':
+          description: Too many attempts or the workspace's quota is used up; try again later.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
         '400':
           description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '413':
+          description: The request or upload is larger than allowed.
           content:
             application/json:
               schema:
@@ -368,7 +393,8 @@ paths:
       - auth
       summary: Sign in with email and password
       description: Returns a short-lived access token and a refresh token. After 5 failed attempts for one email
-        from one address within 15 minutes, sign-in is refused with 429 until the window passes.
+        from one address, or 30 from one address across all emails, within 15 minutes, sign-in is refused with 429
+        until the window passes.
       operationId: login_api_v1_auth_login_post
       requestBody:
         content:
@@ -412,6 +438,12 @@ paths:
                 - $ref: '#/components/schemas/ErrorOut'
         '400':
           description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '413':
+          description: The request or upload is larger than allowed.
           content:
             application/json:
               schema:
@@ -466,6 +498,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
+        '413':
+          description: The request or upload is larger than allowed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US11
   /api/v1/auth/logout:
@@ -495,6 +533,12 @@ paths:
                 - $ref: '#/components/schemas/ErrorOut'
         '400':
           description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '413':
+          description: The request or upload is larger than allowed.
           content:
             application/json:
               schema:
@@ -698,6 +742,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
+        '413':
+          description: The request or upload is larger than allowed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US3
       - US10
@@ -839,6 +889,12 @@ paths:
                 - $ref: '#/components/schemas/ErrorOut'
         '400':
           description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '413':
+          description: The request or upload is larger than allowed.
           content:
             application/json:
               schema:
@@ -986,7 +1042,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
         '413':
-          description: The upload is larger than allowed.
+          description: The request or upload is larger than allowed.
           content:
             application/json:
               schema:
@@ -1235,6 +1291,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
+        '413':
+          description: The request or upload is larger than allowed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US12
       - US10
@@ -1385,6 +1447,12 @@ paths:
                 - $ref: '#/components/schemas/ErrorOut'
         '400':
           description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '413':
+          description: The request or upload is larger than allowed.
           content:
             application/json:
               schema:
@@ -1646,6 +1714,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
+        '413':
+          description: The request or upload is larger than allowed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US8
   /api/v1/campaigns:
@@ -1761,6 +1835,12 @@ paths:
                 - $ref: '#/components/schemas/ErrorOut'
         '400':
           description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '413':
+          description: The request or upload is larger than allowed.
           content:
             application/json:
               schema:
@@ -1905,6 +1985,12 @@ paths:
                 - $ref: '#/components/schemas/ErrorOut'
         '400':
           description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '413':
+          description: The request or upload is larger than allowed.
           content:
             application/json:
               schema:
@@ -2283,6 +2369,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
+        '413':
+          description: The request or upload is larger than allowed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US12
       - US1
@@ -2368,6 +2460,12 @@ paths:
                 - $ref: '#/components/schemas/ErrorOut'
         '400':
           description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '413':
+          description: The request or upload is larger than allowed.
           content:
             application/json:
               schema:
@@ -2680,6 +2778,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
+        '413':
+          description: The request or upload is larger than allowed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US2
   /api/v1/pieces/{piece_id}/edit:
@@ -2760,6 +2864,12 @@ paths:
                 - $ref: '#/components/schemas/ErrorOut'
         '400':
           description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '413':
+          description: The request or upload is larger than allowed.
           content:
             application/json:
               schema:
@@ -2935,6 +3045,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
+        '413':
+          description: The request or upload is larger than allowed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US5
       x-integrated-apis:
@@ -3025,6 +3141,12 @@ paths:
                 - $ref: '#/components/schemas/ErrorOut'
         '400':
           description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '413':
+          description: The request or upload is larger than allowed.
           content:
             application/json:
               schema:
@@ -3367,6 +3489,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
+        '413':
+          description: The request or upload is larger than allowed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US11
   /api/v1/platform/workspaces:
@@ -3462,6 +3590,12 @@ paths:
                 - $ref: '#/components/schemas/ErrorOut'
         '400':
           description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '413':
+          description: The request or upload is larger than allowed.
           content:
             application/json:
               schema:
@@ -3753,6 +3887,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
+        '413':
+          description: The request or upload is larger than allowed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US8
   /api/v1/review/posts/{post_id}/comments:
@@ -3835,6 +3975,12 @@ paths:
                 - $ref: '#/components/schemas/ErrorOut'
         '400':
           description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '413':
+          description: The request or upload is larger than allowed.
           content:
             application/json:
               schema:
@@ -3974,6 +4120,12 @@ paths:
                 - $ref: '#/components/schemas/ErrorOut'
         '400':
           description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '413':
+          description: The request or upload is larger than allowed.
           content:
             application/json:
               schema:
@@ -4277,6 +4429,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
+        '413':
+          description: The request or upload is larger than allowed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US11
   /api/v1/team/invites/{invite_id}:
@@ -4403,6 +4561,12 @@ paths:
                 - $ref: '#/components/schemas/ErrorOut'
         '400':
           description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '413':
+          description: The request or upload is larger than allowed.
           content:
             application/json:
               schema:

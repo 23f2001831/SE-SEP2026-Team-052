@@ -85,7 +85,7 @@ stop() {
 trap stop INT TERM EXIT
 
 say "Starting the API on http://localhost:8000 (docs at /docs)"
-(cd "$ROOT/backend" && exec "$VPY" -m uvicorn app.main:app --reload --port 8000) &
+(cd "$ROOT/backend" && exec "$VPY" -m uvicorn app.main:app --reload --port 8000 --no-server-header) &
 PIDS+=($!)
 
 say "Starting the app on http://localhost:5173"
