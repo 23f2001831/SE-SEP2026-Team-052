@@ -13,6 +13,7 @@ import { useAuth } from "../lib/auth-context";
 import { CAN_CREATE } from "../lib/roles";
 import { AssignFields } from "../features/studio/AssignFields";
 import { CHANNELS, createCampaign, listBrandKits, type Channel } from "../features/studio/api";
+import { toast } from "../components/Toaster";
 
 export function NewCampaign() {
   const { user } = useAuth();
@@ -38,6 +39,7 @@ export function NewCampaign() {
       }),
     onSuccess: (c) => {
       qc.invalidateQueries({ queryKey: ["campaigns"] });
+      toast("Campaign created");
       nav(`/campaigns/${c.id}`);
     },
   });

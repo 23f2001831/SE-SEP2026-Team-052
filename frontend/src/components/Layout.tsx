@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { motion } from "motion/react";
 import { BarChart3, CalendarDays, ClipboardCheck, LayoutGrid, LogOut, Settings2, Users, type LucideIcon } from "lucide-react";
@@ -10,6 +11,7 @@ import { RoleSwitcher } from "./RoleSwitcher";
 import { NotificationBell } from "./NotificationBell";
 import { DEMO_MODE } from "../demo/config";
 import { PLATFORM_SECTIONS } from "../features/platform/sections";
+import { preloadPages } from "../routes/pages";
 
 const NAV: { to: string; label: string; icon: LucideIcon; end?: boolean }[] = [
   { to: "/dashboard", label: "Home", icon: LayoutGrid, end: true },
@@ -36,6 +38,7 @@ const roleColor: Record<string, string> = {
 export function Layout({ children }: { children: React.ReactNode }) {
   const { user, logout } = useAuth();
   const nav = useNavigate();
+  useEffect(preloadPages, []);
   return (
     <div className="relative min-h-full">
       <div className="fixed inset-0 -z-10 opacity-60">

@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
-import { Building2, CheckCircle2, Eye, Palette, Plug, Save, Settings2 } from "lucide-react";
+import { Building2, Eye, Palette, Plug, Save, Settings2 } from "lucide-react";
 import { Layout, PageHeader } from "../components/Layout";
 import { Button } from "../components/ui/button";
 import { Skeleton } from "../components/ui/skeleton";
 import { ErrorNote } from "../components/ui/error";
+import { toast } from "../components/Toaster";
 import { errMsg } from "../lib/api";
 import { useAuth } from "../lib/auth-context";
 import { roleLabel } from "../lib/roles";
@@ -27,24 +28,17 @@ export function Admin() {
   const settings = useQuery({ queryKey: SETTINGS_KEY, queryFn: getSettings });
   const [tab, setTab] = useState<TabId>("workspace");
   const [draft, setDraft] = useState<Settings | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
     if (settings.data) setDraft(settings.data);
   }, [settings.data]);
-
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), 2400);
-    return () => clearTimeout(t);
-  }, [toast]);
 
   const save = useMutation({
     mutationFn: (body: SettingsPatch) => patchSettings(body),
     onSuccess: (data, body) => {
       qc.setQueryData(SETTINGS_KEY, data);
       qc.invalidateQueries({ queryKey: SETTINGS_KEY });
-      setToast(body.socials ? "Social accounts updated" : "Settings saved");
+      toast(body.socials ? "Social accounts updated" : "Settings saved");
     },
   });
 
@@ -139,23 +133,6 @@ export function Admin() {
         </div>
       )}
 
-      <div className="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center">
-      <AnimatePresence>
-        {toast && (
-          <motion.div
-            role="status"
-            aria-live="polite"
-            initial={{ opacity: 0, y: 30, scale: 0.9 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 30, scale: 0.9 }}
-            transition={spring}
-            className="flex items-center gap-2 rounded-full border-2 border-fg bg-lime px-4 py-2 text-sm font-bold text-ink shadow-pop"
-          >
-            <CheckCircle2 className="h-4 w-4" /> {toast}
-          </motion.div>
-        )}
-      </AnimatePresence>
-      </div>
     </Layout>
   );
 }

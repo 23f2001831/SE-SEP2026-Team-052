@@ -11,6 +11,7 @@ import { errMsg } from "../../lib/api";
 import { useAuth } from "../../lib/auth-context";
 import { AssignFields } from "./AssignFields";
 import { CHANNELS, campaignKey, updateCampaign, type BriefFields, type CampaignDetail, type Channel, type ManagerFields } from "./api";
+import { toast } from "../../components/Toaster";
 
 const TEXT_FIELDS = ["title", "brief", "objectives", "audience", "offer", "cta"] as const;
 
@@ -56,6 +57,7 @@ export function EditBriefDialog({ campaign, open, onClose }: { campaign: Campaig
     onSuccess: (updated) => {
       qc.setQueryData(campaignKey(campaign.id), updated);
       qc.invalidateQueries({ queryKey: ["campaigns"] }); // the home page's list shows the title
+      toast("Brief saved");
       onClose();
     },
   });

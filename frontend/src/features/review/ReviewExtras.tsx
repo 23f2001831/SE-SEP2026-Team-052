@@ -10,6 +10,7 @@ import { DiffView } from "../studio/DiffView";
 import { VersionHistory } from "../studio/VersionHistory";
 import { commentOnPost, type ReviewPost } from "./api";
 import { handle } from "../../lib/handle";
+import { toast } from "../../components/Toaster";
 
 
 /** Always visible on a card: brand-kit warnings and what changed since the last decision. */
@@ -51,6 +52,7 @@ export function ReviewThread({ post }: { post: ReviewPost }) {
     onSuccess: () => {
       setText("");
       qc.invalidateQueries({ queryKey: ["review"] });
+      toast("Comment added");
     },
   });
   const versions = post.versions ?? [];

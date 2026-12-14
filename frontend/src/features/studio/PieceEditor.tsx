@@ -44,7 +44,7 @@ function PostWorkspace({ piece, campaignId, canEdit, brand }: { piece: PieceDeta
   }
 
   const save = usePieceAction(campaignId, (body: string) => editPiece(piece.id, body));
-  const submit = usePieceAction(campaignId, () => submitPiece(piece.id));
+  const submit = usePieceAction(campaignId, () => submitPiece(piece.id), "Sent for review");
   const ai = useAiDraft(piece.id, campaignId); // the writer-critic loop, also started by "apply the note with AI"
   const busy = save.isPending || submit.isPending || ai.isPending;
   const error = [save, submit].find((m) => m.error)?.error;

@@ -9,6 +9,7 @@ import { errMsg } from "../../lib/api";
 import { useAuth } from "../../lib/auth-context";
 import { spring } from "../../lib/motion";
 import { dayKey, eventStyle, getUnscheduled, postDayKey, postTime, schedulePost, type MonthData } from "./api";
+import { toast } from "../../components/Toaster";
 
 export function DayDialog({ day, data, onClose }: { day: Date | null; data?: MonthData; onClose: () => void }) {
   const qc = useQueryClient();
@@ -20,7 +21,10 @@ export function DayDialog({ day, data, onClose }: { day: Date | null; data?: Mon
   const unscheduled = useQuery({ queryKey: ["calendar", "unscheduled"], queryFn: getUnscheduled, enabled: !!day && canSchedule });
   const schedule = useMutation({
     mutationFn: (id: string) => schedulePost(id, key),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["calendar"] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["calendar"] });
+      toast(`Scheduled for ${title}`);
+    },
   });
 
   const title = day ? day.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" }).toLowerCase() : "";

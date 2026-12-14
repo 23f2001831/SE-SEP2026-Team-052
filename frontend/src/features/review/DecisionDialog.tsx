@@ -9,6 +9,7 @@ import { useAuth } from "../../lib/auth-context";
 import { DiffView } from "../studio/DiffView";
 import { decisionMeta, type DecisionKind } from "./DecisionBar";
 import { decideReviewPost } from "./api";
+import { toast } from "../../components/Toaster";
 
 /** The few fields the dialog needs, so it works for a review-board card and a studio post alike. */
 export interface DecisionTarget {
@@ -24,6 +25,14 @@ const HINT: Record<DecisionKind, string> = {
   suggest: "Why this change? The author sees it with your suggestion.",
   reject: "Why drop this post? It's final: nobody can edit or resubmit it.",
 };
+
+/** What the toast says once a decision is saved. */
+function done(kind: DecisionKind, role?: string) {
+  if (kind === "approve") return role === "manager" ? "Signed off · ready to schedule" : "Approved · a Manager signs it off next";
+  if (kind === "request_changes") return "Sent back to the Creator";
+  if (kind === "suggest") return "Suggestion sent";
+  return "Post dropped";
+}
 
 /** Asks for the reason every decision needs; "suggest an edit" also takes the new text, like a code review. */
 export function DecisionDialog({ post, kind, onClose }: { post: DecisionTarget | null; kind: DecisionKind | null; onClose: () => void }) {
@@ -43,6 +52,7 @@ export function DecisionDialog({ post, kind, onClose }: { post: DecisionTarget |
         : decideReviewPost(post!.id, kind!, reason.trim()),
     onSuccess: () => {
       for (const key of ["review", "content", "campaign", "notifications", "campaigns"]) qc.invalidateQueries({ queryKey: [key] });
+      toast(done(kind!, user?.role));
       onClose();
     },
   });

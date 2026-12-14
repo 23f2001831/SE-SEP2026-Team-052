@@ -11,6 +11,7 @@ import { roleLabel } from "../../lib/roles";
 import { ago } from "../../lib/time";
 import { useAuth } from "../../lib/auth-context";
 import { listAudit, listUsers, listWorkspaces, setUserStatus, updateWorkspace, type PlatformWorkspace } from "./api";
+import { toast } from "../../components/Toaster";
 
 const th = "px-3 py-2 text-left text-[11px] font-bold uppercase tracking-wider text-muted";
 const td = "px-3 py-2.5 align-middle";
@@ -33,7 +34,10 @@ export function UsersTable() {
   const users = useQuery({ queryKey: ["platform", "users"], queryFn: listUsers });
   const set = useMutation({
     mutationFn: (v: { id: string; status: "active" | "suspended" }) => setUserStatus(v.id, v.status),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["platform"] }),
+    onSuccess: (_, v) => {
+      qc.invalidateQueries({ queryKey: ["platform"] });
+      toast(v.status === "suspended" ? "User suspended" : "User reactivated");
+    },
   });
   if (users.isLoading) return <Skeleton className="h-64 w-full" />;
   return (
@@ -88,7 +92,10 @@ function QuotaCell({ w }: { w: PlatformWorkspace }) {
   const [val, setVal] = useState(String(w.generation_quota));
   const save = useMutation({
     mutationFn: () => updateWorkspace(w.id, { generation_quota: Number(val) }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["platform"] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["platform"] });
+      toast(`${w.name}'s quota saved`);
+    },
   });
   return (
     <form
@@ -115,7 +122,10 @@ export function WorkspacesTable() {
   const list = useQuery({ queryKey: ["platform", "workspaces"], queryFn: listWorkspaces });
   const toggle = useMutation({
     mutationFn: (w: PlatformWorkspace) => updateWorkspace(w.id, { status: w.status === "active" ? "suspended" : "active" }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["platform"] }),
+    onSuccess: (_, w) => {
+      qc.invalidateQueries({ queryKey: ["platform"] });
+      toast(w.status === "active" ? `${w.name} suspended` : `${w.name} reactivated`);
+    },
   });
   if (list.isLoading) return <Skeleton className="h-48 w-full" />;
   return (
