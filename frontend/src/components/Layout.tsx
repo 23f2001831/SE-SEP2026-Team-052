@@ -27,10 +27,10 @@ const PLATFORM_NAV = PLATFORM_SECTIONS.map((x) => ({ to: `/platform/${x.id}`, la
 export const ICON_BOX = "border-2 border-fg";
 
 const roleColor: Record<string, string> = {
-  creator: "bg-tang",
-  approver: "bg-sky",
-  manager: "bg-grape",
-  platform_admin: "bg-ink dark:bg-white dark:text-ink",
+  creator: "bg-tang text-ink",
+  approver: "bg-sky text-ink",
+  manager: "bg-grape text-white",
+  platform_admin: "bg-ink text-white dark:bg-white dark:text-ink",
 };
 
 export function Layout({ children }: { children: React.ReactNode }) {
@@ -49,7 +49,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           <nav className="glass-strong order-last flex w-full items-center justify-between gap-1 rounded-full p-1 md:order-none md:w-auto md:justify-start">
             {(user?.is_platform_admin ? PLATFORM_NAV : NAV).map(({ to, label, icon: Icon, end }) => {
               return (
-              <NavLink key={to} to={to} end={end} className="relative rounded-full px-3 py-1.5 text-sm font-semibold">
+              <NavLink key={to} to={to} end={end} className="relative rounded-full px-2.5 py-1.5 text-sm font-semibold">
                 {({ isActive }) => (
                   <>
                     {isActive && (
@@ -61,7 +61,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                     )}
                     <span className={`relative flex items-center gap-1.5 ${isActive ? "text-lime" : "text-muted hover:text-fg"}`}>
                       <Icon className="h-4 w-4" />
-                      <span className="hidden lg:inline">{label}</span>
+                      <span className="hidden whitespace-nowrap lg:inline">{label}</span>
                     </span>
                   </>
                 )}
@@ -69,7 +69,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
               );
             })}
           </nav>
-          <div className="flex items-center gap-2 text-sm">
+          <div className="flex items-center gap-1.5 text-sm">
             <ThemeToggle />
             <NotificationBell />
             {DEMO_MODE ? (
@@ -77,16 +77,16 @@ export function Layout({ children }: { children: React.ReactNode }) {
             ) : (
             <>
             <span className="hidden items-center gap-2 rounded-full border-2 border-fg bg-card py-1 pl-1 pr-3 xl:flex">
-              <span className={`flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold uppercase text-white ${ICON_BOX} ${roleColor[user?.role || ""] || "bg-muted"}`}>
+              <span className={`flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold uppercase ${ICON_BOX} ${roleColor[user?.role || ""] || "bg-muted text-white"}`}>
                 {user?.email?.[0]}
               </span>
-              <span className="max-w-[140px] truncate font-medium">{user?.email}</span>
-              <span className="text-xs font-bold uppercase text-muted">{roleLabel(user?.role)}</span>
+              <span className="max-w-[128px] truncate font-medium">{user?.email}</span>
+              <span className="whitespace-nowrap text-xs font-bold uppercase text-muted">{roleLabel(user?.role)}</span>
             </span>
             <motion.button
               whileHover={{ scale: 1.08 }}
               whileTap={{ scale: 0.92 }}
-              className={`rounded-full ${ICON_BOX} bg-card p-2 text-muted hover:text-bubble`}
+              className={`rounded-full ${ICON_BOX} bg-card p-2 text-muted hover:text-bubble-700`}
               title="Sign out"
               aria-label="Sign out"
               onClick={() => {
@@ -139,7 +139,7 @@ export function PageHeader({
           transition={{ type: "spring", stiffness: 300, damping: 15 }}
           className="flex h-12 w-12 items-center justify-center rounded-2xl border-2 border-fg bg-lime shadow-pop-sm"
         >
-          <Icon className="h-6 w-6" />
+          <Icon className="h-6 w-6 text-ink" />
         </motion.span>
         <div>
           <p className="eyebrow">{where}</p>

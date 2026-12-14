@@ -12,10 +12,10 @@ import { DEMO_MODE } from "../demo/config";
 
 // Matches the demo users in src/demo/db.ts and backend/app/store.py. Shown in demo mode and dev builds.
 const DEMO = [
-  { email: "creator@demo.dev", role: "Creator", label: "creator", icon: PenTool, cls: "bg-tang" },
-  { email: "approver@demo.dev", role: "Approver", label: "approver", icon: Eye, cls: "bg-sky" },
-  { email: "manager@demo.dev", role: "Manager", label: "manager", icon: Crown, cls: "bg-grape" },
-  { email: "platform@demo.dev", role: "Platform Admin", label: "platform", icon: ShieldCheck, cls: "bg-ink dark:bg-white dark:text-ink" },
+  { email: "creator@demo.dev", role: "Creator", label: "creator", icon: PenTool, cls: "bg-tang text-ink" },
+  { email: "approver@demo.dev", role: "Approver", label: "approver", icon: Eye, cls: "bg-sky text-ink" },
+  { email: "manager@demo.dev", role: "Manager", label: "manager", icon: Crown, cls: "bg-grape text-white" },
+  { email: "platform@demo.dev", role: "Platform Admin", label: "platform", icon: ShieldCheck, cls: "bg-ink text-white dark:bg-white dark:text-ink" },
 ];
 const DEMO_PASSWORD = "123456";
 
@@ -54,11 +54,11 @@ export function Login() {
       >
         <div className="relative">
           <Mail className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-          <Input type="email" required placeholder="you@studio.com" value={email} onChange={(e) => setEmail(e.target.value)} className="pl-10" />
+          <Input type="email" required name="email" autoComplete="username" aria-label="Email" placeholder="you@studio.com" value={email} onChange={(e) => setEmail(e.target.value)} className="pl-10" />
         </div>
         <div className="relative">
           <Lock className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-          <Input type="password" required={!DEMO_MODE} placeholder={DEMO_MODE ? "Password (not needed in demo mode)" : "Password"} value={password} onChange={(e) => setPassword(e.target.value)} className="pl-10" />
+          <Input type="password" required={!DEMO_MODE} name="password" autoComplete="current-password" aria-label="Password" placeholder={DEMO_MODE ? "Password (not needed in demo mode)" : "Password"} value={password} onChange={(e) => setPassword(e.target.value)} className="pl-10" />
         </div>
         <ErrorNote message={error} />
         <Button type="submit" loading={busy} size="lg" className="w-full">
@@ -66,7 +66,7 @@ export function Login() {
         </Button>
         <p className="text-center text-sm text-muted">
           New here?{" "}
-          <Link to="/register" className="font-bold text-grape hover:underline">
+          <Link to="/register" className="font-bold text-grape hover:underline dark:text-grape-100">
             Create an account
           </Link>
         </p>
@@ -92,7 +92,7 @@ export function Login() {
                 onClick={() => void doLogin(e, DEMO_PASSWORD)}
                 className="flex flex-col items-center gap-1.5 rounded-2xl border-2 border-line bg-card p-3 text-xs font-bold hover:border-fg disabled:opacity-50"
               >
-                <span className={`flex h-8 w-8 items-center justify-center rounded-xl border-2 border-fg text-white ${cls}`}>
+                <span className={`flex h-8 w-8 items-center justify-center rounded-xl border-2 border-fg ${cls}`}>
                   <Icon className="h-4 w-4" />
                 </span>
                 <span className="font-bold">{role}</span>

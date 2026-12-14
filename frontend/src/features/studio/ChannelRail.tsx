@@ -22,7 +22,7 @@ export function ChannelRail({ pieces, activeId, onPick }: { pieces: PieceDetail[
             >
               <span className="flex items-center justify-between gap-2">
                 <Badge tone={p.channel} />
-                {dropped ? <Lock className="h-3.5 w-3.5 text-bubble" aria-label="locked" /> : <span className="text-[11px] font-bold text-muted">v{p.current_version}</span>}
+                {dropped ? <Lock className="h-3.5 w-3.5 text-bubble-700" aria-label="locked" /> : <span className="text-[11px] font-bold text-muted">v{p.current_version}</span>}
               </span>
               <span className="mt-1 block">
                 <Badge tone={p.status} />

@@ -13,10 +13,10 @@ import { spring } from "../lib/motion";
 const HEADLINE = ["Draft", "once.", "Post", "everywhere."];
 
 const FEATURES: { icon: LucideIcon; title: string; body: string; cls: string }[] = [
-  { icon: FileText, title: "Start from a brief", body: "Describe the campaign once. The studio turns it into a core message.", cls: "bg-bubble" },
-  { icon: Wand2, title: "Adapt per channel", body: "Three options each for your blog, LinkedIn, Instagram and Facebook, checked against your brand kit.", cls: "bg-grape" },
-  { icon: ClipboardCheck, title: "Review with reasons", body: "Approvers approve, reject or ask for changes, always with a reason the creator can act on.", cls: "bg-sky" },
-  { icon: CalendarDays, title: "Plan on a calendar", body: "Schedule approved posts around holidays, launches and team events.", cls: "bg-tang" },
+  { icon: FileText, title: "Start from a brief", body: "Describe the campaign once. The studio turns it into a core message.", cls: "bg-bubble text-ink" },
+  { icon: Wand2, title: "Adapt per channel", body: "Three options each for your blog, LinkedIn, Instagram and Facebook, checked against your brand kit.", cls: "bg-grape text-white" },
+  { icon: ClipboardCheck, title: "Review with reasons", body: "Approvers approve, reject or ask for changes, always with a reason the creator can act on.", cls: "bg-sky text-ink" },
+  { icon: CalendarDays, title: "Plan on a calendar", body: "Schedule approved posts around holidays, launches and team events.", cls: "bg-tang text-ink" },
 ];
 
 const STEPS = [
@@ -137,7 +137,7 @@ export function Landing() {
           {FEATURES.map((f, i) => (
             <Reveal key={f.title} delay={i * 0.08}>
               <TiltCard className="glass h-full rounded-3xl p-6">
-                <span className={`mb-4 flex h-12 w-12 items-center justify-center rounded-2xl text-white ${f.cls}`}>
+                <span className={`mb-4 flex h-12 w-12 items-center justify-center rounded-2xl ${f.cls}`}>
                   <f.icon className="h-6 w-6" />
                 </span>
                 <h3 className="font-display text-xl font-bold">{f.title}</h3>
@@ -157,7 +157,7 @@ export function Landing() {
           {STEPS.map((s, i) => (
             <Reveal key={s.n} delay={i * 0.1} x={i % 2 ? 60 : -60}>
               <div className="glass flex items-center gap-6 rounded-3xl p-6">
-                <span className="font-display text-5xl font-bold text-grape/60">{s.n}</span>
+                <span className="font-display text-5xl font-bold text-grape">{s.n}</span>
                 <div>
                   <h3 className="font-display text-2xl font-bold">{s.title}</h3>
                   <p className="text-muted">{s.body}</p>

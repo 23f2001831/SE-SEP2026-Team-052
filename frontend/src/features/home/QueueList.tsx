@@ -33,7 +33,7 @@ export function QueueList({ posts, to, note }: { posts: ReviewPost[]; to: (p: Re
 export function WaitingNote({ post }: { post: ReviewPost }) {
   const long = Date.now() - Date.parse(post.submitted_at) > 24 * 3600_000;
   return (
-    <span className={`flex flex-col items-end gap-0.5 ${long ? "font-semibold text-tang" : ""}`}>
+    <span className={`flex flex-col items-end gap-0.5 ${long ? "font-semibold text-tang-700" : ""}`}>
       <span className="flex items-center gap-1">
         <Clock className="h-3.5 w-3.5" /> waiting {waited(post.submitted_at)}
       </span>

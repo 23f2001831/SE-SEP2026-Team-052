@@ -74,7 +74,7 @@ export function Admin() {
           role="status"
           className="glass mb-4 flex items-center gap-3 rounded-2xl border-2 border-tang/40 p-3 text-sm"
         >
-          <Eye className="h-5 w-5 text-tang" />
+          <Eye className="h-5 w-5 text-tang-700" />
           <span>
             You're signed in as <b>{roleLabel(user?.role)}</b>, so these settings are read-only. Ask a Manager to change them.
           </span>

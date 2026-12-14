@@ -6,10 +6,10 @@ import { Logo } from "../../components/Logo";
 import { ThemeToggle } from "../../components/ThemeToggle";
 
 const floaters = [
-  { Icon: FileText, cls: "left-[12%] top-[18%] bg-tang", d: 0 },
-  { Icon: Linkedin, cls: "right-[14%] top-[26%] bg-sky", d: 0.6 },
-  { Icon: Facebook, cls: "left-[20%] bottom-[22%] bg-grape", d: 1.2 },
-  { Icon: Instagram, cls: "right-[20%] bottom-[16%] bg-bubble", d: 1.8 },
+  { Icon: FileText, cls: "left-[12%] top-[18%] bg-tang text-ink", d: 0 },
+  { Icon: Linkedin, cls: "right-[14%] top-[26%] bg-sky text-ink", d: 0.6 },
+  { Icon: Facebook, cls: "left-[20%] bottom-[22%] bg-grape text-white", d: 1.2 },
+  { Icon: Instagram, cls: "right-[20%] bottom-[16%] bg-bubble text-ink", d: 1.8 },
 ];
 
 export function AuthShell({ title, subtitle, children }: { title: ReactNode; subtitle: string; children: ReactNode }) {
@@ -31,7 +31,7 @@ export function AuthShell({ title, subtitle, children }: { title: ReactNode; sub
         {floaters.map(({ Icon, cls, d }) => (
           <motion.div
             key={cls}
-            className={`absolute flex h-16 w-16 items-center justify-center rounded-2xl border-2 border-white/80 text-white shadow-xl ${cls}`}
+            className={`absolute flex h-16 w-16 items-center justify-center rounded-2xl border-2 border-white/80 shadow-xl ${cls}`}
             initial={{ opacity: 0, scale: 0.5 }}
             animate={{ opacity: 1, scale: 1, y: [0, -14, 0], rotate: [0, 6, -4, 0] }}
             transition={{ opacity: { delay: d * 0.3 }, scale: { delay: d * 0.3, type: "spring" }, y: { duration: 5, repeat: Infinity, delay: d, ease: "easeInOut" }, rotate: { duration: 7, repeat: Infinity, delay: d } }}

@@ -19,7 +19,7 @@ function StatusPill({ status }: { status: string }) {
   return (
     <span
       className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-bold capitalize ${
-        status === "active" ? "border-lime bg-lime-50 text-lime-800 dark:text-lime" : "border-bubble/40 bg-bubble-50 text-bubble"
+        status === "active" ? "border-lime bg-lime-50 text-lime-800" : "border-bubble/40 bg-bubble-50 text-bubble-700"
       }`}
     >
       {status}
@@ -105,7 +105,7 @@ function QuotaCell({ w }: { w: PlatformWorkspace }) {
           <Check className="h-3.5 w-3.5" />
         </Button>
       )}
-      {save.error && <span className="text-xs text-bubble">{errMsg(save.error)}</span>}
+      {save.error && <span className="text-xs text-bubble-700">{errMsg(save.error)}</span>}
     </form>
   );
 }

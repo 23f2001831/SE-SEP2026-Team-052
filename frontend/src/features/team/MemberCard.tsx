@@ -21,7 +21,7 @@ export function MemberCard({ m, isYou }: { m: Member; isYou: boolean }) {
         </span>
         <div className="min-w-0">
           <p className="truncate font-semibold">
-            {handle} {isYou && <span className="text-xs text-grape">(you)</span>}
+            {handle} {isYou && <span className="text-xs text-grape dark:text-grape-100">(you)</span>}
           </p>
           <p className="truncate text-xs text-muted">{m.email}</p>
         </div>

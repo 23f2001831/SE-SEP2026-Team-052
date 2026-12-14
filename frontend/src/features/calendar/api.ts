@@ -63,10 +63,10 @@ export function monthGrid(year: number, month: number): Date[] {
 }
 
 export const eventStyle: Record<string, { cls: string; icon: LucideIcon; label: string }> = {
-  holiday: { cls: "bg-tang-50 text-tang border-tang/40", icon: PartyPopper, label: "holiday" },
-  festival: { cls: "bg-bubble-50 text-bubble border-bubble/40", icon: Sparkles, label: "festival" },
-  product_drop: { cls: "bg-lime-50 text-lime-800 border-lime dark:text-lime", icon: Rocket, label: "drop" },
-  internal: { cls: "bg-sky-50 text-sky-700 border-sky/40 dark:text-sky", icon: Coffee, label: "team" },
+  holiday: { cls: "bg-tang-50 text-tang-700 border-tang/40", icon: PartyPopper, label: "holiday" },
+  festival: { cls: "bg-bubble-50 text-bubble-700 border-bubble/40", icon: Sparkles, label: "festival" },
+  product_drop: { cls: "bg-lime-50 text-lime-800 border-lime", icon: Rocket, label: "drop" },
+  internal: { cls: "bg-sky-50 text-sky-700 border-sky/40", icon: Coffee, label: "team" },
 };
 
 export const channelDot: Record<string, string> = {
