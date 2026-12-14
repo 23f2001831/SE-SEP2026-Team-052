@@ -33,7 +33,8 @@ export interface Invite {
 
 export const listMembers = async () => (await api.get<Member[]>("/team/members")).data;
 export const getOverview = async () => (await api.get<TeamOverview>("/team/overview")).data;
-export const listActivity = async () => (await api.get<Activity[]>("/team/activity")).data;
+/** Recent activity comes this many rows at a time, with "older activity" for the rest. */
+export const ACTIVITY_PAGE = 5;
 export const listInvites = async () => (await api.get<Invite[]>("/team/invites")).data;
 export const createInvite = async (body: { email: string; role: string }) =>
   (await api.post<Invite>("/team/invites", body)).data;

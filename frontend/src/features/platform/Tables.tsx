@@ -1,16 +1,18 @@
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Ban, Check, RotateCcw } from "lucide-react";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { ErrorNote } from "../../components/ui/error";
+import { LoadMore } from "../../components/ui/load-more";
 import { Skeleton } from "../../components/ui/skeleton";
 import { errMsg } from "../../lib/api";
+import { usePaged } from "../../lib/paging";
 import { roleLabel } from "../../lib/roles";
 import { ago } from "../../lib/time";
 import { useAuth } from "../../lib/auth-context";
-import { listAudit, listUsers, listWorkspaces, setUserStatus, updateWorkspace, type PlatformWorkspace } from "./api";
+import { PAGE, setUserStatus, updateWorkspace, type AuditRow, type PlatformUser, type PlatformWorkspace } from "./api";
 import { toast } from "../../components/Toaster";
 
 const th = "px-3 py-2 text-left text-[11px] font-bold uppercase tracking-wider text-muted";
@@ -31,7 +33,7 @@ function StatusPill({ status }: { status: string }) {
 export function UsersTable() {
   const { user: me } = useAuth();
   const qc = useQueryClient();
-  const users = useQuery({ queryKey: ["platform", "users"], queryFn: listUsers });
+  const users = usePaged<PlatformUser>(["platform", "users"], "/platform/users", PAGE.users);
   const set = useMutation({
     mutationFn: (v: { id: string; status: "active" | "suspended" }) => setUserStatus(v.id, v.status),
     onSuccess: (_, v) => {
@@ -42,7 +44,7 @@ export function UsersTable() {
   if (users.isLoading) return <Skeleton className="h-64 w-full" />;
   return (
     <div className="glass overflow-x-auto rounded-3xl">
-      <ErrorNote message={users.error ? errMsg(users.error) : set.error ? errMsg(set.error) : undefined} />
+      <ErrorNote message={users.isError && !users.data ? errMsg(users.error) : set.error ? errMsg(set.error) : undefined} />
       <table className="w-full text-sm">
         <thead className="border-b border-line">
           <tr>
@@ -56,7 +58,7 @@ export function UsersTable() {
           </tr>
         </thead>
         <tbody>
-          {users.data?.map((u) => (
+          {users.items.map((u) => (
             <tr key={u.id} className="border-b border-line/60 last:border-0">
               <td className={td}>
                 <p className="font-semibold">{u.name}</p>
@@ -83,6 +85,7 @@ export function UsersTable() {
           ))}
         </tbody>
       </table>
+      <LoadMore query={users} className="pb-3" />
     </div>
   );
 }
@@ -119,7 +122,7 @@ function QuotaCell({ w }: { w: PlatformWorkspace }) {
 
 export function WorkspacesTable() {
   const qc = useQueryClient();
-  const list = useQuery({ queryKey: ["platform", "workspaces"], queryFn: listWorkspaces });
+  const list = usePaged<PlatformWorkspace>(["platform", "workspaces"], "/platform/workspaces", PAGE.workspaces);
   const toggle = useMutation({
     mutationFn: (w: PlatformWorkspace) => updateWorkspace(w.id, { status: w.status === "active" ? "suspended" : "active" }),
     onSuccess: (_, w) => {
@@ -130,7 +133,7 @@ export function WorkspacesTable() {
   if (list.isLoading) return <Skeleton className="h-48 w-full" />;
   return (
     <div className="glass overflow-x-auto rounded-3xl">
-      <ErrorNote message={list.error ? errMsg(list.error) : undefined} />
+      <ErrorNote message={list.isError && !list.data ? errMsg(list.error) : undefined} />
       <table className="w-full text-sm">
         <thead className="border-b border-line">
           <tr>
@@ -146,7 +149,7 @@ export function WorkspacesTable() {
           </tr>
         </thead>
         <tbody>
-          {list.data?.map((w) => (
+          {list.items.map((w) => (
             <tr key={w.id} className="border-b border-line/60 last:border-0">
               <td className={`${td} font-semibold`}>{w.name}</td>
               <td className={`${td} capitalize`}>{w.plan}</td>
@@ -175,16 +178,18 @@ export function WorkspacesTable() {
           ))}
         </tbody>
       </table>
+      <LoadMore query={list} className="pb-3" />
     </div>
   );
 }
 
 export function AuditTable() {
-  const rows = useQuery({ queryKey: ["platform", "audit"], queryFn: listAudit });
+  const rows = usePaged<AuditRow>(["platform", "audit"], "/platform/audit", PAGE.audit);
   if (rows.isLoading) return <Skeleton className="h-64 w-full" />;
   return (
     <div className="glass overflow-x-auto rounded-3xl">
       <p className="border-b border-line px-3 py-2 text-xs text-muted">Metadata only. Platform admins never see campaign content.</p>
+      <ErrorNote message={rows.isError && !rows.data ? errMsg(rows.error) : undefined} />
       <table className="w-full text-sm">
         <thead className="border-b border-line">
           <tr>
@@ -197,7 +202,7 @@ export function AuditTable() {
           </tr>
         </thead>
         <tbody>
-          {rows.data?.map((a) => (
+          {rows.items.map((a) => (
             <tr key={a.id} className="border-b border-line/60 last:border-0">
               <td className={`${td} whitespace-nowrap text-muted`}>{ago(a.at)}</td>
               <td className={td}>{a.actor}</td>
@@ -217,6 +222,7 @@ export function AuditTable() {
           ))}
         </tbody>
       </table>
+      <LoadMore query={rows} className="pb-3" />
     </div>
   );
 }

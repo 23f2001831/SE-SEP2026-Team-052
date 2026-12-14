@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
-import { Bell } from "lucide-react";
+import { Bell, ChevronDown, Loader2 } from "lucide-react";
 import { api } from "../lib/api";
+import { usePaged } from "../lib/paging";
 import { ago } from "../lib/time";
 
 interface Notification {
@@ -20,12 +21,7 @@ export function NotificationBell() {
   const nav = useNavigate();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const list = useQuery({
-    queryKey: ["notifications"],
-    queryFn: async () => (await api.get<Notification[]>("/notifications")).data,
-    retry: false,
-    refetchInterval: 30_000,
-  });
+  const list = usePaged<Notification>(["notifications"], "/notifications", 20, { retry: false, refetchInterval: 30_000 });
   const markRead = useMutation({
     mutationFn: async () => (await api.post("/notifications/read")).data,
     onSuccess: () => qc.invalidateQueries({ queryKey: ["notifications"] }),
@@ -43,8 +39,8 @@ export function NotificationBell() {
     };
   }, [open]);
 
-  if (list.isError) return null;
-  const items = list.data ?? [];
+  if (list.isError && !list.data) return null;
+  const items = list.items;
   const unread = items.filter((n) => !n.read).length;
 
   return (
@@ -105,6 +101,17 @@ export function NotificationBell() {
                   </span>
                 </button>
               ))}
+              {list.hasNextPage && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => list.fetchNextPage()}
+                  disabled={list.isFetchingNextPage}
+                  className="flex w-full items-center justify-center gap-1.5 rounded-2xl px-2 py-2 text-[11px] font-semibold text-muted hover:bg-haze hover:text-fg"
+                >
+                  {list.isFetchingNextPage ? <Loader2 className="h-3 w-3 animate-spin" /> : <ChevronDown className="h-3 w-3" />} older
+                </button>
+              )}
             </div>
           </motion.div>
         )}

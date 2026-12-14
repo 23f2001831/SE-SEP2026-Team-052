@@ -3,8 +3,8 @@ import { motion } from "motion/react";
 const W = 320;
 const H = 90;
 
-/** Daily impressions line for the selected range; the path draws itself on mount and on range change. */
-export function Sparkline({ values, rangeKey }: { values: number[]; rangeKey: string }) {
+/** A daily count for the selected range as a line; the path draws itself on mount and on range change. */
+export function Sparkline({ title, values, rangeKey }: { title: string; values: number[]; rangeKey: string }) {
   const max = Math.max(...values);
   const min = Math.min(...values);
   const span = Math.max(1, max - min);
@@ -16,10 +16,10 @@ export function Sparkline({ values, rangeKey }: { values: number[]; rangeKey: st
   return (
     <div className="glass rounded-3xl p-5">
       <div className="flex items-baseline justify-between">
-        <h2 className="font-display text-lg font-bold">impressions, last {values.length} days</h2>
+        <h2 className="font-display text-lg font-bold">{title}, last {values.length} days</h2>
         <span className="text-sm font-bold tabular-nums text-muted">{total.toLocaleString()}</span>
       </div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="mt-4 h-28 w-full" role="img" aria-label={`Daily impressions, ${min} to ${max}`}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="mt-4 h-28 w-full" role="img" aria-label={`${title} per day, ${min} to ${max}`}>
         <defs>
           <linearGradient id="spark-fill" x1="0" x2="0" y1="0" y2="1">
             <stop offset="0%" stopColor="currentColor" stopOpacity="0.25" />

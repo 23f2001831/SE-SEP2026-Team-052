@@ -1,5 +1,5 @@
 import { motion } from "motion/react";
-import { CheckCircle2, Eye, FileText, MousePointerClick, Timer, type LucideIcon } from "lucide-react";
+import { CheckCircle2, FileText, Send, Sparkles, Timer, type LucideIcon } from "lucide-react";
 import { TiltCard } from "../../components/motion/TiltCard";
 import { fadeUp, stagger } from "../../lib/motion";
 import { CountUp } from "./CountUp";
@@ -12,9 +12,9 @@ const hrs = (n: number) => `${n.toFixed(1)}h`;
 const tiles: { key: keyof InsightsKpis; label: string; icon: LucideIcon; fmt: (n: number) => string; tint: string }[] = [
   { key: "posts", label: "posts made", icon: FileText, fmt: int, tint: "bg-grape-50" },
   { key: "approval_rate", label: "approval rate", icon: CheckCircle2, fmt: pct, tint: "bg-lime-50" },
+  { key: "first_pass_rate", label: "approved first time", icon: Sparkles, fmt: pct, tint: "bg-bubble-50" },
   { key: "avg_hours_to_approval", label: "avg time to approval", icon: Timer, fmt: hrs, tint: "bg-sky-50" },
-  { key: "impressions", label: "impressions", icon: Eye, fmt: int, tint: "bg-bubble-50" },
-  { key: "clicks", label: "clicks", icon: MousePointerClick, fmt: int, tint: "bg-tang-50" },
+  { key: "published", label: "published", icon: Send, fmt: int, tint: "bg-tang-50" },
 ];
 
 export function KpiTiles({ kpis }: { kpis: InsightsKpis }) {

@@ -9,6 +9,7 @@ import {
   type Campaign,
   type Channel,
   type DUser,
+  type CalEvent,
   type Piece,
   type PieceStatus,
   campaignOf,
@@ -26,6 +27,11 @@ export class HttpError extends Error {
   constructor(public status: number, public detail: string) {
     super(detail);
   }
+}
+
+/** One page of a list; the adapter sends `next` as the X-Next-Cursor header, like the API. */
+export class Paged {
+  constructor(public items: unknown[], public next: string | null) {}
 }
 
 interface Ctx {
@@ -48,6 +54,7 @@ function route(method: string, path: string, handler: Handler) {
 export function handle(method: string, path: string, query: Record<string, string>, body: unknown, token: string) {
   const uid = token.startsWith("demo:") ? token.slice(5) : "";
   const user = userById(uid) ?? null;
+  publishDue();
   for (const r of routes) {
     if (r.method !== method) continue;
     const m = path.match(r.re);
@@ -73,6 +80,15 @@ function roles(ctx: Ctx, ...allowed: string[]): DUser {
   const u = member(ctx);
   if (!allowed.includes(u.role)) throw new HttpError(403, "Your role can't do this");
   return u;
+}
+/** ?limit= and ?before= like the API: with a limit, one page and the cursor for the next; without, everything. */
+function paged(ctx: Ctx, rows: unknown[], defaultLimit: number | null) {
+  const limit = ctx.query.limit ? Number(ctx.query.limit) : defaultLimit;
+  if (limit === null) return rows;
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new HttpError(422, "limit must be between 1 and 100");
+  const from = ctx.query.before ? Number(ctx.query.before.replace(/^o/, "")) : 0;
+  if (!Number.isInteger(from) || from < 0) throw new HttpError(422, "That page cursor isn't valid; load the list again from the start");
+  return new Paged(rows.slice(from, from + limit), from + limit < rows.length ? `o${from + limit}` : null);
 }
 function platform(ctx: Ctx): DUser {
   const u = authed(ctx);
@@ -195,7 +211,8 @@ const summaryOut = (p: Piece) => ({
   scheduled_at: p.scheduled_at,
   created_at: p.created_at,
 });
-const calendarOut = (p: Piece) => ({
+const MOVABLE: PieceStatus[] = ["approved", "scheduled", "failed"];
+const calendarOut = (u: DUser) => (p: Piece) => ({
   id: p.id,
   piece_id: p.id,
   campaign_id: p.campaign_id,
@@ -204,6 +221,7 @@ const calendarOut = (p: Piece) => ({
   title: pieceTitle(p),
   campaign_title: campaignOf(p).title,
   scheduled_at: p.scheduled_at,
+  can_schedule: MOVABLE.includes(p.status) && canEdit(u, campaignOf(p)),
 });
 const campaignOut = (c: Campaign, u: DUser) => ({
   ...c,
@@ -354,8 +372,6 @@ route("POST", "/campaigns/:id/generate", (ctx) => {
         history: [],
         submitted_at: null,
         scheduled_at: null,
-        impressions: 0,
-        clicks: 0,
         created_at: iso(Date.now()),
       };
       db.pieces.push(p);
@@ -592,8 +608,8 @@ route("GET", "/calendar", (ctx) => {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(key)) throw new HttpError(422, "month must be YYYY-MM");
   return {
     month: key,
-    posts: wsPieces(u).filter((p) => p.scheduled_at && localMonth(p.scheduled_at) === key).map(calendarOut),
-    events: db.events.filter((e) => e.date.startsWith(key)),
+    posts: wsPieces(u).filter((p) => p.scheduled_at && localMonth(p.scheduled_at) === key).map(calendarOut(u)),
+    events: db.events.filter((e) => e.workspace_id === u.workspace_id && e.date.startsWith(key)).sort((a, b) => a.date.localeCompare(b.date)),
   };
 });
 route("GET", "/calendar/upcoming", (ctx) => {
@@ -604,28 +620,107 @@ route("GET", "/calendar/upcoming", (ctx) => {
     .filter((p) => p.scheduled_at && p.scheduled_at >= now)
     .sort((a, b) => a.scheduled_at!.localeCompare(b.scheduled_at!))
     .slice(0, limit)
-    .map(calendarOut);
+    .map(calendarOut(u));
 });
-route("GET", "/calendar/unscheduled", (ctx) => wsPieces(member(ctx)).filter((p) => p.status === "approved" && !p.scheduled_at).map(calendarOut));
+route("GET", "/calendar/unscheduled", (ctx) => {
+  const u = member(ctx);
+  return wsPieces(u).filter((p) => p.status === "approved" && !p.scheduled_at).map(calendarOut(u));
+});
+function schedulable(u: DUser, id: string, action: string) {
+  const p = findPiece(u, id);
+  if (u.role === "creator" && campaignOf(p).owner_id !== u.id) throw new HttpError(403, `Creators can only ${action} posts from their own campaigns`);
+  if (!MOVABLE.includes(p.status)) throw new HttpError(409, `Only approved, scheduled or failed posts can be scheduled; this one is ${p.status.replace("_", " ")}`);
+  return p;
+}
 route("POST", "/calendar/schedule", (ctx) => {
   const u = roles(ctx, "creator", "manager");
-  const p = findPiece(u, String(ctx.body.post_id));
-  if (u.role === "creator" && campaignOf(p).owner_id !== u.id) throw new HttpError(403, "Creators can only schedule posts from their own campaigns");
-  if (p.status !== "approved" || p.scheduled_at) throw new HttpError(409, "Only approved, unscheduled posts can be scheduled");
+  const p = schedulable(u, String(ctx.body.post_id), "schedule");
   const when = new Date(String(ctx.body.scheduled_at || ""));
   if (Number.isNaN(when.getTime())) throw new HttpError(422, "Invalid date");
   if (when.getTime() <= Date.now()) throw new HttpError(422, "Pick a time in the future");
+  const was = p.status;
   p.scheduled_at = when.toISOString();
   p.status = "scheduled";
-  audit(u, "scheduled", p, { from_status: "approved" });
-  return calendarOut(p);
+  audit(u, was === "approved" ? "scheduled" : "rescheduled", p, { from_status: was });
+  return calendarOut(u)(p);
+});
+route("DELETE", "/calendar/schedule/:id", (ctx) => {
+  const u = roles(ctx, "creator", "manager");
+  const p = schedulable(u, ctx.params.id, "unschedule");
+  if (p.status !== "scheduled") throw new HttpError(409, "Only a scheduled post can be taken off the calendar");
+  p.scheduled_at = null;
+  p.status = "approved";
+  audit(u, "unscheduled", p, { from_status: "scheduled" });
+  return calendarOut(u)(p);
+});
+const KINDS = ["holiday", "festival", "product_drop", "internal"];
+function eventBody(body: Record<string, unknown>, partial: boolean) {
+  const out: Partial<CalEvent> = {};
+  if (body.title !== undefined || !partial) {
+    const title = String(body.title ?? "").trim();
+    if (!title || title.length > 120) throw new HttpError(422, "Give the date a name of up to 120 characters");
+    out.title = title;
+  }
+  if (body.date !== undefined || !partial) {
+    const date = String(body.date ?? "");
+    const [y, m, d] = date.split("-").map(Number);
+    const real = new Date(Date.UTC(y, m - 1, d));
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || real.getUTCMonth() !== m - 1 || real.getUTCDate() !== d) throw new HttpError(422, "date must be a real day, YYYY-MM-DD");
+    out.date = date;
+  }
+  if (body.kind !== undefined || !partial) {
+    const kind = String(body.kind ?? "internal");
+    if (!KINDS.includes(kind)) throw new HttpError(422, "kind must be holiday, festival, product_drop or internal");
+    out.kind = kind as CalEvent["kind"];
+  }
+  return out;
+}
+function findEvent(u: DUser, id: string) {
+  const e = db.events.find((x) => x.id === id && x.workspace_id === u.workspace_id);
+  if (!e) throw new HttpError(404, "Date not found");
+  return e;
+}
+const eventOut = ({ id, date, title, kind }: CalEvent) => ({ id, date, title, kind });
+route("POST", "/calendar/events", (ctx) => {
+  const u = roles(ctx, "manager");
+  const e = { id: nextId("ev"), workspace_id: u.workspace_id!, ...(eventBody(ctx.body, false) as Omit<CalEvent, "id" | "workspace_id">) };
+  db.events.push(e);
+  audit(u, "added date", null, { target: `${e.title} (${e.date})`, to_status: null });
+  return eventOut(e);
+});
+route("PATCH", "/calendar/events/:id", (ctx) => {
+  const u = roles(ctx, "manager");
+  const e = findEvent(u, ctx.params.id);
+  Object.assign(e, eventBody(ctx.body, true));
+  audit(u, "changed date", null, { target: `${e.title} (${e.date})`, to_status: null });
+  return eventOut(e);
+});
+route("DELETE", "/calendar/events/:id", (ctx) => {
+  const u = roles(ctx, "manager");
+  const e = findEvent(u, ctx.params.id);
+  db.events.splice(db.events.indexOf(e), 1);
+  audit(u, "removed date", null, { target: `${e.title} (${e.date})`, to_status: null });
+  return null;
 });
 
+/** The scheduler: like the API's, it publishes each post whose time has come and tells its Creator. */
+function publishDue() {
+  const now = iso(Date.now());
+  for (const p of db.pieces) {
+    if (p.status !== "scheduled" || !p.scheduled_at || p.scheduled_at > now) continue;
+    p.status = "published";
+    const c = campaignOf(p);
+    db.audit.unshift({
+      id: nextId("a"), workspace_id: c.workspace_id, actor: "scheduler", verb: "published", target: pieceTitle(p), piece_id: p.id,
+      campaign_id: c.id, channel: p.channel, from_status: "scheduled", to_status: "published", version: current(p).number, at: now,
+    });
+    notify([c.owner_id], `Your ${postName(p)} was published`, postLink(p));
+  }
+  lastRun = now;
+}
+let lastRun: string | null = null;
+
 /* ================= insights ================= */
-const SPARK: Record<string, number[]> = {
-  "7d": [2310, 2480, 2590, 2640, 2720, 2790, 2890],
-  "30d": [1970, 1860, 2090, 1970, 2200, 2090, 2310, 2200, 2430, 2310, 2540, 2430, 2650, 2540, 2760, 2650, 2880, 2760, 2990, 2880, 3100, 2990, 3220, 3100, 3330, 3220, 3440, 3330, 3560, 3450],
-};
 route("GET", "/insights/overview", (ctx) => {
   const u = member(ctx);
   const range = ctx.query.range === "30d" ? "30d" : ctx.query.range === "7d" || !ctx.query.range ? "7d" : null;
@@ -643,12 +738,20 @@ route("GET", "/insights/overview", (ctx) => {
   const firstPass = scope.filter((p) => p.history[0]?.action === "approve").length;
   const decided = scope.filter((p) => p.history.length > 0).length;
   const hours = signOffs.map(({ h, p }) => Math.max(0.5, (Date.parse(h.at) - Date.parse(p.submitted_at ?? p.created_at)) / 3_600_000));
-  const factor = own ? 0.6 : 1;
-  const daily = SPARK[range].map((n) => Math.round(n * factor));
-  const impressions = daily.reduce((a, b) => a + b, 0);
+  // Published posts and when: the time they were scheduled for, which is when the scheduler published them.
+  const published = scope.filter((p) => p.status === "published" && p.scheduled_at).sort((a, b) => b.scheduled_at!.localeCompare(a.scheduled_at!));
+  const days = range === "30d" ? 30 : 7;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const daily = Array<number>(days).fill(0);
+  for (const p of published) {
+    const d = new Date(p.scheduled_at!);
+    d.setHours(0, 0, 0, 0);
+    const age = Math.round((today.getTime() - d.getTime()) / 86_400_000);
+    if (age >= 0 && age < days) daily[days - 1 - age] += 1;
+  }
   return {
     range,
-    sample: true,
     scope: own ? "own" : "workspace",
     kpis: {
       posts: scope.length,
@@ -656,17 +759,12 @@ route("GET", "/insights/overview", (ctx) => {
       first_pass_rate: decided ? firstPass / decided : 0,
       avg_hours_to_approval: hours.length ? Math.round((hours.reduce((a, b) => a + b, 0) / hours.length) * 10) / 10 : 0,
       regeneration_rate: scope.length ? scope.filter((p) => p.versions.some((v) => v.note.startsWith("regenerated"))).length / scope.length : 0,
-      impressions,
-      clicks: Math.round(impressions * 0.061),
+      published: daily.reduce((a, b) => a + b, 0),
     },
     by_status: count((p) => p.status),
     by_channel: count((p) => p.channel),
-    impressions_daily: daily,
-    top_posts: scope
-      .filter((p) => p.status === "published")
-      .sort((a, b) => b.impressions - a.impressions)
-      .slice(0, 4)
-      .map((p) => ({ piece_id: p.id, campaign_id: p.campaign_id, channel: p.channel, status: p.status, title: pieceTitle(p), impressions: p.impressions, clicks: p.clicks })),
+    published_daily: daily,
+    recently_published: published.slice(0, 5).map((p) => ({ piece_id: p.id, campaign_id: p.campaign_id, channel: p.channel, title: pieceTitle(p), published_at: p.scheduled_at })),
   };
 });
 
@@ -698,10 +796,10 @@ route("GET", "/team/overview", (ctx) => {
 });
 route("GET", "/team/activity", (ctx) => {
   const u = member(ctx);
-  return db.audit
+  const rows = db.audit
     .filter((a) => a.workspace_id === u.workspace_id)
-    .slice(0, 12)
     .map(({ id, actor, verb, target, piece_id, campaign_id, channel, at }) => ({ id, actor, verb, target, piece_id, campaign_id, channel, at }));
+  return paged(ctx, rows, 12);
 });
 route("GET", "/team/invites", (ctx) => {
   const u = member(ctx);
@@ -777,7 +875,7 @@ route("GET", "/workspace", (ctx) => {
 /* ================= notifications ================= */
 route("GET", "/notifications", (ctx) => {
   const u = authed(ctx);
-  return db.notifications.filter((n) => n.user_id === u.id).slice(0, 20);
+  return paged(ctx, db.notifications.filter((n) => n.user_id === u.id), 20);
 });
 route("POST", "/notifications/read", (ctx) => {
   const u = authed(ctx);
@@ -808,7 +906,7 @@ route("GET", "/platform/overview", (ctx) => {
 });
 route("GET", "/platform/users", (ctx) => {
   platform(ctx);
-  return db.users.map((u) => ({ ...userOut(u), workspace_name: db.workspaces.find((w) => w.id === u.workspace_id)?.name ?? "—" }));
+  return paged(ctx, db.users.map((u) => ({ ...userOut(u), workspace_name: db.workspaces.find((w) => w.id === u.workspace_id)?.name ?? "—" })), null);
 });
 route("POST", "/platform/users/:id/status", (ctx) => {
   const me = platform(ctx);
@@ -823,11 +921,12 @@ route("POST", "/platform/users/:id/status", (ctx) => {
 });
 route("GET", "/platform/workspaces", (ctx) => {
   platform(ctx);
-  return db.workspaces.map((w) => ({
+  const rows = db.workspaces.map((w) => ({
     ...w,
     members: db.users.filter((u) => u.workspace_id === w.id).length,
     campaigns: db.campaigns.filter((c) => c.workspace_id === w.id).length,
   }));
+  return paged(ctx, rows, null);
 });
 route("PATCH", "/platform/workspaces/:id", (ctx) => {
   const me = platform(ctx);
@@ -849,7 +948,7 @@ route("PATCH", "/platform/workspaces/:id", (ctx) => {
 route("GET", "/platform/audit", (ctx) => {
   platform(ctx);
   // Metadata only: platform admins never see campaign content.
-  return db.audit.slice(0, 40).map((a) => ({
+  const rows = db.audit.map((a) => ({
     id: a.id,
     at: a.at,
     actor: a.actor,
@@ -859,6 +958,7 @@ route("GET", "/platform/audit", (ctx) => {
     from_status: a.from_status,
     to_status: a.to_status,
   }));
+  return paged(ctx, rows, 40);
 });
 route("GET", "/platform/health", (ctx) => {
   platform(ctx);
@@ -869,8 +969,8 @@ route("GET", "/platform/health", (ctx) => {
       { name: "gemini", model: "fallback model", status: "healthy", latency_ms: 2110, calls_24h: 19, failures_24h: 0 },
       { name: "groq", model: "fast fallback", status: "cooling down", latency_ms: 0, calls_24h: 6, failures_24h: 6 },
     ],
-    scheduler: { status: "running", last_run: t, due_now: 0, next_post: db.pieces.filter((p) => p.status === "scheduled" && p.scheduled_at).map((p) => p.scheduled_at!).sort()[0] ?? null },
-    publisher: { name: "mock publisher", status: "healthy", attempts_30d: 42, success_rate: 0.976 },
+    scheduler: { status: "running", last_run: lastRun ?? t, due_now: 0, next_post: db.pieces.filter((p) => p.status === "scheduled" && p.scheduled_at).map((p) => p.scheduled_at!).sort()[0] ?? null },
+    publisher: { name: "Vibe Studio (no social account connected)", status: "healthy", attempts_30d: 42, success_rate: 0.976 },
     sample: true,
   };
 });
