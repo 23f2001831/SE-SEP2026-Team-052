@@ -15,16 +15,19 @@ const floaters = [
 export function AuthShell({ title, subtitle, children }: { title: ReactNode; subtitle: string; children: ReactNode }) {
   return (
     <div className="grid min-h-screen grid-cols-1 md:grid-cols-2">
-      <div className="relative flex flex-col justify-center px-6 py-12 md:px-16">
-        <div className="absolute left-6 right-6 top-6 flex items-center justify-between md:left-16 md:right-10">
+      {/* The logo bar is part of the column, so a form taller than the window scrolls instead of sliding under it. */}
+      <div className="relative flex flex-col px-6 py-6 md:px-16">
+        <div className="flex items-center justify-between">
           <Logo />
           <ThemeToggle />
         </div>
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}>
-          <h1 className="font-display text-5xl font-bold leading-[1.02] tracking-tight">{title}</h1>
-          <p className="mt-4 max-w-md text-[15px] leading-relaxed text-muted">{subtitle}</p>
-          <div className="mt-8 max-w-sm">{children}</div>
-        </motion.div>
+        <div className="flex flex-1 flex-col justify-center py-10">
+          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}>
+            <h1 className="font-display text-5xl font-bold leading-[1.02] tracking-tight">{title}</h1>
+            <p className="mt-4 max-w-md text-[15px] leading-relaxed text-muted">{subtitle}</p>
+            <div className="mt-8 max-w-sm">{children}</div>
+          </motion.div>
+        </div>
       </div>
       <div className="relative hidden overflow-hidden bg-ink md:block">
         <Blobs />
