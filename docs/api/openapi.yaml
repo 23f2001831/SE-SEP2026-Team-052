@@ -1643,8 +1643,9 @@ paths:
     post:
       tags:
       - calendar
-      summary: Schedule an approved post (the campaign's Creator or a Manager)
-      description: Only approved posts without a time can be scheduled (409 otherwise), and only for the future
+      summary: Schedule an approved post, or move a scheduled one (the campaign's Creator or a Manager)
+      description: An approved post gets a time; a scheduled post that hasn't been published moves to the new time,
+        and a post that failed to publish gets another try. Anything else is 409, and the time must be in the future
         (422).
       operationId: schedule_api_v1_calendar_schedule_post
       security:
@@ -1722,15 +1723,323 @@ paths:
                 $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US8
+  /api/v1/calendar/schedule/{post_id}:
+    delete:
+      tags:
+      - calendar
+      summary: Take a scheduled post off the calendar (the campaign's Creator or a Manager)
+      description: The post goes back to approved, ready to schedule again. A post already published is 409.
+      operationId: unschedule_api_v1_calendar_schedule__post_id__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: post_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          title: Post Id
+      - name: x-workspace-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
+          - type: 'null'
+          description: Which workspace to act in, for people in more than one
+          title: X-Workspace-Id
+        description: Which workspace to act in, for people in more than one
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalendarPostOut'
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '404':
+          description: Not found, or not in your workspace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '409':
+          description: Conflicts with the current state, for example a duplicate or a post in the wrong status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: The request failed input validation or a domain-level validation rule.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+      x-user-stories:
+      - US8
+  /api/v1/calendar/events:
+    post:
+      tags:
+      - calendar
+      summary: Add a date to plan around (Manager)
+      operationId: add_event_api_v1_calendar_events_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: x-workspace-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
+          - type: 'null'
+          description: Which workspace to act in, for people in more than one
+          title: X-Workspace-Id
+        description: Which workspace to act in, for people in more than one
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventIn'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventOut'
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: The request failed input validation or a domain-level validation rule.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+        '400':
+          description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '413':
+          description: The request or upload is larger than allowed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+      x-user-stories:
+      - US8
+  /api/v1/calendar/events/{event_id}:
+    patch:
+      tags:
+      - calendar
+      summary: Rename, move or recategorise a date (Manager)
+      operationId: edit_event_api_v1_calendar_events__event_id__patch
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: event_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          title: Event Id
+      - name: x-workspace-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
+          - type: 'null'
+          description: Which workspace to act in, for people in more than one
+          title: X-Workspace-Id
+        description: Which workspace to act in, for people in more than one
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventPatch'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventOut'
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '404':
+          description: Not found, or not in your workspace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: The request failed input validation or a domain-level validation rule.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+        '400':
+          description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '413':
+          description: The request or upload is larger than allowed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+      x-user-stories:
+      - US8
+    delete:
+      tags:
+      - calendar
+      summary: Remove a date (Manager)
+      operationId: remove_event_api_v1_calendar_events__event_id__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: event_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          title: Event Id
+      - name: x-workspace-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
+          - type: 'null'
+          description: Which workspace to act in, for people in more than one
+          title: X-Workspace-Id
+        description: Which workspace to act in, for people in more than one
+      responses:
+        '204':
+          description: Successful Response
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '404':
+          description: Not found, or not in your workspace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: The request failed input validation or a domain-level validation rule.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+      x-user-stories:
+      - US8
   /api/v1/campaigns:
     get:
       tags:
       - campaigns
       summary: Campaigns in your workspace, newest first
+      description: The whole list, or a page with ?limit=; X-Next-Cursor then holds the cursor for `before`.
       operationId: list_campaigns_api_v1_campaigns_get
       security:
       - HTTPBearer: []
       parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 100
+            minimum: 1
+          - type: 'null'
+          description: Page size; leave it out for the whole list
+          title: Limit
+        description: Page size; leave it out for the whole list
+      - name: before
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          description: The X-Next-Cursor header from the previous page
+          title: Before
+        description: The X-Next-Cursor header from the previous page
       - name: x-workspace-id
         in: header
         required: false
@@ -1753,6 +2062,11 @@ paths:
                 items:
                   $ref: '#/components/schemas/CampaignSummaryOut'
                 title: Response List Campaigns Api V1 Campaigns Get
+          headers:
+            X-Next-Cursor:
+              description: 'Present when there is another page: send it back as `before`'
+              schema:
+                type: string
         '401':
           description: Not signed in, or the token is missing, invalid or expired.
           content:
@@ -2137,6 +2451,8 @@ paths:
       tags:
       - campaigns
       summary: Posts in your workspace, optionally for one campaign or in one status
+      description: Oldest first. The whole list, or a page with ?limit=; X-Next-Cursor then holds the cursor for
+        `before`.
       operationId: list_content_api_v1_content_get
       security:
       - HTTPBearer: []
@@ -2173,6 +2489,29 @@ paths:
           description: Only posts in this status
           title: Status
         description: Only posts in this status
+      - name: limit
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 100
+            minimum: 1
+          - type: 'null'
+          description: Page size; leave it out for the whole list
+          title: Limit
+        description: Page size; leave it out for the whole list
+      - name: before
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          description: The X-Next-Cursor header from the previous page
+          title: Before
+        description: The X-Next-Cursor header from the previous page
       - name: x-workspace-id
         in: header
         required: false
@@ -2195,6 +2534,11 @@ paths:
                 items:
                   $ref: '#/components/schemas/PieceSummaryOut'
                 title: Response List Content Api V1 Content Get
+          headers:
+            X-Next-Cursor:
+              description: 'Present when there is another page: send it back as `before`'
+              schema:
+                type: string
         '401':
           description: Not signed in, or the token is missing, invalid or expired.
           content:
@@ -3235,7 +3579,7 @@ paths:
     get:
       tags:
       - insights
-      summary: Output, review speed and estimated reach for the last 7 or 30 days
+      summary: Output, review speed and publishing for the last 7 or 30 days
       operationId: overview_api_v1_insights_overview_get
       security:
       - HTTPBearer: []
@@ -3296,18 +3640,49 @@ paths:
     get:
       tags:
       - notifications
-      summary: Your latest notifications, newest first
+      summary: Your notifications, newest first, a page at a time
+      description: 20 at a time by default; while there are older ones, X-Next-Cursor holds the cursor for `before`.
       operationId: list_notifications_api_v1_notifications_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          description: Page size
+          default: 20
+          title: Limit
+        description: Page size
+      - name: before
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          description: The X-Next-Cursor header from the previous page
+          title: Before
+        description: The X-Next-Cursor header from the previous page
       responses:
         '200':
           description: Successful Response
           content:
             application/json:
               schema:
+                type: array
                 items:
                   $ref: '#/components/schemas/NotificationOut'
-                type: array
                 title: Response List Notifications Api V1 Notifications Get
+          headers:
+            X-Next-Cursor:
+              description: 'Present when there is another page: send it back as `before`'
+              schema:
+                type: string
         '401':
           description: Not signed in, or the token is missing, invalid or expired.
           content:
@@ -3321,8 +3696,14 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
-      security:
-      - HTTPBearer: []
+        '422':
+          description: The request failed input validation or a domain-level validation rule.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US9
   /api/v1/notifications/read:
@@ -3391,16 +3772,47 @@ paths:
       - platform
       summary: Every account, with its role and workspace
       operationId: users_api_v1_platform_users_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 100
+            minimum: 1
+          - type: 'null'
+          description: Page size; leave it out for the whole list
+          title: Limit
+        description: Page size; leave it out for the whole list
+      - name: before
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          description: The X-Next-Cursor header from the previous page
+          title: Before
+        description: The X-Next-Cursor header from the previous page
       responses:
         '200':
           description: Successful Response
           content:
             application/json:
               schema:
+                type: array
                 items:
                   $ref: '#/components/schemas/UserOut'
-                type: array
                 title: Response Users Api V1 Platform Users Get
+          headers:
+            X-Next-Cursor:
+              description: 'Present when there is another page: send it back as `before`'
+              schema:
+                type: string
         '401':
           description: Not signed in, or the token is missing, invalid or expired.
           content:
@@ -3414,8 +3826,14 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
-      security:
-      - HTTPBearer: []
+        '422':
+          description: The request failed input validation or a domain-level validation rule.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US11
   /api/v1/platform/users/{user_id}/status:
@@ -3503,16 +3921,47 @@ paths:
       - platform
       summary: Every workspace, with its plan, quota, members and campaigns
       operationId: workspaces_api_v1_platform_workspaces_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 100
+            minimum: 1
+          - type: 'null'
+          description: Page size; leave it out for the whole list
+          title: Limit
+        description: Page size; leave it out for the whole list
+      - name: before
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          description: The X-Next-Cursor header from the previous page
+          title: Before
+        description: The X-Next-Cursor header from the previous page
       responses:
         '200':
           description: Successful Response
           content:
             application/json:
               schema:
+                type: array
                 items:
                   $ref: '#/components/schemas/PlatformWorkspaceOut'
-                type: array
                 title: Response Workspaces Api V1 Platform Workspaces Get
+          headers:
+            X-Next-Cursor:
+              description: 'Present when there is another page: send it back as `before`'
+              schema:
+                type: string
         '401':
           description: Not signed in, or the token is missing, invalid or expired.
           content:
@@ -3526,8 +3975,14 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
-      security:
-      - HTTPBearer: []
+        '422':
+          description: The request failed input validation or a domain-level validation rule.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US11
   /api/v1/platform/workspaces/{workspace_id}:
@@ -3606,18 +4061,49 @@ paths:
     get:
       tags:
       - platform
-      summary: The 40 most recent audit entries across the platform, without campaign content
+      summary: Audit entries across the platform, newest first, without campaign content
+      description: 40 at a time by default; while there are older ones, X-Next-Cursor holds the cursor for `before`.
       operationId: audit_api_v1_platform_audit_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          description: Page size
+          default: 40
+          title: Limit
+        description: Page size
+      - name: before
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          description: The X-Next-Cursor header from the previous page
+          title: Before
+        description: The X-Next-Cursor header from the previous page
       responses:
         '200':
           description: Successful Response
           content:
             application/json:
               schema:
+                type: array
                 items:
                   $ref: '#/components/schemas/AuditRowOut'
-                type: array
                 title: Response Audit Api V1 Platform Audit Get
+          headers:
+            X-Next-Cursor:
+              description: 'Present when there is another page: send it back as `before`'
+              schema:
+                type: string
         '401':
           description: Not signed in, or the token is missing, invalid or expired.
           content:
@@ -3631,8 +4117,14 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorOut'
-      security:
-      - HTTPBearer: []
+        '422':
+          description: The request failed input validation or a domain-level validation rule.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US11
   /api/v1/platform/health:
@@ -3672,6 +4164,7 @@ paths:
       summary: Posts on the review board, most recently submitted first
       description: Posts that are in review, awaiting sign-off, sent back or approved. Dropped posts are listed
         for Managers only (an Approver or Creator asking for ?status=rejected gets an empty list). Filter with ?status=.
+        The whole board, or a page with ?limit=; X-Next-Cursor then holds the cursor for `before`.
       operationId: list_posts_api_v1_review_posts_get
       security:
       - HTTPBearer: []
@@ -3690,6 +4183,29 @@ paths:
             type: string
           - type: 'null'
           title: Status
+      - name: limit
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 100
+            minimum: 1
+          - type: 'null'
+          description: Page size; leave it out for the whole list
+          title: Limit
+        description: Page size; leave it out for the whole list
+      - name: before
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          description: The X-Next-Cursor header from the previous page
+          title: Before
+        description: The X-Next-Cursor header from the previous page
       - name: x-workspace-id
         in: header
         required: false
@@ -3712,6 +4228,11 @@ paths:
                 items:
                   $ref: '#/components/schemas/PostOut'
                 title: Response List Posts Api V1 Review Posts Get
+          headers:
+            X-Next-Cursor:
+              description: 'Present when there is another page: send it back as `before`'
+              schema:
+                type: string
         '401':
           description: Not signed in, or the token is missing, invalid or expired.
           content:
@@ -4256,11 +4777,34 @@ paths:
     get:
       tags:
       - team
-      summary: The workspace's 12 most recent recorded actions, newest first
+      summary: The workspace's recorded actions, newest first, a page at a time
+      description: 12 at a time by default; while there are older ones, X-Next-Cursor holds the cursor for `before`.
       operationId: activity_api_v1_team_activity_get
       security:
       - HTTPBearer: []
       parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          description: Page size
+          default: 12
+          title: Limit
+        description: Page size
+      - name: before
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          description: The X-Next-Cursor header from the previous page
+          title: Before
+        description: The X-Next-Cursor header from the previous page
       - name: x-workspace-id
         in: header
         required: false
@@ -4283,6 +4827,11 @@ paths:
                 items:
                   $ref: '#/components/schemas/ActivityOut'
                 title: Response Activity Api V1 Team Activity Get
+          headers:
+            X-Next-Cursor:
+              description: 'Present when there is another page: send it back as `before`'
+              schema:
+                type: string
         '401':
           description: Not signed in, or the token is missing, invalid or expired.
           content:
@@ -5110,6 +5659,10 @@ components:
             format: date-time
           - type: 'null'
           title: Scheduled At
+        can_schedule:
+          type: boolean
+          title: Can Schedule
+          description: Whether you can schedule, move or unschedule this post now
       type: object
       required:
       - id
@@ -5120,6 +5673,7 @@ components:
       - title
       - campaign_title
       - scheduled_at
+      - can_schedule
       title: CalendarPostOut
     CampaignFields:
       properties:
@@ -5897,10 +6451,36 @@ components:
       required:
       - detail
       title: ErrorOut
+    EventIn:
+      properties:
+        date:
+          type: string
+          format: date
+          title: Date
+        title:
+          type: string
+          maxLength: 120
+          minLength: 1
+          pattern: '[^\t-\r\x1c-\x20\x85\xa0  -                 　]'
+          title: Title
+        kind:
+          type: string
+          enum:
+          - holiday
+          - festival
+          - product_drop
+          - internal
+          title: Kind
+          default: internal
+      type: object
+      required:
+      - date
+      - title
+      title: EventIn
     EventOut:
       properties:
         id:
-          type: string
+          type: integer
           title: Id
         date:
           type: string
@@ -5911,8 +6491,12 @@ components:
           title: Title
         kind:
           type: string
+          enum:
+          - holiday
+          - festival
+          - product_drop
+          - internal
           title: Kind
-          description: holiday, festival, product_drop or internal
       type: object
       required:
       - id
@@ -5920,6 +6504,35 @@ components:
       - title
       - kind
       title: EventOut
+    EventPatch:
+      properties:
+        date:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Date
+        title:
+          anyOf:
+          - type: string
+            maxLength: 120
+            minLength: 1
+          - type: 'null'
+          pattern: '[^\t-\r\x1c-\x20\x85\xa0  -                 　]'
+          title: Title
+        kind:
+          anyOf:
+          - type: string
+            enum:
+            - holiday
+            - festival
+            - product_drop
+            - internal
+          - type: 'null'
+          title: Kind
+      type: object
+      title: EventPatch
+      description: Send only what changes.
     Flag:
       properties:
         kind:
@@ -6012,10 +6625,6 @@ components:
           - 7d
           - 30d
           title: Range
-        sample:
-          type: boolean
-          title: Sample
-          description: True while reach figures are estimates
         scope:
           type: string
           enum:
@@ -6034,27 +6643,27 @@ components:
             $ref: '#/components/schemas/CountRow'
           type: array
           title: By Channel
-        impressions_daily:
+        published_daily:
           items:
             type: integer
           type: array
-          title: Impressions Daily
-          description: Estimated impressions per day, oldest first
-        top_posts:
+          title: Published Daily
+          description: Posts published per day in the range, oldest first
+        recently_published:
           items:
-            $ref: '#/components/schemas/TopPost'
+            $ref: '#/components/schemas/PublishedPost'
           type: array
-          title: Top Posts
+          title: Recently Published
+          description: The latest published posts, newest first
       type: object
       required:
       - range
-      - sample
       - scope
       - kpis
       - by_status
       - by_channel
-      - impressions_daily
-      - top_posts
+      - published_daily
+      - recently_published
       title: InsightsOut
     InviteCreatedOut:
       properties:
@@ -6195,14 +6804,10 @@ components:
           type: number
           title: Regeneration Rate
           description: Share of posts regenerated at least once
-        impressions:
+        published:
           type: integer
-          title: Impressions
-          description: Estimated until publishing reports real numbers (M5)
-        clicks:
-          type: integer
-          title: Clicks
-          description: Estimated until publishing reports real numbers (M5)
+          title: Published
+          description: Posts the scheduler published in the range
       type: object
       required:
       - posts
@@ -6210,8 +6815,7 @@ components:
       - first_pass_rate
       - avg_hours_to_approval
       - regeneration_rate
-      - impressions
-      - clicks
+      - published
       title: Kpis
     LLMUsage:
       properties:
@@ -6359,7 +6963,7 @@ components:
             $ref: '#/components/schemas/EventOut'
           type: array
           title: Events
-          description: Sample notable dates (demo workspace only)
+          description: The workspace's dates in the month
       type: object
       required:
       - month
@@ -6643,6 +7247,32 @@ components:
       - calls_24h
       - failures_24h
       title: ProviderHealth
+    PublishedPost:
+      properties:
+        piece_id:
+          type: integer
+          title: Piece Id
+        campaign_id:
+          type: integer
+          title: Campaign Id
+        channel:
+          type: string
+          title: Channel
+        title:
+          type: string
+          title: Title
+        published_at:
+          type: string
+          format: date-time
+          title: Published At
+      type: object
+      required:
+      - piece_id
+      - campaign_id
+      - channel
+      - title
+      - published_at
+      title: PublishedPost
     PublisherHealth:
       properties:
         name:
@@ -7042,39 +7672,6 @@ components:
       - expires_in
       - user
       title: TokenOut
-    TopPost:
-      properties:
-        piece_id:
-          type: integer
-          title: Piece Id
-        campaign_id:
-          type: integer
-          title: Campaign Id
-        channel:
-          type: string
-          title: Channel
-        status:
-          type: string
-          title: Status
-        title:
-          type: string
-          title: Title
-        impressions:
-          type: integer
-          title: Impressions
-        clicks:
-          type: integer
-          title: Clicks
-      type: object
-      required:
-      - piece_id
-      - campaign_id
-      - channel
-      - status
-      - title
-      - impressions
-      - clicks
-      title: TopPost
     UserOut:
       properties:
         id:
@@ -7414,11 +8011,11 @@ tags:
   description: 'Writing posts: the core message, three options per channel, then select, edit, refine, regenerate,
     apply a reviewer''s suggested edit, and send for review (US2, US4 to US8). Calls the GenAI APIs in x-integrated-apis.'
 - name: calendar
-  description: Scheduled and published posts, and scheduling approved ones. The notable dates are sample data for
-    the demo workspace.
+  description: Scheduled and published posts; scheduling, moving and unscheduling approved ones; and the workspace's
+    own dates (holidays, festivals, drops, team days).
 - name: insights
-  description: Output and review figures from the database; reach is estimated until publishing reports real numbers
-    (M5). Supports the product rather than one M1 user story (x-supporting).
+  description: Output, review and publishing figures from the database. Reach needs a connected social network account,
+    so it isn't reported. Supports the product rather than one M1 user story (x-supporting).
 - name: notifications
   description: Posts sent to you for review or sign-off, campaigns assigned to you, and decisions, comments and
     suggested edits on yours (US8, US9).
@@ -7519,6 +8116,10 @@ x-user-stories:
     - GET /api/v1/calendar/upcoming
     - GET /api/v1/calendar/unscheduled
     - POST /api/v1/calendar/schedule
+    - DELETE /api/v1/calendar/schedule/{post_id}
+    - POST /api/v1/calendar/events
+    - PATCH /api/v1/calendar/events/{event_id}
+    - DELETE /api/v1/calendar/events/{event_id}
     - GET /api/v1/content
     - POST /api/v1/pieces/{piece_id}/submit
     - GET /api/v1/review/posts

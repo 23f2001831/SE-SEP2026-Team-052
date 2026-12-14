@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date as Day
 from datetime import datetime
 from typing import TYPE_CHECKING
 
@@ -190,7 +191,7 @@ class AgentStep(CreatedAt, Base):
 
 
 class PublishAttempt(Base):
-    """One try at publishing a scheduled piece (the publisher is a mock until M5)."""
+    """One try at publishing a scheduled piece, made by the scheduler (app.services.publishing)."""
 
     __tablename__ = "publish_attempts"
 
@@ -200,3 +201,23 @@ class PublishAttempt(Base):
     success: Mapped[bool]
     response: Mapped[str] = mapped_column(Text, default="")
     attempted_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+EVENT_KINDS = ("holiday", "festival", "product_drop", "internal")
+
+
+class CalendarEvent(CreatedAt, Base):
+    """A date the workspace plans posts around: a holiday, a festival, a product drop or a team day."""
+
+    __tablename__ = "calendar_events"
+    __table_args__ = (CheckConstraint(_in("kind", EVENT_KINDS), name="kind"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), index=True)
+    date: Mapped[Day]
+    title: Mapped[str] = mapped_column(String(120))
+    kind: Mapped[str] = mapped_column(String(16))
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+    workspace: Mapped[Workspace] = relationship()
+    created_by: Mapped[User | None] = relationship()

@@ -148,11 +148,11 @@ TAGS: list[dict[str, str]] = [
     {"name": "generation", "description": "Writing posts: the core message, three options per channel, then select, "
                                           "edit, refine, regenerate, apply a reviewer's suggested edit, and send for "
                                           "review (US2, US4 to US8). Calls the GenAI APIs in x-integrated-apis."},
-    {"name": "calendar", "description": "Scheduled and published posts, and scheduling approved ones. The notable "
-                                        "dates are sample data for the demo workspace."},
-    {"name": "insights", "description": "Output and review figures from the database; reach is estimated until "
-                                        "publishing reports real numbers (M5). Supports the product rather than one "
-                                        "M1 user story (x-supporting)."},
+    {"name": "calendar", "description": "Scheduled and published posts; scheduling, moving and unscheduling approved "
+                                        "ones; and the workspace's own dates (holidays, festivals, drops, team days)."},
+    {"name": "insights", "description": "Output, review and publishing figures from the database. Reach needs a "
+                                        "connected social network account, so it isn't reported. Supports the "
+                                        "product rather than one M1 user story (x-supporting)."},
     {"name": "notifications", "description": "Posts sent to you for review or sign-off, campaigns assigned to you, "
                                              "and decisions, comments and suggested edits on yours (US8, US9)."},
     {"name": "platform", "description": "The platform admin's console: accounts, workspaces, quotas, the audit log "

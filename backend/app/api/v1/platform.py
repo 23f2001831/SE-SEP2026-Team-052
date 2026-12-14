@@ -12,14 +12,17 @@ from collections import Counter
 from datetime import datetime, timedelta
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
+from sqlalchemy.orm import selectinload
 
 from app.api.v1.review import ACTION_OF_VERB, POSITIVE_VERBS
+from app.core.config import settings
 from app.core.deps import DB, PlatformAdmin
 from app.core.errors import errors
 from app.core.ids import DatabasePathId, NotBool
+from app.core.paging import BEFORE, DOCUMENTED, NEXT_CURSOR, limit_query, page
 from app.models import (
     AuditLog,
     Campaign,
@@ -32,7 +35,7 @@ from app.models import (
     utcnow,
 )
 from app.schemas.auth import UserOut, user_out
-from app.services import brand_check
+from app.services import brand_check, publishing
 from app.services.audit import record
 from app.services.llm import get_llm
 
@@ -137,7 +140,10 @@ def overview(admin: PlatformAdmin, db: DB):
     month = utcnow() - timedelta(days=30)
     workspaces = Counter(db.scalars(select(Workspace.status)))
     users = Counter(db.scalars(select(User.status)))
-    pieces = list(db.scalars(select(ContentPiece)))
+    # Each post's versions, current version and campaign's brand kit are read below: load them up front.
+    pieces = list(db.scalars(select(ContentPiece).options(
+        selectinload(ContentPiece.versions), selectinload(ContentPiece.current_version),
+        selectinload(ContentPiece.campaign).selectinload(Campaign.brand_kit))))
     first: dict[int, str] = {}
     for piece_id, verb in db.execute(
         select(AuditLog.piece_id, AuditLog.verb).where(AuditLog.verb.in_(list(ACTION_OF_VERB)))
@@ -165,10 +171,13 @@ def overview(admin: PlatformAdmin, db: DB):
     )
 
 
-@router.get("/users", response_model=list[UserOut], responses=errors(401, 403), openapi_extra=US11,
+@router.get("/users", response_model=list[UserOut], responses={**errors(401, 403, 422), **DOCUMENTED}, openapi_extra=US11,
             summary="Every account, with its role and workspace")
-def users(admin: PlatformAdmin, db: DB):
-    return [user_out(user) for user in db.scalars(select(User).order_by(User.id))]
+def users(admin: PlatformAdmin, db: DB, response: Response, limit: int | None = limit_query(None),
+          before: str | None = BEFORE):
+    rows = page(db, select(User), key=User.id, key_of=lambda r: r.id, id_col=User.id, limit=limit, before=before,
+                response=response, newest_first=False, is_time=False)
+    return [user_out(user) for user in rows]
 
 
 @router.post(
@@ -201,10 +210,13 @@ def _workspace_out(db, workspace: Workspace) -> PlatformWorkspaceOut:
                                 campaigns=campaigns or 0, created_at=workspace.created_at)
 
 
-@router.get("/workspaces", response_model=list[PlatformWorkspaceOut], responses=errors(401, 403),
+@router.get("/workspaces", response_model=list[PlatformWorkspaceOut], responses={**errors(401, 403, 422), **DOCUMENTED},
             openapi_extra=US11, summary="Every workspace, with its plan, quota, members and campaigns")
-def workspaces(admin: PlatformAdmin, db: DB):
-    return [_workspace_out(db, w) for w in db.scalars(select(Workspace).order_by(Workspace.id))]
+def workspaces(admin: PlatformAdmin, db: DB, response: Response, limit: int | None = limit_query(None),
+               before: str | None = BEFORE):
+    rows = page(db, select(Workspace), key=Workspace.id, key_of=lambda r: r.id, id_col=Workspace.id, limit=limit,
+                before=before, response=response, newest_first=False, is_time=False)
+    return [_workspace_out(db, w) for w in rows]
 
 
 @router.patch(
@@ -229,11 +241,14 @@ def update_workspace(workspace_id: DatabasePathId, body: WorkspacePatch, admin: 
     return _workspace_out(db, workspace)
 
 
-@router.get("/audit", response_model=list[AuditRowOut], responses=errors(401, 403), openapi_extra=US11,
-            summary="The 40 most recent audit entries across the platform, without campaign content")
-def audit(admin: PlatformAdmin, db: DB):
+@router.get("/audit", response_model=list[AuditRowOut], responses={**errors(401, 403, 422), **DOCUMENTED},
+            openapi_extra=US11, summary="Audit entries across the platform, newest first, without campaign content",
+            description=f"40 at a time by default; while there are older ones, {NEXT_CURSOR} holds the cursor for "
+                        "`before`.")
+def audit(admin: PlatformAdmin, db: DB, response: Response, limit: int = limit_query(40), before: str | None = BEFORE):
     names = dict(db.execute(select(Workspace.id, Workspace.name)).all())
-    rows = db.scalars(select(AuditLog).order_by(AuditLog.created_at.desc(), AuditLog.id.desc()).limit(40))
+    rows = page(db, select(AuditLog).options(selectinload(AuditLog.actor)), key=AuditLog.created_at,
+                key_of=lambda r: r.created_at, id_col=AuditLog.id, limit=limit, before=before, response=response)
     out = []
     for row in rows:
         if row.piece_id:
@@ -244,7 +259,8 @@ def audit(admin: PlatformAdmin, db: DB):
             subject = f"campaign #{row.campaign_id}"
         else:
             subject = "workspace"
-        out.append(AuditRowOut(id=row.id, at=row.created_at, actor=row.actor.email if row.actor else "deleted user",
+        out.append(AuditRowOut(id=row.id, at=row.created_at, actor=row.actor.email if row.actor else
+                               "scheduler" if row.verb in publishing.SCHEDULER_VERBS else "deleted user",
                                verb=row.verb, workspace=names.get(row.workspace_id, "platform"), subject=subject,
                                from_status=row.from_status, to_status=row.to_status))
     return out
@@ -278,11 +294,19 @@ def health(admin: PlatformAdmin, db: DB):
         select(ContentPiece.id).where(ContentPiece.status == "scheduled", ContentPiece.scheduled_at <= now).subquery()))
     next_post = db.scalar(scheduled.where(ContentPiece.scheduled_at > now).order_by(ContentPiece.scheduled_at))
     attempts = list(db.scalars(select(PublishAttempt).where(PublishAttempt.attempted_at >= now - timedelta(days=30))))
-    last = db.scalar(select(func.max(PublishAttempt.attempted_at)))
+    interval = settings.publish_interval_seconds
+    last = publishing.last_run or db.scalar(select(func.max(PublishAttempt.attempted_at)))
+    if interval <= 0:
+        scheduler_status = "off (PUBLISH_INTERVAL_SECONDS=0)"
+    elif publishing.last_run is None:
+        scheduler_status = "starting"
+    else:
+        scheduler_status = "running" if now - publishing.last_run <= timedelta(seconds=3 * interval) else "stalled"
     return HealthOut(
         providers=providers,
-        scheduler=SchedulerHealth(status="not running yet (M5)", last_run=last, due_now=due or 0, next_post=next_post),
-        publisher=PublisherHealth(name="mock publisher", status="healthy" if attempts else "idle",
+        scheduler=SchedulerHealth(status=scheduler_status, last_run=last, due_now=due or 0, next_post=next_post),
+        publisher=PublisherHealth(name="Vibe Studio (no social account connected)",
+                                  status="healthy" if attempts else "idle",
                                   attempts_30d=len(attempts),
                                   success_rate=_rate(sum(a.success for a in attempts), len(attempts))
                                   if attempts else None),

@@ -98,6 +98,7 @@ class Settings:
     max_logo_bytes: int
     max_request_bytes: int
     docs_enabled: bool
+    publish_interval_seconds: int
     llm_providers: list[str]
     llm_timeout_seconds: int
     provider_keys: dict[str, str] = field(default_factory=dict)
@@ -148,6 +149,8 @@ def load_settings() -> Settings:
         max_request_bytes=_int("MAX_REQUEST_BYTES", 1024 * 1024),
         # /docs, /redoc and /openapi.json: on for local work, off in production unless DOCS_ENABLED=true.
         docs_enabled=_str("DOCS_ENABLED", "false" if app_env == "production" else "true").lower() == "true",
+        # How often the scheduler publishes posts whose time has come; 0 turns it off.
+        publish_interval_seconds=_int("PUBLISH_INTERVAL_SECONDS", 60),
         # Tried in this order; providers without an API key are skipped, and
         # "fake" (offline, deterministic) always answers last.
         llm_providers=_list("LLM_PROVIDERS", "openrouter,groq,gemini"),

@@ -1,5 +1,7 @@
 """The Vibe Studio API: every route lives under /api/v1."""
 
+import asyncio
+import contextlib
 import importlib
 import logging
 import pkgutil
@@ -13,7 +15,8 @@ import app.api.v1 as api_v1
 from app.core import openapi
 from app.core.config import settings
 from app.core.hardening import BodySizeLimit, SecurityHeaders
-from app.db import engine, get_db
+from app.db import SessionLocal, engine, get_db
+from app.services.publishing import run_scheduler
 
 log = logging.getLogger("uvicorn.error")
 
@@ -23,11 +26,20 @@ async def lifespan(api: FastAPI):
     if settings.is_production:
         for warning in settings.warnings():
             log.warning("Production setting: %s", warning)
-    # Tests swap in their own database, so only the real one is checked.
-    if get_db not in api.dependency_overrides and "users" not in inspect(engine).get_table_names():
+    # Tests swap in their own database, so only the real one is checked and published from.
+    real_db = get_db not in api.dependency_overrides
+    if real_db and "users" not in inspect(engine).get_table_names():
         log.error("The database has no tables yet. Run `alembic upgrade head` (and `python -m app.seed` "
                   "for demo data) in the backend folder, then restart.")
+        real_db = False
+    scheduler = None
+    if real_db and settings.publish_interval_seconds > 0:
+        scheduler = asyncio.create_task(run_scheduler(SessionLocal, settings.publish_interval_seconds))
     yield
+    if scheduler is not None:
+        scheduler.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await scheduler
 
 
 app = FastAPI(
@@ -65,7 +77,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["Authorization", "Content-Type", "X-Workspace-Id"],
-    expose_headers=["Retry-After"],
+    expose_headers=["Retry-After", "X-Next-Cursor"],
 )
 
 # Every module in app/api/v1 that defines `router` is served, in alphabetical
