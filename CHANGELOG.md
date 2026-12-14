@@ -36,6 +36,8 @@ Updated at each submission, after the tag is pushed.
 
 | Commit | Branch | Author | Reviewers | PR | Message |
 |---|---|---|---|---|---|
+| `fd8f462` | `fix/m5/ui-security-polish` | Raunak Dey | Vercel | #45 | fix(m5): send ids as JSON numbers and accept only integers |
+| `56e83b4` | `fix/m5/ui-security-polish` | Raunak Dey | Vercel | #45 | fix(m5): keep the sign-in logo clear of the form on short windows |
 | `ed221f3` | `fix/m5/ui-security-polish` | Raunak Dey | Vercel | #45 | feat(m5): confirm actions with toasts and load pages on demand |
 | `804b582` | `fix/m5/ui-security-polish` | Raunak Dey | Vercel | #45 | fix(m5): security headers, request size limit and sign-in limits |
 | `ae3512d` | `fix/m5/ui-security-polish` | Raunak Dey | Vercel | #45 | fix(m5): readable contrast in both themes and labelled sign-in fields |
