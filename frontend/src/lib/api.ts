@@ -142,6 +142,11 @@ export async function health() {
   return data as { status: string };
 }
 
+/** The API takes ids in a request body as JSON numbers, so "3" is sent as 3. Demo mode's ids ("bk_1") stay as they are. */
+export function wireId<T extends string | number | null | undefined>(id: T): T | number {
+  return typeof id === "string" && /^\d+$/.test(id) ? Number(id) : id;
+}
+
 export function errMsg(e: unknown): string {
   if (axios.isAxiosError(e)) {
     const d = e.response?.data as { detail?: unknown } | undefined;

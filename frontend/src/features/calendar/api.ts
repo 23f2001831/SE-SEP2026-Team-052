@@ -1,5 +1,5 @@
 import { Coffee, PartyPopper, Rocket, Sparkles, type LucideIcon } from "lucide-react";
-import { api } from "../../lib/api";
+import { api, wireId } from "../../lib/api";
 import { parseDate } from "../../lib/motion";
 
 export interface CalendarPost {
@@ -40,7 +40,7 @@ export async function getUnscheduled() {
 export async function schedulePost(post_id: string, date: string, hour = 10) {
   const [y, m, d] = date.split("-").map(Number);
   const scheduled_at = new Date(y, m - 1, d, hour).toISOString();
-  const { data } = await api.post<CalendarPost>("/calendar/schedule", { post_id, scheduled_at });
+  const { data } = await api.post<CalendarPost>("/calendar/schedule", { post_id: wireId(post_id), scheduled_at });
   return data;
 }
 
