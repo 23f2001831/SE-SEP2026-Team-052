@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { motion, useMotionTemplate, useMotionValue, useSpring, useTransform } from "motion/react";
 
 /** 3D tilt toward the cursor with a soft glare that follows it. */
-export function TiltCard({ children, className = "" }: { children: ReactNode; className?: string }) {
+export function TiltCard({ children, className = "", onClick }: { children: ReactNode; className?: string; onClick?: () => void }) {
   const px = useMotionValue(0.5);
   const py = useMotionValue(0.5);
   const rotateX = useSpring(useTransform(py, [0, 1], [8, -8]), { stiffness: 200, damping: 18 });
@@ -15,6 +15,7 @@ export function TiltCard({ children, className = "" }: { children: ReactNode; cl
     <motion.div
       style={{ rotateX, rotateY, transformPerspective: 800 }}
       whileHover={{ scale: 1.03 }}
+      onClick={onClick}
       onMouseMove={(e) => {
         const r = e.currentTarget.getBoundingClientRect();
         px.set((e.clientX - r.left) / r.width);

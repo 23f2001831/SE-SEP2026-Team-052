@@ -137,6 +137,8 @@ export interface Piece {
   comments: Comment[];
   history: Decision[];
   ai_runs?: DemoAiRun[]; // the writer-critic runs, newest first
+  image_url?: string | null;
+  publish_targets?: string[] | null;
   submitted_at: string | null;
   scheduled_at: string | null;
   impressions: number;

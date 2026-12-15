@@ -10,9 +10,11 @@ import { ErrorNote } from "../../components/ui/error";
 import { errMsg } from "../../lib/api";
 import { parseDate } from "../../lib/motion";
 import { ChannelPreview } from "./ChannelPreview";
+import { PostVisual } from "./PostVisual";
 import { VersionHistory } from "./VersionHistory";
 import { CHANNEL_RULES, QUICK_EMOJI, wordCount } from "./channelRules";
-import { EDITABLE, editPiece, submitPiece, type PieceDetail } from "./api";
+import { EDITABLE, editPiece, submitPiece, type CampaignDetail, type PieceDetail } from "./api";
+import { PublishScheduler } from "../calendar/PublishScheduler";
 import { usePieceAction } from "./usePieceAction";
 import { useAuth } from "../../lib/auth-context";
 import { canDecide, DecisionBar, type DecisionKind } from "../review/DecisionBar";
@@ -21,12 +23,12 @@ import { Suggestions } from "../review/Suggestions";
 import { handle } from "../../lib/handle";
 
 /** One post's workspace: the editor and a live preview side by side, the AI box, and one action bar. */
-export function PieceEditor({ piece, campaignId, canEdit, brand }: { piece: PieceDetail; campaignId: string; canEdit: boolean; brand: string }) {
+export function PieceEditor({ piece, campaign, campaignId, canEdit, brand }: { piece: PieceDetail; campaign: CampaignDetail; campaignId: string; canEdit: boolean; brand: string }) {
   if (piece.status === "rejected") return <DroppedPost piece={piece} brand={brand} />;
-  return <PostWorkspace piece={piece} campaignId={campaignId} canEdit={canEdit} brand={brand} />;
+  return <PostWorkspace piece={piece} campaign={campaign} campaignId={campaignId} canEdit={canEdit} brand={brand} />;
 }
 
-function PostWorkspace({ piece, campaignId, canEdit, brand }: { piece: PieceDetail; campaignId: string; canEdit: boolean; brand: string }) {
+function PostWorkspace({ piece, campaign, campaignId, canEdit, brand }: { piece: PieceDetail; campaign: CampaignDetail; campaignId: string; canEdit: boolean; brand: string }) {
   const { user } = useAuth();
   const editable = canEdit && EDITABLE.includes(piece.status);
   const decides = canDecide(piece, user);
@@ -197,6 +199,15 @@ function PostWorkspace({ piece, campaignId, canEdit, brand }: { piece: PieceDeta
               disabledReason={dirty ? "Save your edit first, so the AI works from it." : undefined}
             />
           )}
+          <PostVisual piece={piece} campaign={campaign} editable={editable} />
+          <PublishScheduler
+            pieceId={piece.id}
+            campaignId={campaignId}
+            channel={piece.channel}
+            status={piece.status}
+            scheduledAt={piece.scheduled_at}
+            publishTargets={piece.publish_targets}
+          />
           {!editable && piece.scorecard && (
             <div className="mt-4">
               <Scorecard card={piece.scorecard} title={`AI critic on v${piece.current_version}`} showFix={false} />
@@ -213,7 +224,7 @@ function PostWorkspace({ piece, campaignId, canEdit, brand }: { piece: PieceDeta
         <div className={`min-w-0 ${view === "write" ? "hidden xl:block" : ""}`}>
           <div className="xl:sticky xl:top-24">
             <p className="eyebrow mb-1.5 hidden xl:block">Preview as {rules.label}</p>
-            <ChannelPreview channel={piece.channel} body={draft} brand={brand} />
+            <ChannelPreview channel={piece.channel} body={draft} brand={brand} imageUrl={piece.image_url} />
           </div>
         </div>
       </div>

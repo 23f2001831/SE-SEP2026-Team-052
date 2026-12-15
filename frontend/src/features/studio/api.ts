@@ -95,6 +95,8 @@ export interface PieceDetail {
   flags: BrandFlag[];
   scorecard?: Scorecard | null; // the critic's verdict on the current version, if the loop wrote it
   ai_notice?: string | null; // set when this request's text came from the offline writer
+  image_url?: string | null;
+  publish_targets?: string[] | null;
   submitted_at: string;
   scheduled_at: string | null;
 }
@@ -184,6 +186,28 @@ export const aiSteps = async (id: string) => (await api.get<AiRun[]>(`/pieces/${
 export const submitPiece = async (id: string) => (await api.post<PieceDetail>(`/pieces/${id}/submit`)).data;
 export const addComment = async (id: string, body: string) =>
   (await api.post<PieceDetail>(`/review/posts/${id}/comments`, { body })).data;
+
+export const generatePieceImage = async (id: string, style = "") =>
+  (await api.post<PieceDetail>(`/pieces/${id}/image`, { style })).data;
+
+export const uploadPieceImage = async (id: string, file: Blob) => {
+  const form = new FormData();
+  form.append("file", file, "post.png");
+  return (await api.put<PieceDetail>(`/pieces/${id}/image`, form, { headers: { "Content-Type": "multipart/form-data" } })).data;
+};
+
+export const deletePieceImage = async (id: string) =>
+  (await api.delete<PieceDetail>(`/pieces/${id}/image`)).data;
+
+export const generatePieceBackground = async (id: string, style = "") => {
+  const { data } = await api.post<Blob>(`/pieces/${id}/image/background`, { style }, { responseType: "blob" });
+  return await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error("Failed to read background image"));
+    reader.readAsDataURL(data);
+  });
+};
 
 // A dropped post (rejected) is final, so it isn't here.
 export const EDITABLE = ["draft", "changes_requested"];

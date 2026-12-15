@@ -157,6 +157,8 @@ class PostOut(BaseModel):
                                                                      "when the writer-critic loop wrote it")
     ai_notice: str | None = Field(default=None, description="Set when this request's text came from the offline "
                                                             "writer instead of an AI model, and why")
+    image_url: str | None = Field(default=None, description="Authenticated URL of the post's image, if any")
+    publish_targets: list[str] | None = Field(default=None, description="Target platforms when scheduled or published")
     submitted_at: datetime | None
     scheduled_at: datetime | None
     created_at: datetime

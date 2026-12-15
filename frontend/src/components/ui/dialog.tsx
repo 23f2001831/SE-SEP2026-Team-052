@@ -8,12 +8,14 @@ export function Dialog({
   children,
   title,
   icon,
+  size = "md",
 }: {
   open: boolean;
   onClose: () => void;
   children: ReactNode;
   title: string;
   icon?: ReactNode;
+  size?: "md" | "xl";
 }) {
   useEffect(() => {
     if (!open) return;
@@ -34,7 +36,7 @@ export function Dialog({
             exit={{ opacity: 0 }}
           />
           <motion.div
-            className="relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-[28px] border-2 border-fg bg-card p-6 shadow-pop"
+            className={`relative max-h-[90vh] w-full ${size === "xl" ? "max-w-4xl" : "max-w-lg"} overflow-y-auto rounded-[28px] border-2 border-fg bg-card p-6 shadow-pop`}
             initial={{ opacity: 0, y: 30, scale: 0.94 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 20, scale: 0.96 }}

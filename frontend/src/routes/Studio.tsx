@@ -87,7 +87,7 @@ export function Studio() {
           ) : (
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-[200px_minmax(0,1fr)]">
               <ChannelRail pieces={c.pieces} activeId={active?.id} onPick={setTab} />
-              {active && <PieceEditor key={active.id} piece={active} campaignId={c.id} canEdit={c.can_edit} brand={c.brand_kit?.name ?? ""} />}
+              {active && <PieceEditor key={active.id} piece={active} campaign={c} campaignId={c.id} canEdit={c.can_edit} brand={c.brand_kit?.name ?? ""} />}
             </div>
           )}
           <CopilotDock campaign={c} />

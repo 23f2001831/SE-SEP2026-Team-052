@@ -2,10 +2,12 @@ import { useState } from "react";
 import { Heart, MessageCircle, Repeat2, Send, ThumbsUp } from "lucide-react";
 import type { Channel } from "./api";
 import { CHANNEL_RULES } from "./channelRules";
+import { useImageSrc } from "./useImageSrc";
 
 /** A rough mock of how the post will look on the channel. Not pixel-exact; it's there to judge length and line breaks. */
-export function ChannelPreview({ channel, body, brand }: { channel: Channel; body: string; brand: string }) {
+export function ChannelPreview({ channel, body, brand, imageUrl }: { channel: Channel; body: string; brand: string; imageUrl?: string | null }) {
   const [more, setMore] = useState(false);
+  const imgSrc = useImageSrc(imageUrl);
   const name = brand || "Your brand";
   const initial = name[0]?.toUpperCase() ?? "B";
   if (channel === "blog") {
@@ -70,9 +72,13 @@ export function ChannelPreview({ channel, body, brand }: { channel: Channel; bod
     return (
       <article className="overflow-hidden rounded-2xl border-2 border-line bg-card">
         <div className="p-3">{header}</div>
-        <div className="flex aspect-[4/3] items-center justify-center bg-gradient-to-br from-tang-50 via-bubble-50 to-sky-50 text-xs font-semibold text-muted">
-          image goes here
-        </div>
+        {imgSrc ? (
+          <img src={imgSrc} alt="Instagram preview" className="aspect-square w-full bg-black/5 object-cover" />
+        ) : (
+          <div className="flex aspect-[4/3] items-center justify-center bg-gradient-to-br from-tang-50 via-bubble-50 to-sky-50 text-xs font-semibold text-muted">
+            image goes here
+          </div>
+        )}
         <div className="p-3">
           <div className="flex gap-3 text-muted">
             <Heart className="h-4 w-4" /> <MessageCircle className="h-4 w-4" /> <Send className="h-4 w-4" />
@@ -86,6 +92,9 @@ export function ChannelPreview({ channel, body, brand }: { channel: Channel; bod
     <article className="rounded-2xl border-2 border-line bg-card p-3">
       {header}
       {text}
+      {imgSrc && (
+        <img src={imgSrc} alt={`${channel} preview`} className="mt-3 max-h-56 w-full rounded-xl border border-line object-cover" />
+      )}
       <div className="mt-3 flex gap-4 border-t border-line pt-2 text-xs font-semibold text-muted">
         <span className="flex items-center gap-1">
           <ThumbsUp className="h-3.5 w-3.5" /> Like

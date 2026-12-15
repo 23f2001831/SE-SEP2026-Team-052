@@ -104,6 +104,8 @@ class ContentPiece(CreatedAt, Base):
     )
     options: Mapped[list] = mapped_column(default=list)  # the generated options to choose from
     selected_option: Mapped[int | None]
+    image_key: Mapped[str | None] = mapped_column(String(255), default=None)
+    publish_targets: Mapped[list | None] = mapped_column(default=None)
     submitted_at: Mapped[datetime | None]
     scheduled_at: Mapped[datetime | None]
 

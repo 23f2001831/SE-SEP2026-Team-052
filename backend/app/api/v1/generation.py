@@ -16,19 +16,21 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
+from fastapi.responses import FileResponse
 from sqlalchemy import select
 
 from app.api.v1.campaigns import brief_check, campaign_out
 from app.api.v1.review import ACTION_OF_VERB, posts_out
+from app.core.config import settings
 from app.core.deps import DB, Actor, Member, campaign_in_workspace, can_edit_campaign, piece_in_workspace
 from app.core.errors import errors
 from app.core.ids import DatabasePathId
 from app.models import EDITABLE_STATUSES, AuditLog, Campaign, ContentPiece, ContentVersion, utcnow
 from app.schemas.campaigns import CampaignOut, preview
-from app.schemas.generation import EditIn, RefineIn, RegenerateIn, SelectIn
+from app.schemas.generation import EditIn, ImageIn, RefineIn, RegenerateIn, SelectIn
 from app.schemas.review import PostOut
-from app.services import generation, notify
+from app.services import generation, image_gen, logo_store, notify
 from app.services.audit import record
 from app.services.llm import LLMRouter, get_llm
 
@@ -246,3 +248,108 @@ def submit(piece_id: DatabasePathId, actor: Member, db: DB):
         notify.send(db, notify.reviewers(db, actor.workspace_id), f"{actor.email} sent the {name} for review",
                     f"/review?post={piece.id}", skip=actor.id)
     return _post(db, piece, actor)
+
+
+# ---------- post images ----------
+
+
+@router.post(
+    "/pieces/{piece_id}/image", response_model=PostOut, responses=errors(401, 403, 404, 409, 429, 502, 503),
+    openapi_extra={"x-user-stories": ["US4", "US5"]},
+    summary="Generate an image for the post (or render a brand-palette fallback)",
+    description="Generates a channel-sized image via Cloudflare Workers AI when configured, or falls back to an "
+                "offline brand-palette PNG so posts always have a visual ready to publish.",
+)
+def generate_image(piece_id: DatabasePathId, body: ImageIn, actor: Member, db: DB):
+    piece = _editable_piece(db, actor, piece_id)
+    data, ctype, notice = image_gen.generate_for_piece(db, piece, body.style)
+    old_key = piece.image_key
+    piece.image_key = image_gen.save_bytes(data, ctype)
+    record(db, actor.user, "generated post image", workspace_id=actor.workspace_id,
+           target=piece.campaign.title, piece=piece, version=piece.current_version)
+    post = _post(db, piece, actor)
+    image_gen.delete_image(old_key)
+    if notice and not post.ai_notice:
+        post.ai_notice = notice
+    return post
+
+
+@router.put(
+    "/pieces/{piece_id}/image", response_model=PostOut, responses=errors(401, 403, 404, 409, 413, 415),
+    openapi_extra={"x-user-stories": ["US4"]},
+    summary="Upload or save a rendered visual image for the post (PNG, JPEG or WebP, max 5 MB)",
+)
+async def upload_image(
+    piece_id: DatabasePathId,
+    actor: Member,
+    db: DB,
+    file: UploadFile = File(description="The post image (PNG, JPEG or WebP)"),
+):
+    piece = _editable_piece(db, actor, piece_id)
+    limit = settings.max_post_image_bytes
+    data = await file.read(limit + 1)
+    if len(data) > limit:
+        raise HTTPException(413, f"Post image is larger than {limit // (1024 * 1024)} MB")
+    ctype = image_gen.detect_raster(data)
+    if ctype is None:
+        raise HTTPException(415, "Only PNG, JPEG and WebP images are allowed for posts")
+    old_key = piece.image_key
+    piece.image_key = image_gen.save_bytes(data, ctype)
+    record(db, actor.user, "updated post image", workspace_id=actor.workspace_id,
+           target=piece.campaign.title, piece=piece, version=piece.current_version)
+    post = _post(db, piece, actor)
+    image_gen.delete_image(old_key)
+    return post
+
+
+@router.get(
+    "/pieces/{piece_id}/image", response_class=FileResponse, responses=errors(401, 403, 404),
+    openapi_extra={"x-user-stories": ["US4"]},
+    summary="Download the post's image",
+)
+def get_image(piece_id: DatabasePathId, actor: Member, db: DB):
+    piece = piece_in_workspace(db, actor, piece_id)
+    if not piece.image_key:
+        raise HTTPException(404, "This post has no image yet")
+    try:
+        path = image_gen.path_for(piece.image_key)
+    except ValueError as exc:
+        raise HTTPException(404, "Image not found") from exc
+    if not path.is_file():
+        raise HTTPException(404, "Image file is missing")
+    ctype = image_gen.detect_raster(path.read_bytes()) or "image/png"
+    ext = logo_store.FORMATS[ctype][0]
+    return FileResponse(path, media_type=ctype, filename=f"post-{piece.id}{ext}",
+                        headers={"X-Content-Type-Options": "nosniff"})
+
+
+@router.delete(
+    "/pieces/{piece_id}/image", response_model=PostOut, responses=errors(401, 403, 404, 409),
+    openapi_extra={"x-user-stories": ["US4"]},
+    summary="Remove the post's image",
+)
+def delete_image(piece_id: DatabasePathId, actor: Member, db: DB):
+    piece = _editable_piece(db, actor, piece_id)
+    old_key = piece.image_key
+    if old_key:
+        piece.image_key = None
+        record(db, actor.user, "removed post image", workspace_id=actor.workspace_id,
+               target=piece.campaign.title, piece=piece, version=piece.current_version)
+    post = _post(db, piece, actor)
+    image_gen.delete_image(old_key)
+    return post
+
+
+@router.post(
+    "/pieces/{piece_id}/image/background", responses=errors(401, 403, 404, 409, 429, 502, 503),
+    openapi_extra={"x-user-stories": ["US4", "US5"]},
+    summary="Generate an AI background picture without saving it (requires Cloudflare Workers AI)",
+)
+def generate_background(piece_id: DatabasePathId, body: ImageIn, actor: Member, db: DB):
+    piece = _editable_piece(db, actor, piece_id)
+    cloud = image_gen.call_cloudflare(db, piece, body.style)
+    if cloud is None:
+        raise HTTPException(503, "Cloudflare Workers AI is not configured (set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN)")
+    data, ctype = cloud
+    db.commit()
+    return Response(content=data, media_type=ctype, headers={"X-Content-Type-Options": "nosniff"})

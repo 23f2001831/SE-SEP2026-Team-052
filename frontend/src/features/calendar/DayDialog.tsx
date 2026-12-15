@@ -1,6 +1,7 @@
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
-import { CalendarPlus, CalendarDays } from "lucide-react";
+import { CalendarDays, CalendarPlus, Send, Trash2 } from "lucide-react";
 import { Dialog } from "../../components/ui/dialog";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
@@ -8,22 +9,56 @@ import { ErrorNote } from "../../components/ui/error";
 import { errMsg } from "../../lib/api";
 import { useAuth } from "../../lib/auth-context";
 import { spring } from "../../lib/motion";
-import { dayKey, eventStyle, getUnscheduled, postDayKey, postTime, schedulePost, type MonthData } from "./api";
+import {
+  dayKey,
+  eventStyle,
+  getUnscheduled,
+  postDayKey,
+  postTime,
+  publishNow,
+  schedulePost,
+  unschedulePost,
+  type MonthData,
+} from "./api";
 
 export function DayDialog({ day, data, onClose }: { day: Date | null; data?: MonthData; onClose: () => void }) {
   const qc = useQueryClient();
   const { user } = useAuth();
-  const canSchedule = user?.role === "creator" || user?.role === "manager";
+  const canSchedule = user?.role === "manager";
+  const [time, setTime] = useState("10:00");
+  const [allSocials, setAllSocials] = useState(false);
+
   const key = day ? dayKey(day) : "";
   const posts = (data?.posts || []).filter((p) => postDayKey(p) === key);
   const events = (data?.events || []).filter((e) => e.date === key);
   const unscheduled = useQuery({ queryKey: ["calendar", "unscheduled"], queryFn: getUnscheduled, enabled: !!day && canSchedule });
+
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ["calendar"] });
+    qc.invalidateQueries({ queryKey: ["content"] });
+    qc.invalidateQueries({ queryKey: ["review", "posts"] });
+  };
+
   const schedule = useMutation({
-    mutationFn: (id: string) => schedulePost(id, key),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["calendar"] }),
+    mutationFn: (id: string) => {
+      const [hh, mm] = time.split(":").map(Number);
+      return schedulePost(id, key, hh || 0, mm || 0, { all_socials: allSocials });
+    },
+    onSuccess: refresh,
+  });
+
+  const pubNow = useMutation({
+    mutationFn: (id: string) => publishNow(id),
+    onSuccess: refresh,
+  });
+
+  const unsched = useMutation({
+    mutationFn: (id: string) => unschedulePost(id),
+    onSuccess: refresh,
   });
 
   const title = day ? day.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" }).toLowerCase() : "";
+  const error = [schedule, pubNow, unsched].find((m) => m.error)?.error;
 
   return (
     <Dialog open={!!day} onClose={onClose} title={title} icon={<CalendarDays className="h-5 w-5 text-grape" />}>
@@ -59,15 +94,40 @@ export function DayDialog({ day, data, onClose }: { day: Date | null; data?: Mon
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, scale: 0.9 }}
                   transition={spring}
-                  className="glass-strong flex items-center justify-between gap-3 rounded-2xl p-3 text-sm"
+                  className="glass-strong flex flex-wrap items-center justify-between gap-3 rounded-2xl p-3 text-sm"
                 >
                   <div className="min-w-0">
                     <p className="truncate font-semibold">{p.title}</p>
-                    <p className="text-xs text-muted">{postTime(p)}</p>
+                    <p className="text-xs text-muted">
+                      {postTime(p)}
+                      {p.publish_targets?.length ? ` · ${p.publish_targets.join(", ")}` : ""}
+                    </p>
                   </div>
-                  <div className="flex shrink-0 gap-1.5">
+                  <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                     <Badge tone={p.channel} />
                     <Badge tone={p.status} />
+                    {canSchedule && p.status === "scheduled" && (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="lime"
+                          loading={pubNow.isPending && pubNow.variables === p.id}
+                          onClick={() => pubNow.mutate(p.id)}
+                          aria-label={`Publish "${p.title}" now`}
+                        >
+                          <Send className="h-3.5 w-3.5" /> now
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          loading={unsched.isPending && unsched.variables === p.id}
+                          onClick={() => unsched.mutate(p.id)}
+                          aria-label={`Unschedule "${p.title}"`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </>
+                    )}
                   </div>
                 </motion.li>
               ))}
@@ -75,10 +135,26 @@ export function DayDialog({ day, data, onClose }: { day: Date | null; data?: Mon
           </ul>
         </section>
 
-        {canSchedule && (
+        <ErrorNote message={error ? errMsg(error) : undefined} />
+
+        {canSchedule ? (
           <section>
-            <p className="eyebrow mb-2">approved &amp; ready to slot in</p>
-            {schedule.error && <ErrorNote message={errMsg(schedule.error)} />}
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <p className="eyebrow">approved &amp; ready to slot in</p>
+              <div className="flex items-center gap-2 text-xs">
+                <input
+                  type="time"
+                  value={time}
+                  onChange={(e) => setTime(e.target.value)}
+                  aria-label="Schedule time"
+                  className="field py-1 text-xs"
+                />
+                <label className="flex items-center gap-1 font-semibold">
+                  <input type="checkbox" checked={allSocials} onChange={(e) => setAllSocials(e.target.checked)} />
+                  all socials
+                </label>
+              </div>
+            </div>
             {unscheduled.data?.length === 0 && <p className="text-sm text-muted">Every approved post is already scheduled.</p>}
             <ul className="space-y-2">
               <AnimatePresence initial={false}>
@@ -108,6 +184,8 @@ export function DayDialog({ day, data, onClose }: { day: Date | null; data?: Mon
               </AnimatePresence>
             </ul>
           </section>
+        ) : (
+          <p className="text-xs text-muted">Only a Manager can schedule or publish approved posts.</p>
         )}
       </div>
     </Dialog>

@@ -9,6 +9,7 @@ import { Calendar } from "./routes/Calendar";
 import { Insights } from "./routes/Insights";
 import { Team } from "./routes/Team";
 import { Admin } from "./routes/Admin";
+import { Integrations } from "./routes/Integrations";
 import { Studio } from "./routes/Studio";
 import { NewCampaign } from "./routes/NewCampaign";
 import { PlatformConsole } from "./features/platform/Console";
@@ -43,6 +44,7 @@ function PageRoutes() {
         <Route path="/calendar" element={<RequireAuth><Calendar /></RequireAuth>} />
         <Route path="/insights" element={<RequireAuth><Insights /></RequireAuth>} />
         <Route path="/team" element={<RequireAuth><Team /></RequireAuth>} />
+        <Route path="/integrations" element={<RequireAuth><Integrations /></RequireAuth>} />
         <Route path="/admin" element={<RequireAuth><Admin /></RequireAuth>} />
         <Route path="/platform" element={<Navigate to="/platform/reports" replace />} />
         <Route path="/platform/:section" element={<RequireAuth platform><PlatformConsole /></RequireAuth>} />

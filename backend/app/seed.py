@@ -43,6 +43,7 @@ from app.models import (
     ReviewComment,
     User,
     Workspace,
+    WorkspaceIntegration,
     utcnow,
 )
 
@@ -100,6 +101,29 @@ def seed(db: Session, now: datetime | None = None) -> SeedRefs:
         ),
     }
     db.add_all(workspaces.values())
+    db.flush()
+    db.add_all([
+        WorkspaceIntegration(
+            workspace=workspaces["vibe"], platform="instavibe", name="Instavibe",
+            handle="@alex.mercer", endpoint_url="http://localhost:3000", api_key="vibe-ig-dev-key", connected=True,
+        ),
+        WorkspaceIntegration(
+            workspace=workspaces["vibe"], platform="instagram", name="Instagram",
+            handle="@vibe.studio", endpoint_url="", api_key="", connected=True,
+        ),
+        WorkspaceIntegration(
+            workspace=workspaces["vibe"], platform="linkedin", name="LinkedIn Page",
+            handle="@vibestudio", endpoint_url="", api_key="", connected=True,
+        ),
+        WorkspaceIntegration(
+            workspace=workspaces["vibe"], platform="facebook", name="Facebook Page",
+            handle="Vibe Studio", endpoint_url="", api_key="", connected=False,
+        ),
+        WorkspaceIntegration(
+            workspace=workspaces["vibe"], platform="blog", name="Company Blog",
+            handle="blog.vibestudio", endpoint_url="", api_key="", connected=False,
+        ),
+    ])
 
     users: dict[str, User] = {}
     for i, (key, email, name, role, ws) in enumerate(PEOPLE):
@@ -203,6 +227,7 @@ def seed(db: Session, now: datetime | None = None) -> SeedRefs:
     refs.brand_kits = {key: kit.id for key, kit in kits.items()}
     refs.campaigns = {key: c.id for key, c in campaigns.items()}
     refs.pieces = {key: p.id for key, p in pieces.items()}
+    db.expire_all()  # tests query through the HTTP client; don't serve stale seeded rows from the fixture session
     return refs
 
 

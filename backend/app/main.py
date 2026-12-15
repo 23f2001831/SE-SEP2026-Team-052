@@ -1,9 +1,10 @@
 """The Vibe Studio API: every route lives under /api/v1."""
 
+import asyncio
 import importlib
 import logging
 import pkgutil
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -12,18 +13,38 @@ from sqlalchemy import inspect
 import app.api.v1 as api_v1
 from app.core import openapi
 from app.core.config import settings
-from app.db import engine, get_db
+from app.db import SessionLocal, engine, get_db
+from app.services.publishing import run_due_publications
 
 log = logging.getLogger("uvicorn.error")
+
+
+async def _publisher_loop() -> None:
+    while True:
+        try:
+            await asyncio.to_thread(run_due_publications, SessionLocal)
+        except Exception as exc:
+            log.exception("Publisher loop error: %s", exc)
+        await asyncio.sleep(settings.publish_interval_seconds)
 
 
 @asynccontextmanager
 async def lifespan(api: FastAPI):
     # Tests swap in their own database, so only the real one is checked.
-    if get_db not in api.dependency_overrides and "users" not in inspect(engine).get_table_names():
-        log.error("The database has no tables yet. Run `alembic upgrade head` (and `python -m app.seed` "
-                  "for demo data) in the backend folder, then restart.")
-    yield
+    task: asyncio.Task | None = None
+    if get_db not in api.dependency_overrides:
+        if "users" not in inspect(engine).get_table_names():
+            log.error("The database has no tables yet. Run `alembic upgrade head` (and `python -m app.seed` "
+                      "for demo data) in the backend folder, then restart.")
+        elif settings.publish_interval_seconds > 0:
+            task = asyncio.create_task(_publisher_loop())
+    try:
+        yield
+    finally:
+        if task is not None:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
 
 
 app = FastAPI(
