@@ -59,7 +59,7 @@ export function MonthGrid({
                 whileTap={{ scale: 0.97 }}
                 transition={spring}
                 className={`flex min-h-[84px] flex-col gap-1 rounded-2xl border p-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-grape/30 sm:min-h-[104px] ${
-                  inMonth ? "glass-strong border-line" : "border-transparent opacity-40"
+                  inMonth ? "glass-strong border-line" : "border-transparent opacity-60"
                 } ${isToday ? "!border-grape ring-2 ring-grape/30" : ""}`}
               >
                 <span

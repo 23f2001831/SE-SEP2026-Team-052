@@ -1,9 +1,10 @@
-"""A small in-memory limiter for failed sign-ins.
+"""Small in-memory limiters for sign-in and sign-up.
 
-After ``limit`` failures for the same email from the same address within
-``window`` seconds, further attempts get 429 until the oldest failure ages out.
-A successful sign-in clears the count. State lives in this process only, which
-is enough for one API server; several servers would need a shared store.
+After ``limit`` recorded attempts for a key within ``window`` seconds, further
+attempts get 429 until the oldest one ages out. State lives in this process
+only, which is enough for one API server; several servers would need a shared
+store. Behind a reverse proxy, run uvicorn with --proxy-headers so the address
+is the client's, not the proxy's.
 """
 
 from __future__ import annotations
@@ -47,4 +48,11 @@ class FailureLimiter:
         return failures
 
 
+# Failed sign-ins for one email from one address.
 login_failures = FailureLimiter()
+# Failed sign-ins from one address across every email, so one address can't try many accounts.
+login_address_failures = FailureLimiter(limit=30)
+# Every sign-up from one address, successful or not: each makes an account and a workspace.
+signup_attempts = FailureLimiter(limit=10, window=60 * 60)
+
+LIMITERS = (login_failures, login_address_failures, signup_attempts)

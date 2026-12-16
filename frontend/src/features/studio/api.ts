@@ -1,4 +1,4 @@
-import { api } from "../../lib/api";
+import { api, wireId } from "../../lib/api";
 
 export type Channel = "blog" | "linkedin" | "facebook" | "instagram";
 export const CHANNELS: Channel[] = ["blog", "linkedin", "facebook", "instagram"];
@@ -156,7 +156,8 @@ export interface NewCampaign {
 }
 
 export const listBrandKits = async () => (await api.get<BrandKit[]>("/brand-kits")).data;
-export const createCampaign = async (body: NewCampaign) => (await api.post<CampaignDetail>("/campaigns", body)).data;
+export const createCampaign = async (body: NewCampaign) =>
+  (await api.post<CampaignDetail>("/campaigns", { ...body, brand_kit_id: wireId(body.brand_kit_id), creator_id: wireId(body.creator_id) })).data;
 export const getCampaign = async (id: string) => (await api.get<CampaignDetail>(`/campaigns/${id}`)).data;
 export const generate = async (id: string) => (await api.post<CampaignDetail>(`/campaigns/${id}/generate`)).data;
 // Editing sends only the fields that changed; the API answers with the whole campaign.
@@ -164,7 +165,7 @@ export type BriefFields = Pick<NewCampaign, "title" | "brief" | "objectives" | "
 /** What only a Manager changes: who drafts the campaign and the notes for them. */
 export type ManagerFields = { creator_id?: string; notes?: string };
 export const updateCampaign = async (id: string, changes: Partial<BriefFields> & ManagerFields) =>
-  (await api.patch<CampaignDetail>(`/campaigns/${id}`, changes)).data;
+  (await api.patch<CampaignDetail>(`/campaigns/${id}`, { ...changes, creator_id: wireId(changes.creator_id) })).data;
 export const deleteCampaign = async (id: string) => {
   await api.delete(`/campaigns/${id}`);
 };

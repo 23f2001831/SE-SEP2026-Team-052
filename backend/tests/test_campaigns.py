@@ -78,12 +78,14 @@ def test_reassigning_tells_the_new_creator(client, db, auth, refs):
     assert note.text == "manager@demo.dev assigned you the campaign Spring launch"
 
 
-def test_assignment_takes_an_id_not_true_or_false(client, auth, refs):
-    """creator_id true is 422 rather than user 1, and Spring launch keeps its Creator; the id as text still works."""
+@pytest.mark.parametrize("wrong", [True, "id", 3.0])
+def test_assignment_takes_an_integer_id(client, auth, refs, wrong):
+    """creator_id must be a JSON integer: true, text and 3.0 are 422, and Spring launch keeps its Creator."""
     url = f"{CAMPAIGNS}/{refs.campaigns['spring']}"
-    assert client.patch(url, json={"creator_id": True}, headers=auth("manager")).status_code == 422
+    value = str(refs.users["maya"]) if wrong == "id" else wrong
+    assert client.patch(url, json={"creator_id": value}, headers=auth("manager")).status_code == 422
     assert client.get(url, headers=auth("manager")).json()["owner_email"] == "creator@demo.dev"
-    res = client.patch(url, json={"creator_id": str(refs.users["maya"])}, headers=auth("manager"))
+    res = client.patch(url, json={"creator_id": refs.users["maya"]}, headers=auth("manager"))
     assert res.status_code == 200 and res.json()["owner_email"] == "maya@demo.dev"
 
 

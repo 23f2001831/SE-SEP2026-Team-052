@@ -32,16 +32,35 @@ Updated at each submission, after the tag is pushed.
 ## Ledger
 
 <!-- ledger:start -->
+### 2026-12-16
+
+| Commit | Branch | Author | Reviewers | PR | Message |
+|---|---|---|---|---|---|
+| `a0207f5` | `fix/m5/ui-security-polish` | Raunak Dey | — | #45 | docs(m5): describe the M5 build in the README |
+
+### 2026-12-15
+
+| Commit | Branch | Author | Reviewers | PR | Message |
+|---|---|---|---|---|---|
+| `6f450f4` | `fix/m5/ui-security-polish` | Raunak Dey | — | #45 | fix(changelog): don't credit the Vercel bot as a reviewer |
+| `6f6420d` | `fix/m5/ui-security-polish` | Raunak Dey | — | #45 | feat(m5): edit dates, move posts and load more in the app |
+| `3f2f809` | `fix/m5/ui-security-polish` | Raunak Dey | — | #45 | feat(m5): calendar dates, publishing and paging from the database |
+| `fd8f462` | `fix/m5/ui-security-polish` | Raunak Dey | — | #45 | fix(m5): send ids as JSON numbers and accept only integers |
+| `56e83b4` | `fix/m5/ui-security-polish` | Raunak Dey | — | #45 | fix(m5): keep the sign-in logo clear of the form on short windows |
+| `ed221f3` | `fix/m5/ui-security-polish` | Raunak Dey | — | #45 | feat(m5): confirm actions with toasts and load pages on demand |
+| `804b582` | `fix/m5/ui-security-polish` | Raunak Dey | — | #45 | fix(m5): security headers, request size limit and sign-in limits |
+| `ae3512d` | `fix/m5/ui-security-polish` | Raunak Dey | — | #45 | fix(m5): readable contrast in both themes and labelled sign-in fields |
+
 ### 2026-12-09
 
 | Commit | Branch | Author | Reviewers | PR | Message |
 |---|---|---|---|---|---|
-| `6f1ba65` | `fix/m4/backend-hardening` | Raunak Dey | — | #42 | fix(m4): document trimmed text rules and keep plain error messages |
-| `642f70b` | `fix/m4/backend-hardening` | Raunak Dey | — | #42 | fix(m4): document number limits as minimum and maximum |
-| `9cfe3f4` | `fix/m4/backend-hardening` | Raunak Dey | — | #42 | chore(m4): ignore Schemathesis output, editor settings and env files |
-| `62a7bd0` | `fix/m4/backend-hardening` | Raunak Dey | — | #42 | fix(m4): align month, hashtag, channel and reason rules with the API |
-| `68821d2` | `fix/m4/backend-hardening` | Raunak Dey | — | #42 | fix(m4): document the 400 and both 422 error bodies |
-| `3a8c793` | `fix/m4/backend-hardening` | Raunak Dey | — | #42 | fix(m4): bound ids and reject true or false as numbers |
+| `6f1ba65` | `fix/m4/backend-hardening` | Raunak Dey | Kirandwip Paul | #42 | fix(m4): document trimmed text rules and keep plain error messages |
+| `642f70b` | `fix/m4/backend-hardening` | Raunak Dey | Kirandwip Paul | #42 | fix(m4): document number limits as minimum and maximum |
+| `9cfe3f4` | `fix/m4/backend-hardening` | Raunak Dey | Kirandwip Paul | #42 | chore(m4): ignore Schemathesis output, editor settings and env files |
+| `62a7bd0` | `fix/m4/backend-hardening` | Raunak Dey | Kirandwip Paul | #42 | fix(m4): align month, hashtag, channel and reason rules with the API |
+| `68821d2` | `fix/m4/backend-hardening` | Raunak Dey | Kirandwip Paul | #42 | fix(m4): document the 400 and both 422 error bodies |
+| `3a8c793` | `fix/m4/backend-hardening` | Raunak Dey | Kirandwip Paul | #42 | fix(m4): bound ids and reject true or false as numbers |
 
 ### 2026-12-08
 

@@ -7,10 +7,10 @@ import { DEMO_ACCOUNTS } from "../demo/config";
 import { errMsg } from "../lib/api";
 
 const ICON: Record<string, { icon: LucideIcon; cls: string }> = {
-  creator: { icon: PenTool, cls: "bg-tang" },
-  approver: { icon: Eye, cls: "bg-sky" },
-  manager: { icon: Crown, cls: "bg-grape" },
-  platform_admin: { icon: ShieldCheck, cls: "bg-ink dark:bg-white dark:text-ink" },
+  creator: { icon: PenTool, cls: "bg-tang text-ink" },
+  approver: { icon: Eye, cls: "bg-sky text-ink" },
+  manager: { icon: Crown, cls: "bg-grape text-white" },
+  platform_admin: { icon: ShieldCheck, cls: "bg-ink text-white dark:bg-white dark:text-ink" },
 };
 
 /** Demo mode only: "viewing as" menu that swaps the signed-in demo account. */
@@ -59,7 +59,7 @@ export function RoleSwitcher() {
         aria-expanded={open}
         className="flex items-center gap-2 rounded-full border-2 border-fg bg-card py-1 pl-1 pr-2.5 text-sm font-semibold"
       >
-        <span className={`flex h-6 w-6 items-center justify-center rounded-full border-2 border-fg text-white ${meta.cls}`}>
+        <span className={`flex h-6 w-6 items-center justify-center rounded-full border-2 border-fg ${meta.cls}`}>
           <Icon className="h-3.5 w-3.5" />
         </span>
         <span className="hidden flex-col items-start leading-tight sm:flex">
@@ -91,7 +91,7 @@ export function RoleSwitcher() {
                   onClick={() => void pick(a.email)}
                   className="flex w-full items-center gap-2.5 rounded-2xl px-2 py-2 text-left text-sm hover:bg-haze"
                 >
-                  <span className={`flex h-7 w-7 items-center justify-center rounded-xl border-2 border-fg text-white ${m.cls}`}>
+                  <span className={`flex h-7 w-7 items-center justify-center rounded-xl border-2 border-fg ${m.cls}`}>
                     <I className="h-3.5 w-3.5" />
                   </span>
                   <span className="flex-1">
@@ -102,7 +102,7 @@ export function RoleSwitcher() {
                 </button>
               );
             })}
-            {error && <p className="px-2 pt-1 text-xs font-medium text-bubble">{error}</p>}
+            {error && <p className="px-2 pt-1 text-xs font-medium text-bubble-700">{error}</p>}
           </motion.div>
         )}
       </AnimatePresence>

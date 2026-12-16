@@ -8,8 +8,8 @@ from sqlalchemy import select, update
 from app.core.config import settings
 from app.core.deps import DB, CurrentUser, Member
 from app.core.errors import errors
-from app.core.passwords import hash_password, needs_rehash, verify_password
-from app.core.rate_limit import login_failures
+from app.core.passwords import hash_password, needs_rehash, verify_decoy, verify_password
+from app.core.rate_limit import login_address_failures, login_failures, signup_attempts
 from app.core.security import create_access_token, hash_token, new_secret_token, refresh_expiry
 from app.models import BrandKit, Membership, RefreshToken, User, Workspace, utcnow
 from app.schemas.auth import LoginIn, RefreshIn, RegisterIn, TokenOut, UserOut, WorkspaceOut, user_out
@@ -32,6 +32,10 @@ def _issue(db, user: User) -> TokenOut:
     )
 
 
+def _address(request: Request) -> str:
+    return request.client.host if request.client else "-"
+
+
 def _check_can_sign_in(user: User) -> None:
     if user.status != "active":
         raise HTTPException(403, "This account is suspended")
@@ -42,12 +46,19 @@ def _check_can_sign_in(user: User) -> None:
 
 
 @router.post(
-    "/auth/register", status_code=201, response_model=TokenOut, responses=errors(409, 422), openapi_extra=US11,
+    "/auth/register", status_code=201, response_model=TokenOut, responses=errors(409, 422, 429), openapi_extra=US11,
     summary="Create an account and a new workspace",
     description="Signing up creates a new workspace with you as its Manager, plus an empty brand kit. "
-                "Approvers and creators join an existing workspace through a Manager's invite instead.",
+                "Approvers and creators join an existing workspace through a Manager's invite instead. "
+                "One address can sign up 10 times an hour; after that, 429 says when to try again.",
 )
-def register(body: RegisterIn, db: DB):
+def register(body: RegisterIn, request: Request, db: DB):
+    address = _address(request)
+    wait = signup_attempts.retry_after(address)
+    if wait:
+        raise HTTPException(429, f"Too many sign-ups from this address. Try again in {wait // 60 + 1} minutes.",
+                            headers={"Retry-After": str(wait)})
+    signup_attempts.fail(address)
     email = body.email.lower()
     if db.scalar(select(User.id).where(User.email == email)) is not None:
         raise HTTPException(409, "Email already registered")
@@ -69,18 +80,22 @@ def register(body: RegisterIn, db: DB):
     "/auth/login", response_model=TokenOut, responses=errors(401, 403, 429), openapi_extra=US11,
     summary="Sign in with email and password",
     description="Returns a short-lived access token and a refresh token. After 5 failed attempts for one "
-                "email from one address within 15 minutes, sign-in is refused with 429 until the window passes.",
+                "email from one address, or 30 from one address across all emails, within 15 minutes, "
+                "sign-in is refused with 429 until the window passes.",
 )
 def login(body: LoginIn, request: Request, db: DB):
     email = body.email.lower()
-    key = f"{email}|{request.client.host if request.client else '-'}"
-    wait = login_failures.retry_after(key)
+    address = _address(request)
+    key = f"{email}|{address}"
+    wait = max(login_failures.retry_after(key), login_address_failures.retry_after(address))
     if wait:
         raise HTTPException(429, f"Too many failed sign-ins. Try again in {wait} seconds.",
                             headers={"Retry-After": str(wait)})
     user = db.scalar(select(User).where(User.email == email))
-    if user is None or not verify_password(body.password, user.hashed_password):
+    # An unknown email is checked against a decoy, so the reply takes as long as for a wrong password.
+    if not (verify_password(body.password, user.hashed_password) if user else verify_decoy(body.password)):
         login_failures.fail(key)
+        login_address_failures.fail(address)
         raise HTTPException(401, "Invalid email or password")
     _check_can_sign_in(user)
     login_failures.clear(key)

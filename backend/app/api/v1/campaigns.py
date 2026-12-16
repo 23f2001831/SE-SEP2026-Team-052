@@ -14,10 +14,12 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query, Response
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 from app.core.deps import DB, Actor, Member, campaign_in_workspace, can_edit_campaign, require_roles
 from app.core.errors import errors
 from app.core.ids import DatabasePathId, MAX_DATABASE_ID
+from app.core.paging import BEFORE, DOCUMENTED, NEXT_CURSOR, limit_query, page
 from app.models import PIECE_STATUSES, BrandKit, BrandLogo, Campaign, ContentPiece, Membership
 from app.schemas.campaigns import (
     REQUIRED_FOR_GENERATION,
@@ -118,13 +120,15 @@ def _tell_creator(db, actor: Actor, campaign: Campaign) -> None:
 
 
 @router.get(
-    "/campaigns", response_model=list[CampaignSummaryOut], responses=errors(401, 403), openapi_extra=US1,
-    summary="Campaigns in your workspace, newest first",
+    "/campaigns", response_model=list[CampaignSummaryOut], responses={**errors(401, 403, 422), **DOCUMENTED},
+    openapi_extra=US1, summary="Campaigns in your workspace, newest first",
+    description=f"The whole list, or a page with ?limit=; {NEXT_CURSOR} then holds the cursor for `before`.",
 )
-def list_campaigns(actor: Member, db: DB):
-    campaigns = db.scalars(
-        select(Campaign).where(Campaign.workspace_id == actor.workspace_id).order_by(Campaign.created_at.desc())
-    )
+def list_campaigns(actor: Member, db: DB, response: Response, limit: int | None = limit_query(None),
+                   before: str | None = BEFORE):
+    campaigns = page(db, select(Campaign).where(Campaign.workspace_id == actor.workspace_id)
+                     .options(selectinload(Campaign.owner)), key=Campaign.created_at, key_of=lambda c: c.created_at,
+                     id_col=Campaign.id, limit=limit, before=before, response=response)
     return [campaign_summary(c) for c in campaigns]
 
 
@@ -215,24 +219,31 @@ def check_brief(campaign_id: DatabasePathId, actor: Member, db: DB):
 
 
 @router.get(
-    "/content", response_model=list[PieceSummaryOut], responses=errors(401, 403),
+    "/content", response_model=list[PieceSummaryOut], responses={**errors(401, 403, 422), **DOCUMENTED},
     openapi_extra={"x-user-stories": ["US1", "US8"]},
     summary="Posts in your workspace, optionally for one campaign or in one status",
+    description=f"Oldest first. The whole list, or a page with ?limit=; {NEXT_CURSOR} then holds the cursor for "
+                "`before`.",
 )
 def list_content(
     actor: Member,
     db: DB,
+    response: Response,
     campaign_id: int | None = Query(
         default=None, ge=1, le=MAX_DATABASE_ID, description="Only this campaign's posts"
     ),
     status: PieceStatus | None = Query(default=None, description="Only posts in this status"),
+    limit: int | None = limit_query(None),
+    before: str | None = BEFORE,
 ):
     query = (
         select(ContentPiece).join(Campaign)
-        .where(Campaign.workspace_id == actor.workspace_id).order_by(ContentPiece.id)
+        .where(Campaign.workspace_id == actor.workspace_id).options(selectinload(ContentPiece.current_version))
     )
     if campaign_id is not None:
         query = query.where(ContentPiece.campaign_id == campaign_id)
     if status is not None:
         query = query.where(ContentPiece.status == status)
-    return [piece_summary(p) for p in db.scalars(query)]
+    pieces = page(db, query, key=ContentPiece.id, key_of=lambda p: p.id, id_col=ContentPiece.id, limit=limit,
+                  before=before, response=response, newest_first=False, is_time=False)
+    return [piece_summary(p) for p in pieces]

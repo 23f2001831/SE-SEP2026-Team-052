@@ -11,7 +11,7 @@ import { getInsights, type InsightsRange } from "../features/insights/api";
 import { KpiTiles } from "../features/insights/KpiTiles";
 import { BarList } from "../features/insights/BarList";
 import { Sparkline } from "../features/insights/Sparkline";
-import { TopPosts } from "../features/insights/TopPosts";
+import { RecentlyPublished } from "../features/insights/RecentlyPublished";
 
 const RANGES: { value: InsightsRange; label: string }[] = [
   { value: "7d", label: "7 days" },
@@ -50,7 +50,7 @@ export function Insights() {
       </PageHeader>
 
       <p className="mb-4 text-xs font-semibold text-muted">
-        {d?.scope === "own" ? "Your posts only. " : "Whole workspace. "}Sample data until publishing goes live.
+        {d?.scope === "own" ? "Your posts only. " : "Whole workspace. "}Reach and clicks need a connected social account, so they aren't tracked yet.
       </p>
 
       {q.isLoading && <Skeleton className="h-40 w-full" />}
@@ -62,8 +62,8 @@ export function Insights() {
             <BarList title="posts by status" rows={d.by_status} />
             <BarList title="posts by channel" rows={d.by_channel} />
           </div>
-          <Sparkline values={d.impressions_daily} rangeKey={d.range} />
-          <TopPosts posts={d.top_posts} />
+          <Sparkline title="published" values={d.published_daily} rangeKey={d.range} />
+          <RecentlyPublished posts={d.recently_published} />
         </div>
       )}
     </Layout>

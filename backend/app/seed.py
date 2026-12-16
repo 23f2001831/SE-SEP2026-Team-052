@@ -31,6 +31,7 @@ from app.models import (
     AuditLog,
     Base,
     BrandKit,
+    CalendarEvent,
     Campaign,
     ChatMessage,
     ContentPiece,
@@ -46,6 +47,7 @@ from app.models import (
     WorkspaceIntegration,
     utcnow,
 )
+from app.services.publishing import PUBLISHER, RECORDED
 
 DEMO_PASSWORD = "123456"
 
@@ -215,6 +217,7 @@ def seed(db: Session, now: datetime | None = None) -> SeedRefs:
 
     pieces = _seed_pieces(db, ago, users, campaigns)
     _seed_invites(db, now, users, workspaces)
+    _seed_events(db, now, users, workspaces)
     _seed_activity(db, ago, users, workspaces, campaigns, pieces)
     db.add(AuditLog(
         workspace_id=None, actor=users["platform"], verb="suspended workspace", target="Northwind Outdoors",
@@ -401,7 +404,7 @@ def _seed_activity(db: Session, ago, users: dict[str, User], workspaces: dict[st
                        model="offline", prompt_tokens=420, completion_tokens=95, latency_ms=3, created_at=ago(hours)))
     for key in ("stories_blog_published", "stories_linkedin_published"):
         piece = pieces[key]
-        db.add(PublishAttempt(piece_id=piece.id, publisher="mock", success=True, response="published (mock)",
+        db.add(PublishAttempt(piece_id=piece.id, publisher=PUBLISHER, success=True, response=RECORDED,
                               attempted_at=piece.scheduled_at))
 
 
@@ -415,6 +418,16 @@ def _seed_invites(db: Session, now: datetime, users: dict[str, User], workspaces
         invited_by=users["manager"], expires_at=now + timedelta(days=settings.invite_days),
         created_at=now - timedelta(hours=12),
     ))
+
+
+def _seed_events(db: Session, now: datetime, users: dict[str, User], workspaces: dict[str, Workspace]) -> None:
+    """Dates Vibe Studio plans around, relative to the seed day; Managers add their own on the calendar."""
+    today = now.date()
+    for days, title, kind in [(1, "Spring drop teaser", "product_drop"), (5, "Community meetup", "festival"),
+                              (9, "Spring collection launch", "product_drop"), (-6, "Team offsite", "internal"),
+                              (16, "Founders' day", "holiday"), (24, "Winter sale", "product_drop")]:
+        db.add(CalendarEvent(workspace=workspaces["vibe"], date=today + timedelta(days=days), title=title, kind=kind,
+                             created_by=users["manager"], created_at=now - timedelta(days=30)))
 
 
 def _title(body: str, limit: int = 60) -> str:

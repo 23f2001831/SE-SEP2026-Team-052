@@ -1,35 +1,37 @@
-"""The content calendar: scheduled posts, timer scheduling, immediate publishing, and publish attempts.
+"""The content calendar: scheduled posts, timer scheduling, immediate publishing, publish attempts, and workspace dates.
 
-Only approved (or failed) posts can be scheduled or published now, and only by a
-Manager. Scheduling accepts either an exact timezone-aware timestamp or a timer
-offset in minutes (e.g. 1 minute, 15 minutes, or custom) and can target the
-post's own channel or all connected social integrations.
+Only approved, scheduled, or failed posts can be scheduled, moved, or published now, and only by a
+Manager. Scheduling accepts either an exact timezone-aware timestamp or a timer offset in minutes
+(e.g. 1 minute, 15 minutes, or custom) and can target the post's own channel or all connected
+social integrations. Managers also add, change, and remove the dates the workspace plans around:
+holidays, festivals, product drops, and team days. Every change is recorded in the audit log.
+
 """
 
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 from app.core.deps import DB, Actor, Member, piece_in_workspace, require_roles
 from app.core.errors import errors
-from app.core.ids import DatabaseId, DatabasePathId, NotBool
-from app.mock import calendar as sample
-from app.mock import is_demo_workspace
 from app.api.v1.integrations import Platform as IntegrationPlatform
-from app.models import Campaign, ContentPiece, PublishAttempt, utcnow
-from app.schemas.brand import Channel
+from app.core.ids import DatabaseId, DatabasePathId, NotBool
+from app.models import EVENT_KINDS, CalendarEvent, Campaign, ContentPiece, PublishAttempt, utcnow
 from app.schemas.campaigns import preview
+from app.schemas.text import NOT_BLANK, documented
 from app.services import publishing
 from app.services.audit import record
 
 router = APIRouter(prefix="/api/v1/calendar", tags=["calendar"])
 SUPPORTING = {"x-user-stories": ["US8"]}
 ON_CALENDAR = ("scheduled", "published", "failed")
+MOVABLE = ("approved", "scheduled", "failed")  # statuses a post can be scheduled from
 
 
 class CalendarPostOut(BaseModel):
@@ -42,20 +44,51 @@ class CalendarPostOut(BaseModel):
     campaign_title: str = Field(description="The campaign the post belongs to")
     scheduled_at: datetime | None
     publish_targets: list[str] | None = None
-    can_schedule: bool = False
+    can_schedule: bool = Field(description="Whether you can schedule, move or unschedule this post now")
+
+
+EventKind = Literal["holiday", "festival", "product_drop", "internal"]
+Day = date  # a field called "date" would hide the type inside a model that gives it a default
+assert set(EventKind.__args__) == set(EVENT_KINDS)
 
 
 class EventOut(BaseModel):
-    id: str
-    date: date
+    id: int
+    date: Day
     title: str
-    kind: str = Field(description="holiday, festival, product_drop or internal")
+    kind: EventKind
+
+
+def _event_title(value: str | None) -> str | None:
+    if value is not None:
+        value = value.strip()
+        if not value:
+            raise ValueError("Give the date a name")
+    return value
+
+
+class EventIn(BaseModel):
+    date: Day
+    title: str = Field(min_length=1, max_length=120, json_schema_extra=documented(NOT_BLANK))
+    kind: EventKind = "internal"
+
+    _title = field_validator("title")(_event_title)
+
+
+class EventPatch(BaseModel):
+    """Send only what changes."""
+
+    date: Day | None = None
+    title: str | None = Field(default=None, min_length=1, max_length=120, json_schema_extra=documented(NOT_BLANK))
+    kind: EventKind | None = None
+
+    _title = field_validator("title")(_event_title)
 
 
 class MonthOut(BaseModel):
     month: str
     posts: list[CalendarPostOut]
-    events: list[EventOut] = Field(description="Sample notable dates (demo workspace only)")
+    events: list[EventOut] = Field(description="The workspace's dates in the month")
 
 
 class ScheduleIn(BaseModel):
@@ -83,7 +116,6 @@ class ScheduleIn(BaseModel):
         if self.scheduled_at is None and self.delay_minutes is None:
             raise ValueError("Provide either scheduled_at or delay_minutes")
         return self
-
 
 class PublishNowIn(BaseModel):
     post_id: DatabaseId
@@ -119,12 +151,14 @@ def _out(piece: ContentPiece, actor: Actor | None = None) -> CalendarPostOut:
         campaign_title=piece.campaign.title,
         scheduled_at=piece.scheduled_at,
         publish_targets=list(piece.publish_targets) if piece.publish_targets else None,
-        can_schedule=bool(actor and actor.role == "manager"),
+        can_schedule=bool(actor and actor.role == "manager" and piece.status in MOVABLE),
     )
 
 
 def _pieces(actor: Actor):
-    return select(ContentPiece).join(Campaign).where(Campaign.workspace_id == actor.workspace_id)
+    # _out reads each post's campaign and current version: load them with the posts, not one query per post.
+    return (select(ContentPiece).join(Campaign).where(Campaign.workspace_id == actor.workspace_id)
+            .options(selectinload(ContentPiece.campaign), selectinload(ContentPiece.current_version)))
 
 
 @router.get(
@@ -158,11 +192,16 @@ def month(
         query = query.where(ContentPiece.scheduled_at < next_month + timedelta(days=1))
 
     pieces = db.scalars(query.order_by(ContentPiece.scheduled_at))
-    events = sample.events(utcnow().date()) if is_demo_workspace(actor.workspace_id) else []
+    first = date(year, mon, 1)
+    after = date(year + 1, 1, 1) if mon == 12 and year < 9999 else date(year, mon + 1, 1) if mon < 12 else None
+    events = select(CalendarEvent).where(CalendarEvent.workspace_id == actor.workspace_id, CalendarEvent.date >= first)
+    if after is not None:
+        events = events.where(CalendarEvent.date < after)
     return MonthOut(
         month=key,
         posts=[_out(piece, actor) for piece in pieces],
-        events=[EventOut(**event) for event in events if event["date"].startswith(key)],
+        events=[EventOut.model_validate(e, from_attributes=True)
+                for e in db.scalars(events.order_by(CalendarEvent.date, CalendarEvent.id))],
     )
 
 
@@ -192,14 +231,17 @@ def unscheduled(actor: Member, db: DB):
 
 @router.post(
     "/schedule", response_model=CalendarPostOut, responses=errors(401, 403, 404, 409, 422), openapi_extra=SUPPORTING,
-    summary="Schedule an approved post by exact time or timer delay (Manager only)",
-    description="Only Managers can schedule approved (or failed) posts, either at a future timestamp or after "
-                "delay_minutes (e.g. 1 min, 15 min, custom). Targets the post's channel or all connected socials.",
+    summary="Schedule an approved post by exact time or timer delay, or move a scheduled one (Manager only)",
+    description="Only Managers can schedule approved, scheduled, or failed posts, either at a future timestamp or "
+                "after delay_minutes (e.g. 1 min, 15 min, custom). Targets the post's channel or all connected socials.",
 )
 def schedule(body: ScheduleIn, db: DB, actor: Actor = require_roles("manager")):
     piece = piece_in_workspace(db, actor, body.post_id)
-    if piece.status not in ("approved", "failed") or (piece.status == "approved" and piece.scheduled_at is not None):
-        raise HTTPException(409, "Only approved posts that aren't scheduled yet (or failed posts) can be scheduled")
+    if piece.status not in MOVABLE:
+        raise HTTPException(
+            409,
+            f"Only approved, scheduled or failed posts can be scheduled; this one is {piece.status.replace('_', ' ')}",
+        )
     when = (utcnow() + timedelta(minutes=body.delay_minutes)) if body.delay_minutes is not None else body.scheduled_at
     assert when is not None
     if when <= utcnow():
@@ -207,11 +249,12 @@ def schedule(body: ScheduleIn, db: DB, actor: Actor = require_roles("manager")):
     targets = publishing.resolve_targets(
         db, piece, all_socials=body.all_socials, platforms=list(body.platforms) if body.platforms else None
     )
-    prev_status = piece.status
+    was = piece.status
     piece.scheduled_at, piece.status = when, "scheduled"
     piece.publish_targets = targets
-    record(db, actor.user, "scheduled", workspace_id=actor.workspace_id, piece=piece, version=piece.current_version,
-           target=preview(piece.current_version.body if piece.current_version else ""), from_status=prev_status,
+    record(db, actor.user, "scheduled" if was == "approved" else "rescheduled", workspace_id=actor.workspace_id,
+           piece=piece, version=piece.current_version,
+           target=preview(piece.current_version.body if piece.current_version else ""), from_status=was,
            to_status="scheduled", comment=f"targets: {', '.join(targets)}")
     db.commit()
     db.refresh(piece)
@@ -222,11 +265,12 @@ def schedule(body: ScheduleIn, db: DB, actor: Actor = require_roles("manager")):
     "/schedule/{post_id}", response_model=CalendarPostOut, responses=errors(401, 403, 404, 409),
     openapi_extra=SUPPORTING,
     summary="Unschedule a scheduled post back to approved (Manager only)",
+    description="The post goes back to approved, ready to schedule again. A post already published is 409.",
 )
 def unschedule(post_id: DatabasePathId, db: DB, actor: Actor = require_roles("manager")):
     piece = piece_in_workspace(db, actor, post_id)
     if piece.status != "scheduled":
-        raise HTTPException(409, "Only scheduled posts can be unscheduled")
+        raise HTTPException(409, "Only a scheduled post can be taken off the calendar")
     piece.scheduled_at = None
     piece.publish_targets = None
     piece.status = "approved"
@@ -300,3 +344,51 @@ def list_attempts(post_id: DatabasePathId, actor: Member, db: DB):
         )
         for a in attempts
     ]
+
+
+Manager = require_roles("manager")
+
+
+def _event(db, actor: Actor, event_id: int) -> CalendarEvent:
+    event = db.get(CalendarEvent, event_id)
+    if event is None or event.workspace_id != actor.workspace_id:
+        raise HTTPException(404, "Date not found")
+    return event
+
+
+@router.post(
+    "/events", status_code=201, response_model=EventOut, responses=errors(401, 403, 422), openapi_extra=SUPPORTING,
+    summary="Add a date to plan around (Manager)",
+)
+def add_event(body: EventIn, db: DB, actor: Actor = Manager):
+    event = CalendarEvent(workspace_id=actor.workspace_id, date=body.date, title=body.title, kind=body.kind,
+                          created_by_id=actor.id)
+    db.add(event)
+    record(db, actor.user, "added date", workspace_id=actor.workspace_id, target=f"{body.title} ({body.date})")
+    db.commit()
+    return event
+
+
+@router.patch(
+    "/events/{event_id}", response_model=EventOut, responses=errors(401, 403, 404, 422), openapi_extra=SUPPORTING,
+    summary="Rename, move or recategorise a date (Manager)",
+)
+def edit_event(event_id: DatabasePathId, body: EventPatch, db: DB, actor: Actor = Manager):
+    event = _event(db, actor, event_id)
+    for name, value in body.model_dump(exclude_unset=True, exclude_none=True).items():
+        setattr(event, name, value)
+    record(db, actor.user, "changed date", workspace_id=actor.workspace_id, target=f"{event.title} ({event.date})")
+    db.commit()
+    return event
+
+
+@router.delete(
+    "/events/{event_id}", status_code=204, response_class=Response, responses=errors(401, 403, 404),
+    openapi_extra=SUPPORTING, summary="Remove a date (Manager)",
+)
+def remove_event(event_id: DatabasePathId, db: DB, actor: Actor = Manager):
+    event = _event(db, actor, event_id)
+    record(db, actor.user, "removed date", workspace_id=actor.workspace_id, target=f"{event.title} ({event.date})")
+    db.delete(event)
+    db.commit()
+    return Response(status_code=204)

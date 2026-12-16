@@ -5,32 +5,30 @@ export type InsightsRange = "7d" | "30d";
 export interface InsightsKpis {
   posts: number;
   approval_rate: number;
+  first_pass_rate: number;
   avg_hours_to_approval: number;
-  impressions: number;
-  clicks: number;
+  regeneration_rate: number;
+  published: number;
 }
 export interface CountRow {
   key: string;
   count: number;
 }
-export interface TopPost {
+export interface PublishedPost {
   piece_id: string;
   campaign_id: string;
   channel: string;
-  status: string;
   title: string;
-  impressions: number;
-  clicks: number;
+  published_at: string;
 }
 export interface InsightsOverview {
   range: InsightsRange;
-  sample: boolean;
   scope: "own" | "workspace";
   kpis: InsightsKpis;
   by_status: CountRow[];
   by_channel: CountRow[];
-  impressions_daily: number[];
-  top_posts: TopPost[];
+  published_daily: number[];
+  recently_published: PublishedPost[];
 }
 
 export async function getInsights(range: InsightsRange) {

@@ -141,8 +141,6 @@ export interface Piece {
   publish_targets?: string[] | null;
   submitted_at: string | null;
   scheduled_at: string | null;
-  impressions: number;
-  clicks: number;
   created_at: string;
 }
 export interface AuditEntry {
@@ -169,6 +167,7 @@ export interface Notification {
 }
 export interface CalEvent {
   id: string;
+  workspace_id: string;
   date: string;
   title: string;
   kind: "holiday" | "festival" | "product_drop" | "internal";
@@ -362,8 +361,6 @@ function build() {
     history: [],
     submitted_at: null,
     scheduled_at: null,
-    impressions: 0,
-    clicks: 0,
     created_at: p.versions[0]?.created_at ?? ago(48),
     ...p,
   });
@@ -451,8 +448,6 @@ function build() {
       submitted_at: ago(190),
       history: [{ action: "approve", status: "approved", reason: "Great story.", by: "approver@demo.dev", at: ago(180), version: 1 }],
       scheduled_at: onDay(-4, 9),
-      impressions: 11260,
-      clicks: 640,
     }),
     piece({
       id: "p_7",
@@ -463,8 +458,6 @@ function build() {
       submitted_at: ago(140),
       history: [{ action: "approve", status: "approved", reason: "On brand.", by: "manager@demo.dev", at: ago(130), version: 1 }],
       scheduled_at: onDay(-2, 11),
-      impressions: 17340,
-      clicks: 1105,
     }),
     piece({
       id: "p_8",
@@ -505,11 +498,11 @@ function build() {
   ];
 
   const events: CalEvent[] = [
-    { id: "ev_1", date: dayIso(1), title: "Spring drop teaser", kind: "product_drop" },
-    { id: "ev_2", date: dayIso(5), title: "Community meetup", kind: "festival" },
-    { id: "ev_3", date: dayIso(9), title: "Spring collection launch", kind: "product_drop" },
-    { id: "ev_4", date: dayIso(-6), title: "Team offsite", kind: "internal" },
-    { id: "ev_5", date: dayIso(16), title: "Founders' day", kind: "holiday" },
+    { id: "ev_1", workspace_id: "w_1", date: dayIso(1), title: "Spring drop teaser", kind: "product_drop" },
+    { id: "ev_2", workspace_id: "w_1", date: dayIso(5), title: "Community meetup", kind: "festival" },
+    { id: "ev_3", workspace_id: "w_1", date: dayIso(9), title: "Spring collection launch", kind: "product_drop" },
+    { id: "ev_4", workspace_id: "w_1", date: dayIso(-6), title: "Team offsite", kind: "internal" },
+    { id: "ev_5", workspace_id: "w_1", date: dayIso(16), title: "Founders' day", kind: "holiday" },
   ];
 
   const audit: AuditEntry[] = [];

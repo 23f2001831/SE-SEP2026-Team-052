@@ -37,8 +37,10 @@ function WorkspaceHome() {
 
   const canCreate = CAN_CREATE.includes(role);
   const mine = campaigns.data?.filter((c) => role !== "creator" || c.owner_id === user?.id) ?? [];
+  // Approvers review; Managers also sign off, so posts awaiting sign-off wait for them too.
+  const waitingOn = role === "manager" ? ["in_review", "awaiting_signoff"] : ["in_review"];
   const waiting = (posts.data ?? [])
-    .filter((p) => p.status === "in_review" && p.author !== me)
+    .filter((p) => waitingOn.includes(p.status) && p.author !== me)
     .sort((a, b) => a.submitted_at.localeCompare(b.submitted_at));
   const attention = (posts.data ?? []).filter((p) => p.author === me && p.status === "changes_requested");
   const decided = (posts.data ?? [])
@@ -58,7 +60,16 @@ function WorkspaceHome() {
   const queue = (
     <Section title="Waiting for review" icon={Inbox} action={<Link to="/review" className="text-xs font-semibold text-muted hover:text-fg">open review board →</Link>}>
       {waiting.length ? (
-        <QueueList posts={waiting.slice(0, 5)} to={() => "/review"} note={(p) => <WaitingNote post={p} />} />
+        <QueueList
+          posts={waiting.slice(0, 5)}
+          to={() => "/review"}
+          note={(p) => (
+            <span className="flex flex-col items-end gap-1">
+              {role === "manager" && <Badge tone={p.status} />}
+              <WaitingNote post={p} />
+            </span>
+          )}
+        />
       ) : (
         <p className="glass rounded-2xl p-4 text-sm text-muted">Nothing waiting. Every post has a decision.</p>
       )}

@@ -46,7 +46,7 @@ function PostWorkspace({ piece, campaign, campaignId, canEdit, brand }: { piece:
   }
 
   const save = usePieceAction(campaignId, (body: string) => editPiece(piece.id, body));
-  const submit = usePieceAction(campaignId, () => submitPiece(piece.id));
+  const submit = usePieceAction(campaignId, () => submitPiece(piece.id), "Sent for review");
   const ai = useAiDraft(piece.id, campaignId); // the writer-critic loop, also started by "apply the note with AI"
   const busy = save.isPending || submit.isPending || ai.isPending;
   const error = [save, submit].find((m) => m.error)?.error;
@@ -108,7 +108,7 @@ function PostWorkspace({ piece, campaign, campaignId, canEdit, brand }: { piece:
       {sentBack && (
         <div className="mt-3 flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-tang/40 bg-tang-50 p-3 text-sm">
           <div className="min-w-0">
-            <p className="font-semibold text-tang">Sent back by {handle(lastDecision.by)} on v{lastDecision.version}</p>
+            <p className="font-semibold text-tang-700">Sent back by {handle(lastDecision.by)} on v{lastDecision.version}</p>
             <p className="mt-0.5">“{lastDecision.reason}”</p>
             <p className="mt-1 text-xs text-muted">Change it and send it again; it goes back to {handle(lastDecision.by)}.</p>
           </div>
@@ -160,7 +160,7 @@ function PostWorkspace({ piece, campaign, campaignId, canEdit, brand }: { piece:
                     ? `All of it shows before “${rules.foldLabel}”`
                     : ""}
               </span>
-              <span className={over ? "font-bold text-bubble" : ""}>
+              <span className={over ? "font-bold text-bubble-700" : ""}>
                 {wordCount(draft)} words · {draft.length}
                 {rules.limit !== null && ` / ${rules.limit}`} characters
               </span>
@@ -169,7 +169,7 @@ function PostWorkspace({ piece, campaign, campaignId, canEdit, brand }: { piece:
 
           {/* A social post still carrying Markdown would show its asterisks; offer the one-click fix. */}
           {editable && piece.channel !== "blog" && hasMarkdown(draft) && (
-            <p className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-tang/40 bg-tang-50 px-2.5 py-1.5 text-[11px] text-tang">
+            <p className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-tang/40 bg-tang-50 px-2.5 py-1.5 text-[11px] text-tang-700">
               <AlertTriangle className="h-3.5 w-3.5" /> {rules.label} doesn't show **bold** or * bullets; they'd appear as asterisks.
               <button type="button" className="font-semibold underline" onClick={() => setDraft(socialText(draft))}>
                 turn them into real bold and • bullets
@@ -179,13 +179,13 @@ function PostWorkspace({ piece, campaign, campaignId, canEdit, brand }: { piece:
           {piece.flags.length > 0 ? (
             <ul className="mt-2 space-y-1">
               {piece.flags.map((f) => (
-                <li key={f.message} className="flex items-center gap-1.5 text-xs font-medium text-tang">
+                <li key={f.message} className="flex items-center gap-1.5 text-xs font-medium text-tang-700">
                   <AlertTriangle className="h-3.5 w-3.5" /> {f.message}
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-lime-800 dark:text-lime">
+            <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-lime-800">
               <CheckCircle2 className="h-3.5 w-3.5" /> Matches the brand kit
             </p>
           )}
@@ -329,9 +329,9 @@ function DroppedPost({ piece, brand }: { piece: PieceDetail; brand: string }) {
         <Badge tone="rejected" />
       </div>
       <div className="mt-3 flex items-start gap-3 rounded-2xl border-2 border-bubble/50 bg-bubble-50 p-4">
-        <XCircle className="mt-0.5 h-6 w-6 shrink-0 text-bubble" />
+        <XCircle className="mt-0.5 h-6 w-6 shrink-0 text-bubble-700" />
         <div className="min-w-0 text-sm">
-          <p className="font-display text-lg font-bold text-bubble">This post was dropped</p>
+          <p className="font-display text-lg font-bold text-bubble-700">This post was dropped</p>
           {drop && (
             <>
               <p className="mt-0.5">

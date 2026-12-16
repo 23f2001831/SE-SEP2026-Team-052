@@ -8,11 +8,11 @@ export function DiffView({ before, after }: { before: string; after: string }) {
         p.kind === "same" ? (
           <span key={i}>{p.text}</span>
         ) : p.kind === "add" ? (
-          <ins key={i} className="rounded bg-lime-50 px-0.5 text-lime-800 no-underline dark:text-lime">
+          <ins key={i} className="rounded bg-lime-50 px-0.5 text-lime-800 no-underline">
             {p.text}
           </ins>
         ) : (
-          <del key={i} className="rounded bg-bubble-50 px-0.5 text-bubble">
+          <del key={i} className="rounded bg-bubble-50 px-0.5 text-bubble-700">
             {p.text}
           </del>
         )

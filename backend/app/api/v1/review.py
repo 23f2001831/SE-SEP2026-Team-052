@@ -18,13 +18,14 @@ from __future__ import annotations
 
 from collections import defaultdict
 
-from fastapi import APIRouter, HTTPException
-from sqlalchemy import select
+from fastapi import APIRouter, HTTPException, Response
+from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
 from app.core.deps import DB, Actor, Member, can_edit_campaign, piece_in_workspace
 from app.core.errors import errors
 from app.core.ids import DatabasePathId
+from app.core.paging import BEFORE, DOCUMENTED, NEXT_CURSOR, limit_query, page
 from app.models import (
     EDITABLE_STATUSES,
     AgentStep,
@@ -157,22 +158,27 @@ def _post(db, actor: Actor, post_id: int) -> PostOut:
 
 
 @router.get(
-    "/posts", response_model=list[PostOut], responses=errors(401, 403), openapi_extra={"x-user-stories": ["US8"]},
+    "/posts", response_model=list[PostOut], responses={**errors(401, 403, 422), **DOCUMENTED},
+    openapi_extra={"x-user-stories": ["US8"]},
     summary="Posts on the review board, most recently submitted first",
     description="Posts that are in review, awaiting sign-off, sent back or approved. Dropped posts are listed "
                 "for Managers only (an Approver or Creator asking for ?status=rejected gets an empty list). "
-                "Filter with ?status=.",
+                f"Filter with ?status=. The whole board, or a page with ?limit=; {NEXT_CURSOR} then holds the "
+                "cursor for `before`.",
 )
-def list_posts(actor: Member, db: DB, status: ReviewStatus | None = None):
+def list_posts(actor: Member, db: DB, response: Response, status: ReviewStatus | None = None,
+               limit: int | None = limit_query(None), before: str | None = BEFORE):
     statuses = board_statuses(actor.role)
     query = (
         select(ContentPiece)
         .join(Campaign)
         .where(Campaign.workspace_id == actor.workspace_id,
                ContentPiece.status.in_([s for s in statuses if s == status] if status else statuses))
-        .order_by(ContentPiece.submitted_at.desc().nulls_last(), ContentPiece.id.desc())
     )
-    return posts_out(db, list(db.scalars(_with_details(query))), actor)
+    rows = page(db, _with_details(query), key=func.coalesce(ContentPiece.submitted_at, ContentPiece.created_at),
+                key_of=lambda p: p.submitted_at or p.created_at, id_col=ContentPiece.id, limit=limit, before=before,
+                response=response)
+    return posts_out(db, rows, actor)
 
 
 @router.get(

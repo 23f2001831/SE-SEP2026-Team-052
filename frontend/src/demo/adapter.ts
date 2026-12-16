@@ -1,5 +1,5 @@
 import { AxiosError, AxiosHeaders, type AxiosAdapter, type AxiosResponse, type InternalAxiosRequestConfig } from "axios";
-import { handle, HttpError } from "./server";
+import { handle, HttpError, Paged } from "./server";
 
 const LATENCY_MS = 180;
 
@@ -17,18 +17,20 @@ export const demoAdapter: AxiosAdapter = async (config: InternalAxiosRequestConf
   const token = auth.replace(/^Bearer\s+/i, "");
   const method = (config.method ?? "get").toUpperCase();
 
-  const respond = (status: number, data: unknown): AxiosResponse => ({
+  const respond = (status: number, data: unknown, headers: Record<string, string> = {}): AxiosResponse => ({
     data: structuredClone(data),
     status,
     statusText: String(status),
-    headers: {},
+    headers,
     config,
     request: {},
   });
 
   try {
     const data = handle(method, path, query, body, token);
-    return respond(method === "POST" && path === "/auth/register" ? 201 : 200, data);
+    const status = method === "POST" && path === "/auth/register" ? 201 : 200;
+    if (data instanceof Paged) return respond(status, data.items, data.next ? { "x-next-cursor": data.next } : {});
+    return respond(status, data);
   } catch (e) {
     if (e instanceof HttpError) {
       const res = respond(e.status, { detail: e.detail });

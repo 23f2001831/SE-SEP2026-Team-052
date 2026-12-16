@@ -11,6 +11,7 @@ import { errMsg } from "../../lib/api";
 import { useAuth } from "../../lib/auth-context";
 import { AssignFields } from "./AssignFields";
 import { CHANNELS, campaignKey, updateCampaign, type BriefFields, type CampaignDetail, type Channel, type ManagerFields } from "./api";
+import { toast } from "../../components/Toaster";
 
 const TEXT_FIELDS = ["title", "brief", "objectives", "audience", "offer", "cta"] as const;
 
@@ -56,6 +57,7 @@ export function EditBriefDialog({ campaign, open, onClose }: { campaign: Campaig
     onSuccess: (updated) => {
       qc.setQueryData(campaignKey(campaign.id), updated);
       qc.invalidateQueries({ queryKey: ["campaigns"] }); // the home page's list shows the title
+      toast("Brief saved");
       onClose();
     },
   });
@@ -111,7 +113,7 @@ export function EditBriefDialog({ campaign, open, onClose }: { campaign: Campaig
                   type="button"
                   aria-pressed={on}
                   onClick={() => toggle(ch)}
-                  className={`flex items-center gap-1.5 rounded-full border-2 px-2 py-1 transition ${on ? "border-fg bg-card shadow-pop-sm" : "border-line bg-card/50 opacity-60 hover:opacity-100"}`}
+                  className={`flex items-center gap-1.5 rounded-full border-2 px-2 py-1 transition ${on ? "border-fg bg-card shadow-pop-sm" : "border-dashed border-line bg-card/50 grayscale hover:grayscale-0"}`}
                 >
                   <Badge tone={ch} />
                   {on && <Check className="h-3.5 w-3.5" />}

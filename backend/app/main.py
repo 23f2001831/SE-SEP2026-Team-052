@@ -13,42 +13,40 @@ from sqlalchemy import inspect
 import app.api.v1 as api_v1
 from app.core import openapi
 from app.core.config import settings
+from app.core.hardening import BodySizeLimit, SecurityHeaders
 from app.db import SessionLocal, engine, get_db
-from app.services.publishing import run_due_publications
+from app.services.publishing import run_scheduler
 
 log = logging.getLogger("uvicorn.error")
 
 
-async def _publisher_loop() -> None:
-    while True:
-        try:
-            await asyncio.to_thread(run_due_publications, SessionLocal)
-        except Exception as exc:
-            log.exception("Publisher loop error: %s", exc)
-        await asyncio.sleep(settings.publish_interval_seconds)
-
-
 @asynccontextmanager
 async def lifespan(api: FastAPI):
-    # Tests swap in their own database, so only the real one is checked.
-    task: asyncio.Task | None = None
-    if get_db not in api.dependency_overrides:
-        if "users" not in inspect(engine).get_table_names():
-            log.error("The database has no tables yet. Run `alembic upgrade head` (and `python -m app.seed` "
-                      "for demo data) in the backend folder, then restart.")
-        elif settings.publish_interval_seconds > 0:
-            task = asyncio.create_task(_publisher_loop())
-    try:
-        yield
-    finally:
-        if task is not None:
-            task.cancel()
-            with suppress(asyncio.CancelledError):
-                await task
+    if settings.is_production:
+        for warning in settings.warnings():
+            log.warning("Production setting: %s", warning)
+    # Tests swap in their own database, so only the real one is checked and published from.
+    real_db = get_db not in api.dependency_overrides
+    if real_db and "users" not in inspect(engine).get_table_names():
+        log.error("The database has no tables yet. Run `alembic upgrade head` (and `python -m app.seed` "
+                  "for demo data) in the backend folder, then restart.")
+        real_db = False
+    scheduler = None
+    if real_db and settings.publish_interval_seconds > 0:
+        scheduler = asyncio.create_task(run_scheduler(SessionLocal, settings.publish_interval_seconds))
+    yield
+    if scheduler is not None:
+        scheduler.cancel()
+        with suppress(asyncio.CancelledError):
+            await scheduler
 
 
 app = FastAPI(
     lifespan=lifespan,
+    # Off in production unless DOCS_ENABLED=true; scripts/export_openapi.py still builds the document.
+    docs_url="/docs" if settings.docs_enabled else None,
+    redoc_url="/redoc" if settings.docs_enabled else None,
+    openapi_url="/openapi.json" if settings.docs_enabled else None,
     title="Vibe Studio API",
     version="0.4.0",
     description=(
@@ -68,12 +66,17 @@ app = FastAPI(
     ),
 )
 
+# The last middleware added runs first: CORS wraps everything, so even a 413 from the size limit
+# reaches the browser with CORS headers it can read.
+app.add_middleware(BodySizeLimit)
+app.add_middleware(SecurityHeaders)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE"],
+    allow_headers=["Authorization", "Content-Type", "X-Workspace-Id"],
+    expose_headers=["Retry-After", "X-Next-Cursor"],
 )
 
 # Every module in app/api/v1 that defines `router` is served, in alphabetical

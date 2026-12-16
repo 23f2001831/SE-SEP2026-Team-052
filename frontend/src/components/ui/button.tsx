@@ -20,7 +20,7 @@ const variants: Record<string, string> = {
   ink: "bg-ink text-white hover:bg-black",
   ghost: "text-fg hover:bg-grape/10",
   outline: "border-2 border-line bg-card text-fg hover:border-grape hover:text-grape dark:hover:border-fg dark:hover:text-fg",
-  danger: "bg-bubble text-white hover:brightness-95",
+  danger: "bg-bubble text-ink hover:brightness-95",
 };
 
 export const Button = forwardRef<HTMLButtonElement, Props>(function Button(

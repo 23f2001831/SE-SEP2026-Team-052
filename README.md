@@ -2,7 +2,7 @@
 
 Multi-channel content studio: draft once, remix for every channel, review together, schedule.
 
-This is the **M4 build** (Sprint 2): the frontend runs on the backend API and a real database. It covers sign-in and roles, workspaces, teams and invites, brand kits, Manager-led campaigns and the copilot, generation and editing, review with suggested edits and a Manager's sign-off, scheduling, insights and the platform console. A demo mode runs the same interface with no backend.
+This is the **M5 build**: the frontend runs on the backend API and a real database. It covers sign-in and roles, workspaces, teams and invites, brand kits, Manager-led campaigns and the copilot, generation and editing, review with suggested edits and a Manager's sign-off, scheduling, insights and the platform console. A demo mode runs the same interface with no backend.
 
 ## What's in it
 
@@ -85,7 +85,7 @@ python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 .venv/bin/alembic upgrade head
 .venv/bin/python -m app.seed
-.venv/bin/python -m uvicorn app.main:app --reload --port 8000
+.venv/bin/python -m uvicorn app.main:app --reload --port 8000 --no-server-header
 ```
 
 In a second terminal, start the app:
@@ -118,7 +118,9 @@ While the API runs, open http://localhost:8000/docs. Sign in with `POST /api/v1/
 - **Settings:** every setting has a working default. To change one, copy `backend/.env.example` to `backend/.env`. It covers the database, the token secret and lifetimes, CORS, upload limits and the AI providers. A relative SQLite path is relative to `backend/`, wherever you start the API from.
 - **PostgreSQL:** set `DATABASE_URL=postgresql+psycopg://user:password@localhost:5432/vibe`, then run the same `alembic` and `app.seed` commands.
 - **Start again:** `python -m app.seed --reset` empties every table and seeds again.
-- **Deploying:** set `APP_ENV=production` and a long `SECRET_KEY`. The API then refuses to start with the development secret or a wildcard CORS origin, and the seed refuses to run.
+- **Publishing:** the API publishes each scheduled post when its time comes, checking every `PUBLISH_INTERVAL_SECONDS` (60; `0` turns it off). No social network account can be connected yet, so a published post is recorded in Vibe Studio, with its publish attempt, activity entry and a notification for the campaign's Creator, rather than sent to the network. Several API processes can run it: each post is claimed once.
+- **Long lists:** activity, the audit log and notifications come a page at a time. Campaigns, posts, the review board and the platform's users and workspaces do too when asked with `?limit=`. The `X-Next-Cursor` response header is the `before` value for the next page.
+- **Deploying:** set `APP_ENV=production` and a long `SECRET_KEY`. The API then refuses to start with the development secret or a wildcard CORS origin, and the seed refuses to run. Swagger, ReDoc and `/openapi.json` are switched off unless `DOCS_ENABLED=true`, and responses add `Strict-Transport-Security`. Behind a reverse proxy, start uvicorn with `--proxy-headers` so the sign-in and sign-up limits count each visitor's own address.
 
 ## How a post gets approved
 

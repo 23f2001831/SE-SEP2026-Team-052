@@ -1,25 +1,21 @@
+import { Suspense } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { Login } from "./routes/Login";
 import { Register } from "./routes/Register";
 import { Join } from "./routes/Join";
-import { Dashboard } from "./routes/Dashboard";
 import { Landing } from "./routes/Landing";
-import { Review } from "./routes/Review";
-import { Calendar } from "./routes/Calendar";
-import { Insights } from "./routes/Insights";
-import { Team } from "./routes/Team";
-import { Admin } from "./routes/Admin";
-import { Integrations } from "./routes/Integrations";
-import { Studio } from "./routes/Studio";
-import { NewCampaign } from "./routes/NewCampaign";
-import { PlatformConsole } from "./features/platform/Console";
+import { Admin, Calendar, Dashboard, Insights, Integrations, NewCampaign, PlatformConsole, Review, Studio, Team } from "./routes/pages";
 import { RequireAuth } from "./routes/guards";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { LoadingBar } from "./components/LoadingBar";
+import { Toaster } from "./components/Toaster";
 
 export function App() {
   return (
     <BrowserRouter>
+      <LoadingBar />
       <PageRoutes />
+      <Toaster />
     </BrowserRouter>
   );
 }
@@ -32,6 +28,8 @@ function PageRoutes() {
   const location = useLocation();
   return (
     <ErrorBoundary resetKey={location.pathname}>
+      {/* Only the first visit to a page waits for its code; the loading bar shows meanwhile. */}
+      <Suspense fallback={<LoadingBar loading />}>
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
@@ -50,6 +48,7 @@ function PageRoutes() {
         <Route path="/platform/:section" element={<RequireAuth platform><PlatformConsole /></RequireAuth>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </Suspense>
     </ErrorBoundary>
   );
 }

@@ -45,7 +45,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy.orm import Session, sessionmaker  # noqa: E402
 from sqlalchemy.pool import StaticPool  # noqa: E402
 
-from app.core.rate_limit import login_failures  # noqa: E402
+from app.core.rate_limit import LIMITERS  # noqa: E402
 from app.core.security import create_access_token  # noqa: E402
 from app.db import get_db, make_engine  # noqa: E402
 from app.main import app  # noqa: E402
@@ -114,10 +114,12 @@ def auth(refs):
 
 
 @pytest.fixture(autouse=True)
-def _fresh_login_limiter():
-    login_failures.clear()
+def _fresh_limiters():
+    for limiter in LIMITERS:
+        limiter.clear()
     yield
-    login_failures.clear()
+    for limiter in LIMITERS:
+        limiter.clear()
 
 
 # ---------- recording requests for the test-case table ----------

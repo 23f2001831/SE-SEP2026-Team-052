@@ -44,7 +44,7 @@ export function BriefStrip({ campaign: c }: { campaign: CampaignDetail }) {
         </p>
       )}
       {c.can_edit && c.brief_check && !c.brief_check.ready && (
-        <p className="mt-2 rounded-2xl bg-tang-50 px-3 py-1.5 text-xs font-medium text-tang">
+        <p className="mt-2 rounded-2xl bg-tang-50 px-3 py-1.5 text-xs font-medium text-tang-700">
           Before generating: {c.brief_check.messages.filter((m) => m.startsWith("Add ")).join(" ")}
         </p>
       )}

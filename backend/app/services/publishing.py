@@ -1,10 +1,17 @@
-"""Publishing posts to connected social integrations and running due scheduled posts."""
+"""Publishing posts to connected social integrations and running due scheduled posts.
+
+When a scheduled post's time comes, the scheduler publishes it to its target platforms
+(or records it via the built-in studio simulator if no external endpoint is configured).
+Each post is claimed with a conditional update so two API processes never publish the same post twice.
+"""
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import logging
 from dataclasses import dataclass
+from datetime import datetime
 
 import httpx2
 from sqlalchemy import select, update
@@ -17,6 +24,14 @@ from app.services import image_gen, notify
 from app.services.audit import record
 
 log = logging.getLogger("uvicorn.error")
+
+PUBLISHER = "vibe studio"
+# Audit verbs recorded by the scheduler, which has no user; feeds name it "scheduler".
+SCHEDULER_VERBS = ("published", "failed to publish", "scheduler published", "publish failed")
+RECORDED = "recorded as published in Vibe Studio; no social network account is connected"
+
+# When the scheduler last looked for due posts in this process (the platform's health page shows it).
+last_run: datetime | None = None
 
 
 @dataclass
@@ -179,6 +194,7 @@ def publish_piece(
 
 def run_due_publications(session_factory) -> int:
     """Publish every scheduled piece whose scheduled_at <= now. Safe against duplicate claims."""
+    global last_run
     now = utcnow()
     with session_factory() as db:
         due_ids = list(db.scalars(
@@ -217,4 +233,61 @@ def run_due_publications(session_factory) -> int:
             except Exception as exc:
                 log.exception("Failed publishing scheduled piece %s: %s", pid, exc)
                 db.rollback()
+    last_run = now
     return published_count
+
+
+def _send(piece: ContentPiece) -> tuple[bool, str]:
+    """Hand the post to its channel. Without a connected account there is nothing to call."""
+    return True, RECORDED
+
+
+def publish_due(db: Session, now: datetime | None = None, limit: int = 50) -> int:
+    """Publish up to ``limit`` posts whose time has come, oldest first. Returns how many were handled."""
+    global last_run
+    now = now or utcnow()
+    due = db.scalars(
+        select(ContentPiece)
+        .where(ContentPiece.status == "scheduled", ContentPiece.scheduled_at <= now)
+        .order_by(ContentPiece.scheduled_at, ContentPiece.id).limit(limit)
+        .options(selectinload(ContentPiece.campaign), selectinload(ContentPiece.current_version))
+    ).all()
+    handled = 0
+    for piece in due:
+        try:
+            ok, response = _send(piece)
+        except Exception as exc:  # a channel error fails this post, not the whole run
+            ok, response = False, f"failed: {exc}"[:500]
+        status = "published" if ok else "failed"
+        claimed = db.execute(
+            update(ContentPiece).where(ContentPiece.id == piece.id, ContentPiece.status == "scheduled")
+            .values(status=status)
+        ).rowcount
+        if not claimed:  # another process published it first
+            continue
+        db.add(PublishAttempt(piece_id=piece.id, publisher=PUBLISHER, success=ok, response=response, attempted_at=now))
+        body = piece.current_version.body if piece.current_version else ""
+        record(db, None, "published" if ok else "failed to publish", workspace_id=piece.campaign.workspace_id,
+               piece=piece, version=piece.current_version, target=preview(body), from_status="scheduled",
+               to_status=status)
+        text = f"Your {notify.post_name(piece)} was published" if ok else f"Your {notify.post_name(piece)} failed to publish"
+        notify.send(db, [piece.campaign.owner_id], text, notify.post_link(piece))
+        handled += 1
+    db.commit()
+    last_run = now
+    return handled
+
+
+async def run_scheduler(session_factory, interval: int) -> None:
+    """Publish due posts every ``interval`` seconds until the API stops."""
+    def tick() -> None:
+        count = run_due_publications(session_factory)
+        if count:
+            log.info("Scheduler: handled %d due post(s)", count)
+
+    while True:
+        try:
+            await asyncio.to_thread(tick)
+        except Exception:
+            log.exception("Scheduler run failed; trying again next interval")
+        await asyncio.sleep(interval)

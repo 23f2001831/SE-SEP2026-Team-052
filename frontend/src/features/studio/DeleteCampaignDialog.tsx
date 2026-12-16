@@ -6,6 +6,7 @@ import { Dialog } from "../../components/ui/dialog";
 import { ErrorNote } from "../../components/ui/error";
 import { errMsg } from "../../lib/api";
 import { deleteCampaign, type CampaignDetail } from "./api";
+import { toast } from "../../components/Toaster";
 
 /**
  * Ask before deleting a campaign and its posts. The API refuses (409) once a post is
@@ -19,6 +20,7 @@ export function DeleteCampaignDialog({ campaign, open, onClose }: { campaign: Ca
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["campaigns"] });
       qc.invalidateQueries({ queryKey: ["content"] });
+      toast("Campaign deleted");
       nav("/dashboard");
     },
   });

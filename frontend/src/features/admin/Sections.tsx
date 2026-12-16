@@ -63,10 +63,13 @@ export function WorkspaceSection({ value, onChange, readOnly }: { value: Workspa
       </motion.div>
       <motion.div variants={fadeUp}>
         <p className="mb-1.5 text-sm font-semibold">plan</p>
-        <TiltCard className="glass-strong inline-flex items-center gap-2 rounded-2xl px-4 py-2">
-          <Crown className="h-4 w-4 text-tang" />
-          <span className="font-display font-bold">{value.plan}</span>
-          <Badge tone="approved">active</Badge>
+        <TiltCard className="glass-strong inline-block rounded-2xl px-4 py-2">
+          {/* TiltCard wraps its children in its own div, so the row's flex goes here. */}
+          <span className="flex items-center gap-2">
+            <Crown className="h-4 w-4 text-tang-700" />
+            <span className="font-display font-bold">{value.plan}</span>
+            <Badge tone="approved">active</Badge>
+          </span>
         </TiltCard>
       </motion.div>
     </motion.div>
