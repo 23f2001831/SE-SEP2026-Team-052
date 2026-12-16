@@ -52,7 +52,7 @@ export function ChannelPreview({ channel, body, brand }: { channel: Channel; bod
     <p className="mt-2 whitespace-pre-wrap text-sm">
       {shown.split(/(#\w+)/g).map((part, i) =>
         part.startsWith("#") ? (
-          <span key={i} className="font-semibold text-sky-700 dark:text-sky">
+          <span key={i} className="font-semibold text-sky-700">
             {part}
           </span>
         ) : (

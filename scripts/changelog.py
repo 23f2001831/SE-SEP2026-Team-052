@@ -42,7 +42,7 @@ IST = timezone(timedelta(hours=5, minutes=30))  # dates are recorded in Indian t
 HEADER = "| Commit | Branch | Author | Reviewers | PR | Message |\n|---|---|---|---|---|---|"
 ROW_RE = re.compile(r"^\| `([0-9a-f]{7,40})` \| `([^`]+)` \| (.*?) \| (.*?) \| (.*?) \| (.*) \|$")
 DATE_RE = re.compile(r"^### (\d{4}-\d{2}-\d{2})$")
-BOTS = {"github-actions", "copilot", "copilot-pull-request-reviewer", "dependabot"}
+BOTS = {"github-actions", "copilot", "copilot-pull-request-reviewer", "dependabot", "vercel"}
 SEP = "\x1f"
 
 

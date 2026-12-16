@@ -20,6 +20,13 @@
   --bubble-50: 255 234 243;
   --tang-50: 255 241 230;
   --sky-50: 230 247 255;
+  /* Text on the pale tints (-50), on cards and on the page: at least 4.5:1 in both themes. */
+  --tang-700: 180 73 0;
+  --bubble-700: 190 24 93;
+  --sky-700: 3 105 161;
+  --lime-800: 63 98 18;
+  --facebook: 17 82 190;
+  --linkedin: 10 102 194;
 }
 
 .dark {
@@ -33,7 +40,7 @@
   --pop: 82 82 91;
   --ink: 18 18 20;
   /* No purple in dark mode: the grape accent becomes cobalt. */
-  --grape: 47 107 255;
+  --grape: 44 102 250;
   --grape-50: 22 30 48;
   --grape-100: 176 198 255;
   --grape-600: 37 90 230;
@@ -42,6 +49,12 @@
   --bubble-50: 50 24 36;
   --tang-50: 50 32 20;
   --sky-50: 18 36 48;
+  --tang-700: 255 170 115;
+  --bubble-700: 255 145 192;
+  --sky-700: 125 211 252;
+  --lime-800: 200 242 58;
+  --facebook: 125 170 255;
+  --linkedin: 125 211 252;
 }
 
 html, body, #root {

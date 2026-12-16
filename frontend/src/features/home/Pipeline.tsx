@@ -3,13 +3,14 @@ import { Badge } from "../../components/ui/badge";
 import { fadeUp, stagger } from "../../lib/motion";
 import type { Piece } from "../../lib/api";
 
-const ORDER = ["draft", "in_review", "changes_requested", "rejected", "approved", "scheduled", "published"];
+const ORDER = ["draft", "in_review", "awaiting_signoff", "changes_requested", "approved", "scheduled", "published", "rejected"];
 
-/** Where every post in the workspace sits in the workflow. */
+/** Where every post in the workspace sits in the workflow; posts that failed to publish show only when there are some. */
 export function Pipeline({ pieces }: { pieces: Piece[] }) {
+  const stages = pieces.some((p) => p.status === "failed") ? [...ORDER, "failed"] : ORDER;
   return (
-    <motion.div variants={stagger} initial="hidden" animate="show" className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
-      {ORDER.map((s) => (
+    <motion.div variants={stagger} initial="hidden" animate="show" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      {stages.map((s) => (
         <motion.div key={s} variants={fadeUp} className="glass rounded-2xl p-3">
           <p className="font-display text-2xl font-bold tabular-nums">{pieces.filter((p) => p.status === s).length}</p>
           <Badge tone={s} />

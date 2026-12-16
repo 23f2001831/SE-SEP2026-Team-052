@@ -11,12 +11,14 @@ from datetime import timedelta
 
 from fastapi import APIRouter, HTTPException, Response
 from sqlalchemy import func, select, update
+from sqlalchemy.orm import selectinload
 
 from app.api.v1.auth import _issue as issue_tokens
 from app.core.config import settings
 from app.core.deps import DB, Actor, Member, require_roles
 from app.core.errors import errors
 from app.core.ids import DatabasePathId
+from app.core.paging import BEFORE, DOCUMENTED, NEXT_CURSOR, limit_query, page
 from app.core.passwords import hash_password, verify_password
 from app.core.rate_limit import login_failures
 from app.core.security import hash_token, new_secret_token
@@ -33,6 +35,7 @@ from app.schemas.team import (
     RoleIn,
 )
 from app.services.audit import record
+from app.services.publishing import SCHEDULER_VERBS
 
 router = APIRouter(prefix="/api/v1/team", tags=["team"])
 
@@ -171,16 +174,18 @@ def overview(actor: Member, db: DB):
 
 
 @router.get(
-    "/activity", response_model=list[ActivityOut], responses=errors(401, 403), openapi_extra=US10_11,
-    summary="The workspace's 12 most recent recorded actions, newest first",
+    "/activity", response_model=list[ActivityOut], responses={**errors(401, 403, 422), **DOCUMENTED},
+    openapi_extra=US10_11, summary="The workspace's recorded actions, newest first, a page at a time",
+    description=f"12 at a time by default; while there are older ones, {NEXT_CURSOR} holds the cursor for `before`.",
 )
-def activity(actor: Member, db: DB):
-    rows = db.scalars(
-        select(AuditLog).where(AuditLog.workspace_id == actor.workspace_id)
-        .order_by(AuditLog.created_at.desc(), AuditLog.id.desc()).limit(12)
-    )
+def activity(actor: Member, db: DB, response: Response, limit: int = limit_query(12), before: str | None = BEFORE):
+    rows = page(db, select(AuditLog).where(AuditLog.workspace_id == actor.workspace_id)
+                .options(selectinload(AuditLog.actor)),
+                key=AuditLog.created_at, key_of=lambda r: r.created_at, id_col=AuditLog.id, limit=limit,
+                before=before, response=response)
     return [
-        ActivityOut(id=row.id, actor=row.actor.email if row.actor else "", verb=row.verb, target=row.target,
+        ActivityOut(id=row.id, actor=row.actor.email if row.actor else
+                    "scheduler" if row.verb in SCHEDULER_VERBS else "", verb=row.verb, target=row.target,
                     piece_id=row.piece_id, campaign_id=row.campaign_id, channel=row.channel, at=row.created_at)
         for row in rows
     ]

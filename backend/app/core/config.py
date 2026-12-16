@@ -96,6 +96,9 @@ class Settings:
     cors_origins: list[str]
     upload_dir: Path
     max_logo_bytes: int
+    max_request_bytes: int
+    docs_enabled: bool
+    publish_interval_seconds: int
     llm_providers: list[str]
     llm_timeout_seconds: int
     provider_keys: dict[str, str] = field(default_factory=dict)
@@ -118,11 +121,21 @@ class Settings:
             found.append("CORS_ORIGINS allows every origin")
         return found
 
+    def warnings(self) -> list[str]:
+        """Settings that work in production but are probably not what was meant."""
+        found = []
+        if self.database_url.startswith("sqlite"):
+            found.append("DATABASE_URL is SQLite; use PostgreSQL when more than one person uses the app")
+        if not any(self.provider_keys.values()):
+            found.append("no AI provider key is set, so every answer comes from the offline writer")
+        return found
+
 
 def load_settings() -> Settings:
     _load_dotenv(BACKEND_DIR / ".env")
+    app_env = _str("APP_ENV", "development").lower()
     settings = Settings(
-        app_env=_str("APP_ENV", "development").lower(),
+        app_env=app_env,
         database_url=_anchored(database_url(_str("DATABASE_URL", f"sqlite:///{BACKEND_DIR / 'vibe.db'}"))),
         secret_key=_str("SECRET_KEY", DEV_SECRET),
         access_token_minutes=_int("ACCESS_TOKEN_MINUTES", 30),
@@ -132,6 +145,12 @@ def load_settings() -> Settings:
                                             "http://127.0.0.1:8000"),
         upload_dir=BACKEND_DIR / _str("UPLOAD_DIR", "uploads"),
         max_logo_bytes=_int("MAX_LOGO_BYTES", 2 * 1024 * 1024),
+        # Any other request body (JSON); uploads get the logo limit plus room for the form fields.
+        max_request_bytes=_int("MAX_REQUEST_BYTES", 1024 * 1024),
+        # /docs, /redoc and /openapi.json: on for local work, off in production unless DOCS_ENABLED=true.
+        docs_enabled=_str("DOCS_ENABLED", "false" if app_env == "production" else "true").lower() == "true",
+        # How often the scheduler publishes posts whose time has come; 0 turns it off.
+        publish_interval_seconds=_int("PUBLISH_INTERVAL_SECONDS", 60),
         # Tried in this order; providers without an API key are skipped, and
         # "fake" (offline, deterministic) always answers last.
         llm_providers=_list("LLM_PROVIDERS", "openrouter,groq,gemini"),

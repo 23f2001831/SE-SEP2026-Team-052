@@ -148,11 +148,11 @@ TAGS: list[dict[str, str]] = [
     {"name": "generation", "description": "Writing posts: the core message, three options per channel, then select, "
                                           "edit, refine, regenerate, apply a reviewer's suggested edit, and send for "
                                           "review (US2, US4 to US8). Calls the GenAI APIs in x-integrated-apis."},
-    {"name": "calendar", "description": "Scheduled and published posts, and scheduling approved ones. The notable "
-                                        "dates are sample data for the demo workspace."},
-    {"name": "insights", "description": "Output and review figures from the database; reach is estimated until "
-                                        "publishing reports real numbers (M5). Supports the product rather than one "
-                                        "M1 user story (x-supporting)."},
+    {"name": "calendar", "description": "Scheduled and published posts; scheduling, moving and unscheduling approved "
+                                        "ones; and the workspace's own dates (holidays, festivals, drops, team days)."},
+    {"name": "insights", "description": "Output, review and publishing figures from the database. Reach needs a "
+                                        "connected social network account, so it isn't reported. Supports the "
+                                        "product rather than one M1 user story (x-supporting)."},
     {"name": "notifications", "description": "Posts sent to you for review or sign-off, campaigns assigned to you, "
                                              "and decisions, comments and suggested edits on yours (US8, US9)."},
     {"name": "platform", "description": "The platform admin's console: accounts, workspaces, quotas, the audit log "
@@ -171,7 +171,8 @@ def _document_common_errors(schema: dict) -> None:
     """Document the 400 and 422 bodies FastAPI itself can send.
 
     FastAPI answers 400 when a request body's bytes can't be decoded at all (invalid UTF-8, a broken
-    multipart upload), and 422 for JSON that doesn't parse or doesn't match the model. A route can also
+    multipart upload), and 422 for JSON that doesn't parse or doesn't match the model. A body over the size
+    limit gets 413. A route can also
     send its own 422 with an ErrorOut sentence, so every 422 is documented as one shape or the other.
     """
     components = schema.get("components", {}).get("schemas", {})
@@ -186,8 +187,10 @@ def _document_common_errors(schema: dict) -> None:
                 continue
             responses = operation.setdefault("responses", {})
             if "requestBody" in operation:
-                responses.setdefault("400", {"description": ERROR_MEANINGS[400],
-                                             "content": {"application/json": {"schema": error_ref.copy()}}})
+                # 413 comes from app.core.hardening when a body is over the size limit.
+                for code in ("400", "413"):
+                    responses.setdefault(code, {"description": ERROR_MEANINGS[int(code)],
+                                                "content": {"application/json": {"schema": error_ref.copy()}}})
 
             json_422 = responses.get("422", {}).get("content", {}).get("application/json")
             if not json_422:

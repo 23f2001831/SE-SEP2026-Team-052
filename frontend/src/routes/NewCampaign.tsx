@@ -13,6 +13,7 @@ import { useAuth } from "../lib/auth-context";
 import { CAN_CREATE } from "../lib/roles";
 import { AssignFields } from "../features/studio/AssignFields";
 import { CHANNELS, createCampaign, listBrandKits, type Channel } from "../features/studio/api";
+import { toast } from "../components/Toaster";
 
 export function NewCampaign() {
   const { user } = useAuth();
@@ -38,6 +39,7 @@ export function NewCampaign() {
       }),
     onSuccess: (c) => {
       qc.invalidateQueries({ queryKey: ["campaigns"] });
+      toast("Campaign created");
       nav(`/campaigns/${c.id}`);
     },
   });
@@ -108,7 +110,7 @@ export function NewCampaign() {
                   type="button"
                   aria-pressed={on}
                   onClick={() => toggle(ch)}
-                  className={`flex items-center gap-1.5 rounded-full border-2 px-2 py-1 transition ${on ? "border-fg bg-card shadow-pop-sm" : "border-line bg-card/50 opacity-60 hover:opacity-100"}`}
+                  className={`flex items-center gap-1.5 rounded-full border-2 px-2 py-1 transition ${on ? "border-fg bg-card shadow-pop-sm" : "border-dashed border-line bg-card/50 grayscale hover:grayscale-0"}`}
                 >
                   <Badge tone={ch} />
                   {on && <Check className="h-3.5 w-3.5" />}

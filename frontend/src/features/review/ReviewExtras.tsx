@@ -10,6 +10,7 @@ import { DiffView } from "../studio/DiffView";
 import { VersionHistory } from "../studio/VersionHistory";
 import { commentOnPost, type ReviewPost } from "./api";
 import { handle } from "../../lib/handle";
+import { toast } from "../../components/Toaster";
 
 
 /** Always visible on a card: brand-kit warnings and what changed since the last decision. */
@@ -24,7 +25,7 @@ export function ReviewSignals({ post }: { post: ReviewPost }) {
       {post.flags && post.flags.length > 0 && (
         <ul className="space-y-1">
           {post.flags.map((f) => (
-            <li key={f.message} className="flex items-center gap-1.5 text-xs font-medium text-tang">
+            <li key={f.message} className="flex items-center gap-1.5 text-xs font-medium text-tang-700">
               <AlertTriangle className="h-3.5 w-3.5 shrink-0" /> {f.message}
             </li>
           ))}
@@ -32,7 +33,7 @@ export function ReviewSignals({ post }: { post: ReviewPost }) {
       )}
       {changedSince && (
         <div className="rounded-2xl border border-sky/40 bg-sky-50 p-3">
-          <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-sky-700 dark:text-sky">
+          <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-sky-700">
             <GitCompare className="h-3.5 w-3.5" /> changed since v{last.version}, which got “{last.reason}”
           </p>
           <DiffView before={reviewedBody!} after={post.body} />
@@ -51,6 +52,7 @@ export function ReviewThread({ post }: { post: ReviewPost }) {
     onSuccess: () => {
       setText("");
       qc.invalidateQueries({ queryKey: ["review"] });
+      toast("Comment added");
     },
   });
   const versions = post.versions ?? [];

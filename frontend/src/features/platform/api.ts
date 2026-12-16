@@ -44,14 +44,14 @@ export interface Health {
   sample: boolean;
 }
 
+/** Rows per page in the console tables; each has "load more" for the rest. */
+export const PAGE = { users: 50, workspaces: 50, audit: 40 };
+
 export const getOverview = async () => (await api.get<PlatformOverview>("/platform/overview")).data;
-export const listUsers = async () => (await api.get<PlatformUser[]>("/platform/users")).data;
 export const setUserStatus = async (id: string, status: "active" | "suspended") =>
   (await api.post<PlatformUser>(`/platform/users/${id}/status`, { status })).data;
-export const listWorkspaces = async () => (await api.get<PlatformWorkspace[]>("/platform/workspaces")).data;
 export const updateWorkspace = async (id: string, body: { status?: string; generation_quota?: number }) =>
   (await api.patch<PlatformWorkspace>(`/platform/workspaces/${id}`, body)).data;
-export const listAudit = async () => (await api.get<AuditRow[]>("/platform/audit")).data;
 export const getHealth = async () => (await api.get<Health>("/platform/health")).data;
 
 /** Builds a CSV in the browser and hands it to the viewer as a download. */

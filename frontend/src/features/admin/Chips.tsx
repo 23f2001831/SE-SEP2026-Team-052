@@ -20,7 +20,7 @@ export function Chips({
   tone?: "grape" | "bubble";
 }) {
   const [draft, setDraft] = useState("");
-  const cls = tone === "bubble" ? "bg-bubble-50 text-bubble border-bubble/40" : "bg-grape-50 text-grape-700 border-grape/30 dark:text-grape-100";
+  const cls = tone === "bubble" ? "bg-bubble-50 text-bubble-700 border-bubble/40" : "bg-grape-50 text-grape-700 border-grape/30 dark:text-grape-100";
   const add = () => {
     const v = draft.trim();
     if (v && !values.includes(v)) onChange([...values, v]);

@@ -8,12 +8,14 @@ import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Empty } from "../components/ui/empty";
 import { ErrorNote } from "../components/ui/error";
+import { LoadMore } from "../components/ui/load-more";
 import { Skeleton } from "../components/ui/skeleton";
 import { errMsg } from "../lib/api";
+import { usePaged } from "../lib/paging";
 import { useAuth } from "../lib/auth-context";
 import { fadeUp, spring, stagger } from "../lib/motion";
 import { MANAGEABLE, roleLabel } from "../lib/roles";
-import { getOverview, listActivity, listInvites, listMembers } from "../features/team/api";
+import { ACTIVITY_PAGE, getOverview, listInvites, listMembers, type Activity } from "../features/team/api";
 import { MemberCard } from "../features/team/MemberCard";
 import { InviteDialog } from "../features/team/InviteDialog";
 import { ActivityFeed } from "../features/team/ActivityFeed";
@@ -24,7 +26,7 @@ export function Team() {
   const members = useQuery({ queryKey: ["team", "members"], queryFn: listMembers });
   const overview = useQuery({ queryKey: ["team", "overview"], queryFn: getOverview });
   const invites = useQuery({ queryKey: ["team", "invites"], queryFn: listInvites });
-  const activity = useQuery({ queryKey: ["team", "activity"], queryFn: listActivity });
+  const activity = usePaged<Activity>(["team", "activity"], "/team/activity", ACTIVITY_PAGE);
   const canInvite = MANAGEABLE[user?.role || ""] || [];
   const ov = overview.data;
 
@@ -115,8 +117,10 @@ export function Team() {
           <h2 className="mb-3 flex items-center gap-2 font-display text-xl font-bold">
             <ActivityIcon className="h-5 w-5" /> Recent activity
           </h2>
-          {activity.error && <ErrorNote message={errMsg(activity.error)} />}
-          {activity.data && <ActivityFeed items={activity.data} />}
+          {activity.isError && !activity.data && <ErrorNote message={errMsg(activity.error)} />}
+          {activity.data && <ActivityFeed items={activity.items} />}
+          {activity.data && activity.items.length === 0 && <p className="text-sm text-muted">Nothing has happened here yet.</p>}
+          <LoadMore query={activity} label="older activity" />
         </section>
       </div>
 

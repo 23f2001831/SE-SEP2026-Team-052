@@ -6,6 +6,7 @@ import { errMsg } from "../../lib/api";
 import { handle } from "../../lib/handle";
 import { DiffView } from "../studio/DiffView";
 import { applySuggestion } from "./api";
+import { toast } from "../../components/Toaster";
 
 interface SuggestionComment {
   id: string;
@@ -26,6 +27,7 @@ export function Suggestions({ postId, body, comments, canApply }: { postId: stri
     mutationFn: (commentId: string) => applySuggestion(postId, commentId),
     onSuccess: () => {
       for (const key of ["campaign", "review", "content", "notifications"]) qc.invalidateQueries({ queryKey: [key] });
+      toast("Suggestion applied · saved as a new version");
     },
   });
   const suggested = comments.filter((c) => c.suggestion);
