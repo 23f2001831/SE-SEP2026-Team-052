@@ -26,6 +26,7 @@ import re
 
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.models import Campaign
 from app.services import campaign_context, formatting
 from app.services.brand_check import CHANNEL_LIMITS
@@ -136,8 +137,9 @@ def _ask_json(db: Session, llm: LLMRouter, campaign: Campaign, ask: str, *, purp
     """Ask the model and read the JSON object in its answer. None if only the offline model answered or no JSON."""
     context = campaign_context.build(campaign).text
     messages = [Message("system", SYSTEM_PROMPT.format(context=context)), Message("user", ask)]
+    # Drafts are the writer's job, so ask the writer's providers first (a slow one last), like "write with AI".
     reply = llm.complete(db, campaign.workspace, messages, purpose=purpose, campaign_id=campaign.id,
-                         max_tokens=max_tokens)
+                         max_tokens=max_tokens, prefer=settings.writer_providers)
     if reply.provider == "fake":
         note_offline(db, OFFLINE_NOTICE)
         return None  # the offline model chats; it doesn't write JSON, so the offline writer takes over
