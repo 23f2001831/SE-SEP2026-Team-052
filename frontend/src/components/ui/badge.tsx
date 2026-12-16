@@ -42,6 +42,11 @@ const tones: Record<string, { cls: string; icon?: LucideIcon; label?: string }> 
   failed: { cls: "bg-bubble-50 text-bubble-700 border-bubble/40", icon: AlertOctagon },
 };
 
+/** The words a badge shows for a status or channel ("sent back", "awaiting sign-off"). */
+export function statusLabel(tone: string): string {
+  return tones[tone]?.label ?? tone.replace(/_/g, " ");
+}
+
 export function channelIcon(channel: string): LucideIcon {
   return tones[channel]?.icon || FileText;
 }

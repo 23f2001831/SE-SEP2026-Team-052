@@ -10,14 +10,14 @@ import { ErrorNote } from "../components/ui/error";
 import { errMsg, listCampaigns, listContent } from "../lib/api";
 import { useAuth } from "../lib/auth-context";
 import { CAN_CREATE } from "../lib/roles";
-import { ago } from "../lib/time";
+import { ago, waited } from "../lib/time";
 import { listReviewPosts, type ReviewPost } from "../features/review/api";
 import { getWorkspace } from "../features/home/api";
 import { Section } from "../features/home/Section";
 import { CampaignGrid } from "../features/home/CampaignGrid";
-import { QueueList, WaitingNote } from "../features/home/QueueList";
+import { QueueList } from "../features/home/QueueList";
+import { PostCard } from "../features/review/PostCard";
 import { Pipeline, QuotaBar } from "../features/home/Pipeline";
-import { handle } from "../lib/handle";
 
 
 export function Dashboard() {
@@ -57,19 +57,29 @@ function WorkspaceHome() {
       </Button>
     </Link>
   );
+  // What's waiting is the main thing on a reviewer's home: real cards, oldest first, each opening the post.
   const queue = (
-    <Section title="Waiting for review" icon={Inbox} action={<Link to="/review" className="text-xs font-semibold text-muted hover:text-fg">open review board →</Link>}>
+    <Section
+      title={waiting.length ? `${waiting.length} waiting for you` : "Waiting for review"}
+      icon={Inbox}
+      action={<Link to="/review" className="text-xs font-semibold text-muted hover:text-fg">open review board →</Link>}
+    >
       {waiting.length ? (
-        <QueueList
-          posts={waiting.slice(0, 5)}
-          to={() => "/review"}
-          note={(p) => (
-            <span className="flex flex-col items-end gap-1">
-              {role === "manager" && <Badge tone={p.status} />}
-              <WaitingNote post={p} />
-            </span>
-          )}
-        />
+        <>
+          <div className="grid gap-4 md:grid-cols-2">
+            {waiting.slice(0, 6).map((p, i) => (
+              <div key={p.id} className="relative">
+                {i === 0 && waiting.length > 1 && (
+                  <span className="absolute -top-2 right-4 z-10 rounded-full bg-tang px-2 py-0.5 text-[10px] font-bold text-white">
+                    oldest · waiting {waited(p.submitted_at)}
+                  </span>
+                )}
+                <PostCard post={p} />
+              </div>
+            ))}
+          </div>
+          {waiting.length > 6 && <p className="mt-2 text-xs text-muted">and {waiting.length - 6} more on the review board</p>}
+        </>
       ) : (
         <p className="glass rounded-2xl p-4 text-sm text-muted">Nothing waiting. Every post has a decision.</p>
       )}
@@ -116,29 +126,29 @@ function WorkspaceHome() {
         {role === "approver" && (
           <>
             {queue}
-            <Section title="Your recent decisions" icon={History}>
+            {/* Done work: kept small and quiet under the queue */}
+            <section aria-label="Your recent decisions">
+              <h2 className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-muted">
+                <History className="h-3.5 w-3.5" /> Your recent decisions
+              </h2>
               {decided.length ? (
-                <ul className="space-y-2">
+                <ul className="divide-y divide-line text-xs">
                   {decided.map(({ p, h }) => (
-                    <li key={p.id + h.at} className="glass-strong flex items-center justify-between gap-3 rounded-2xl p-3 text-sm">
-                      <span className="min-w-0">
-                        <span className="flex items-center gap-1.5">
-                          <Badge tone={h.status} />
-                          <span className="truncate font-semibold">{p.campaign_title}</span>
-                          <Badge tone={p.channel} />
-                        </span>
-                        <span className="mt-1 block truncate italic text-muted">“{h.reason}”</span>
-                      </span>
-                      <span className="shrink-0 text-xs text-muted">
-                        {handle(p.author)} · {ago(h.at)}
-                      </span>
+                    <li key={p.id + h.at}>
+                      <Link to={`/posts/${p.id}`} className="flex items-center gap-2 py-1.5 text-muted hover:text-fg">
+                        <Badge tone={h.status} />
+                        <span className="shrink-0 font-semibold text-fg/80">{p.campaign_title}</span>
+                        <span className="capitalize">{p.channel}</span>
+                        <span className="min-w-0 flex-1 truncate italic">“{h.reason}”</span>
+                        <span className="shrink-0">{ago(h.at)}</span>
+                      </Link>
                     </li>
                   ))}
                 </ul>
               ) : (
-                <p className="glass rounded-2xl p-4 text-sm text-muted">No decisions yet.</p>
+                <p className="text-xs text-muted">No decisions yet.</p>
               )}
-            </Section>
+            </section>
           </>
         )}
 

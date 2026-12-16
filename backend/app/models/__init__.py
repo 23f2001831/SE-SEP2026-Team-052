@@ -10,6 +10,7 @@ from app.models.content import (
     EVENT_KINDS,
     AgentStep,
     CalendarEvent,
+    PostImage,
     Campaign,
     ChatMessage,
     ContentPiece,
@@ -21,6 +22,7 @@ from app.models.identity import WORKSPACE_ROLES, Invite, Membership, RefreshToke
 
 __all__ = [
     "AgentStep",
+    "PostImage",
     "AuditLog",
     "Base",
     "BrandCorrection",

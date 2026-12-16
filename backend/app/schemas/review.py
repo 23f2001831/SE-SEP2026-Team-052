@@ -135,6 +135,24 @@ class ScorecardOut(BaseModel):
     notes: str = Field(default="", description="Caveats, e.g. that only the code checks ran")
 
 
+class ImageOut(BaseModel):
+    """One image made for a post. Its file is at `url`, readable by anyone in the workspace."""
+
+    id: int
+    number: int = Field(description="1, 2, 3, ... within the post")
+    kind: Literal["ai", "gradient", "template"] = Field(description="Made by an AI model, or drawn in the browser")
+    prompt: str = Field(description="AI only: the whole prompt the model was given")
+    provider: str = Field(description="AI only: the service that made it")
+    model: str
+    spec: dict | None = Field(description="Gradient and template only: the settings it was drawn with")
+    critique: dict | None = Field(description="AI only: the image critic's scores, fixes and rounds ('checked' is "
+                                              "false when no vision model answered)")
+    content_type: str
+    url: str = Field(description="Where to download the file (needs the same sign-in as the API)")
+    created_by: str | None
+    created_at: datetime
+
+
 class PostOut(BaseModel):
     """A post with everything a reviewer needs: every version, comments, decisions and brand flags."""
 
@@ -159,6 +177,9 @@ class PostOut(BaseModel):
                                                             "writer instead of an AI model, and why")
     image_url: str | None = Field(default=None, description="Authenticated URL of the post's image, if any")
     publish_targets: list[str] | None = Field(default=None, description="Target platforms when scheduled or published")
+    image: ImageOut | None = Field(default=None, description="The image that goes out with the post, if any")
+    images: list[ImageOut] = Field(default_factory=list, description="Every image made for the post, oldest first: "
+                                                                     "only for someone who can still change it")
     submitted_at: datetime | None
     scheduled_at: datetime | None
     created_at: datetime

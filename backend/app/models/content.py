@@ -29,6 +29,8 @@ PIECE_STATUSES = (
 )
 # Posts the Creator can still change: drafts and posts sent back. Later ones, and dropped ones, are locked.
 EDITABLE_STATUSES = ("draft", "changes_requested")
+# How a post image was made: by an AI model, as a gradient, or as a template with text (both in the browser)
+IMAGE_KINDS = ("ai", "gradient", "template")
 
 
 def _in(column: str, values: tuple[str, ...]) -> str:
@@ -118,6 +120,15 @@ class ContentPiece(CreatedAt, Base):
         foreign_keys="ContentVersion.piece_id",
     )
     current_version: Mapped[ContentVersion | None] = relationship(foreign_keys=[current_version_id], post_update=True)
+    # The image that goes out with the post; None for a text-only post
+    current_image_id: Mapped[int | None] = mapped_column(
+        ForeignKey("post_images.id", ondelete="SET NULL", use_alter=True)
+    )
+    images: Mapped[list[PostImage]] = relationship(
+        back_populates="piece", cascade="all, delete-orphan", order_by="PostImage.number",
+        foreign_keys="PostImage.piece_id",
+    )
+    current_image: Mapped[PostImage | None] = relationship(foreign_keys=[current_image_id], post_update=True)
     comments: Mapped[list[ReviewComment]] = relationship(
         back_populates="piece", cascade="all, delete-orphan", order_by="ReviewComment.id"
     )
@@ -138,6 +149,36 @@ class ContentVersion(CreatedAt, Base):
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
 
     piece: Mapped[ContentPiece] = relationship(back_populates="versions", foreign_keys=[piece_id])
+    created_by: Mapped[User | None] = relationship()
+
+
+class PostImage(CreatedAt, Base):
+    """One image made for a post. Every new image or change is a new row; the post points at the one it uses."""
+
+    __tablename__ = "post_images"
+    __table_args__ = (
+        UniqueConstraint("piece_id", "number", name="uq_post_images_piece_number"),
+        CheckConstraint(_in("kind", IMAGE_KINDS), name="kind"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    piece_id: Mapped[int] = mapped_column(ForeignKey("content_pieces.id", ondelete="CASCADE"), index=True)
+    number: Mapped[int]  # 1, 2, 3, ... within the post
+    kind: Mapped[str] = mapped_column(String(16))
+    prompt: Mapped[str] = mapped_column(Text, default="")  # AI only: the whole prompt the model was given
+    provider: Mapped[str] = mapped_column(String(32), default="")  # AI only: who made it
+    model: Mapped[str] = mapped_column(String(120), default="")
+    # Gradient and template only: the settings it was drawn with (colours, layout, text), so it can be redrawn
+    spec: Mapped[dict | None]
+    # AI only: the image critic's verdict and every round ({"rounds": [...], "kept_round": 1, "passed": ...});
+    # None when no vision model could check it
+    critique: Mapped[dict | None]
+    content_type: Mapped[str] = mapped_column(String(64))
+    size_bytes: Mapped[int]
+    storage_key: Mapped[str] = mapped_column(String(255), unique=True)  # file name inside UPLOAD_DIR/post-images
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+    piece: Mapped[ContentPiece] = relationship(back_populates="images", foreign_keys=[piece_id])
     created_by: Mapped[User | None] = relationship()
 
 

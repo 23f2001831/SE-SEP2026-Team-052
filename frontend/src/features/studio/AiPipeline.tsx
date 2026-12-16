@@ -3,8 +3,13 @@ import { AnimatePresence, motion } from "motion/react";
 import { CheckCircle2, Gauge, PenLine, RotateCcw, ShieldCheck, type LucideIcon } from "lucide-react";
 import type { AiRun } from "./api";
 
+export interface Stage {
+  label: string;
+  icon: LucideIcon;
+  tint: string;
+}
 /** The four stops of the writer-critic loop, left to right. */
-const STAGES: { label: string; icon: LucideIcon; tint: string }[] = [
+const STAGES: Stage[] = [
   { label: "Writer", icon: PenLine, tint: "bg-grape-50 text-grape-700 dark:text-grape-100" },
   { label: "Brand check", icon: ShieldCheck, tint: "bg-sky-50 text-sky-700 dark:text-sky" },
   { label: "Critic", icon: Gauge, tint: "bg-tang-50 text-tang" },
@@ -14,7 +19,7 @@ const STEP_MS = 750; // how long each step of a replay stays on screen
 
 type Tone = "ok" | "warn" | "plain";
 /** One moment of the replay: which stop is lit, what it says, and whether the critic sent the draft back. */
-interface Frame {
+export interface Frame {
   stage: number;
   round: number;
   caption: string;
@@ -56,17 +61,58 @@ function framesOf(run: AiRun): Frame[] {
  * When the run comes back it replays every real round, including each time the critic sent the draft back.
  */
 export function AiPipeline({ run, pending, replay, instruction = "" }: { run: AiRun | null; pending: boolean; replay: boolean; instruction?: string }) {
-  const frames = run ? framesOf(run) : [];
+  return (
+    <Pipeline
+      title="Writer + critic"
+      stages={STAGES}
+      frames={run ? framesOf(run) : []}
+      runKey={run?.run ?? null}
+      rounds={run?.rounds.length ?? 0}
+      pending={pending}
+      replay={replay}
+      pendingText="writing and reviewing… free models can take up to a minute"
+      loopLabel={(round) => `Critic → Writer, round ${round + 1}: `}
+      intro={
+        // What the writer was told, so it's plain the instruction reached it (the critic scores it too).
+        instruction ? (
+          <>
+            <span className="font-semibold">Your instruction: </span>“{instruction}”
+            <span className="text-muted"> · the writer follows it and the critic scores whether it did</span>
+          </>
+        ) : (
+          <span className="text-muted">No instruction: a fresh draft from the brief and core message.</span>
+        )
+      }
+    />
+  );
+}
+
+/**
+ * Any maker-critic loop as a moving pipeline (the text loop above, the image critic in ImageBox).
+ * While working it cycles through the stops before the last; with ``frames`` it replays what really happened.
+ */
+export function Pipeline({ title, stages, frames, runKey, rounds, pending, replay, pendingText, loopLabel, intro }: {
+  title: string;
+  stages: Stage[];
+  frames: Frame[];
+  runKey: string | number | null; // a new key restarts the replay
+  rounds: number;
+  pending: boolean;
+  replay: boolean;
+  pendingText: string;
+  loopLabel: (round: number) => string;
+  intro?: React.ReactNode;
+}) {
   const [at, setAt] = useState(replay ? 0 : Math.max(frames.length - 1, 0));
   const [tick, setTick] = useState(0);
 
   // A new run starts its replay from the first step (or shows the end straight away for an older run).
-  useEffect(() => setAt(replay ? 0 : Math.max(frames.length - 1, 0)), [run?.run, replay]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setAt(replay ? 0 : Math.max(frames.length - 1, 0)), [runKey, replay]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (pending || !run || at >= frames.length - 1) return;
+    if (pending || runKey === null || at >= frames.length - 1) return;
     const t = setTimeout(() => setAt((a) => a + 1), STEP_MS);
     return () => clearTimeout(t);
-  }, [pending, run, at, frames.length]);
+  }, [pending, runKey, at, frames.length]);
   useEffect(() => {
     if (!pending) return;
     const t = setInterval(() => setTick((n) => n + 1), 900);
@@ -74,34 +120,24 @@ export function AiPipeline({ run, pending, replay, instruction = "" }: { run: Ai
   }, [pending]);
 
   const frame: Frame | undefined = pending ? undefined : frames[at];
-  const stage = pending ? tick % 3 : frame?.stage ?? 0;
+  const stage = pending ? tick % (stages.length - 1) : frame?.stage ?? 0;
   // What each stop last said in this replay, so earlier stops keep their result as the light moves on.
-  const captions: (Frame | undefined)[] = STAGES.map((_, s) => (pending ? undefined : [...frames.slice(0, at + 1)].reverse().find((f) => f.stage === s && !f.loopBack)));
-  const done = !pending && run !== null && at >= frames.length - 1;
+  const captions: (Frame | undefined)[] = stages.map((_, s) => (pending ? undefined : [...frames.slice(0, at + 1)].reverse().find((f) => f.stage === s && !f.loopBack)));
+  const done = !pending && runKey !== null && at >= frames.length - 1;
 
   return (
-    <div className="rounded-2xl border-2 border-fg bg-card p-3 shadow-pop-sm" aria-label="AI pipeline">
+    <div className="rounded-2xl border-2 border-fg bg-card p-3 shadow-pop-sm" aria-label={`${title} pipeline`}>
       <div className="mb-3 flex items-center justify-between gap-2 text-[11px] font-semibold">
-        <span className="eyebrow">Writer + critic</span>
+        <span className="eyebrow">{title}</span>
         <span className="text-muted" aria-live="polite">
-          {pending ? "writing and reviewing… free models can take up to a minute" : frame ? `round ${frame.round} of ${run?.rounds.length}${done ? " · done" : ""}` : ""}
+          {pending ? pendingText : frame ? `round ${frame.round} of ${rounds}${done ? " · done" : ""}` : ""}
         </span>
       </div>
 
-      {/* What the writer was told, so it's plain the instruction reached it (the critic scores it too). */}
-      <p className="mb-3 rounded-xl bg-haze/70 px-2.5 py-1.5 text-[11px]">
-        {instruction ? (
-          <>
-            <span className="font-semibold">Your instruction: </span>“{instruction}”
-            <span className="text-muted"> · the writer follows it and the critic scores whether it did</span>
-          </>
-        ) : (
-          <span className="text-muted">No instruction: a fresh draft from the brief and core message.</span>
-        )}
-      </p>
+      {intro && <p className="mb-3 rounded-xl bg-haze/70 px-2.5 py-1.5 text-[11px]">{intro}</p>}
 
       <div className="flex items-stretch">
-        {STAGES.map((s, i) => {
+        {stages.map((s, i) => {
           const lit = i === stage;
           const past = !pending && (i < stage || done);
           const cap = captions[i];
@@ -126,7 +162,7 @@ export function AiPipeline({ run, pending, replay, instruction = "" }: { run: Ai
                   {cap?.caption ?? (lit && pending ? "working…" : "")}
                 </span>
               </motion.div>
-              {i < STAGES.length - 1 && (
+              {i < stages.length - 1 && (
                 <div className="relative mx-1 h-0.5 w-3 shrink-0 overflow-hidden rounded-full bg-line sm:w-6">
                   {/* While working, the dot runs ahead of the lit stop; in a replay it crosses the link just taken. */}
                   {(pending ? i === stage : i === stage - 1) && (
@@ -158,7 +194,7 @@ export function AiPipeline({ run, pending, replay, instruction = "" }: { run: Ai
           >
             <RotateCcw className="mt-0.5 h-3.5 w-3.5 shrink-0 text-tang" />
             <span>
-              <span className="font-semibold text-tang">Critic → Writer, round {frame.round + 1}: </span>
+              <span className="font-semibold text-tang">{loopLabel(frame.round)}</span>
               {frame.loopBack}
             </span>
           </motion.div>

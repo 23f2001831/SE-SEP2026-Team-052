@@ -126,6 +126,21 @@ export interface DemoAiRun {
   stopped: "passed" | "max_rounds" | "offline" | "quota";
   created_at: string;
 }
+/** A post image, kept in memory as a blob (demo data isn't saved anywhere). */
+export interface DemoImage {
+  id: string;
+  number: number;
+  kind: "ai" | "gradient" | "template";
+  prompt: string;
+  provider: string;
+  model: string;
+  spec: Record<string, unknown> | null;
+  changes: string[]; // demo only: the changes asked for, which redraw the picture
+  critique: Record<string, unknown> | null; // AI only: the scripted image critic's verdict and rounds
+  blob: Blob;
+  created_by: string | null;
+  created_at: string;
+}
 export interface Piece {
   id: string;
   campaign_id: string;
@@ -139,6 +154,8 @@ export interface Piece {
   ai_runs?: DemoAiRun[]; // the writer-critic runs, newest first
   image_url?: string | null;
   publish_targets?: string[] | null;
+  images?: DemoImage[]; // every image made for the post, oldest first
+  current_image_id?: string | null; // the one the post goes out with
   submitted_at: string | null;
   scheduled_at: string | null;
   created_at: string;

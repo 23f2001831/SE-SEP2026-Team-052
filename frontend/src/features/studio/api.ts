@@ -78,6 +78,52 @@ export interface AiDraftResult {
   run: AiRun;
   notice: string | null; // set when the offline writer stood in for the AI
 }
+/** One round of the image critic: who drew it and how a vision model scored it (null scores: not checked). */
+export interface ImageRound {
+  round: number;
+  maker: string;
+  maker_model: string;
+  critic_model: string | null;
+  scores: Record<string, number> | null;
+  score: number | null;
+  passed: boolean | null;
+  fix: string[];
+}
+/** The image critic's verdict on the kept image, with every round. */
+export interface ImageCritique {
+  rounds: ImageRound[];
+  kept_round: number;
+  checked: boolean; // false when no vision model answered
+  critic_model?: string | null;
+  scores?: Record<string, number> | null;
+  score?: number | null;
+  passed?: boolean | null;
+  fix?: string[];
+  notes?: string;
+  asked?: string;
+}
+/** One image made for a post: by an AI service, or drawn in the browser as a gradient or a template. */
+export interface PostImage {
+  id: string;
+  number: number;
+  kind: "ai" | "gradient" | "template";
+  prompt: string; // AI only
+  provider: string; // AI only: the service that made it
+  model: string;
+  spec: Record<string, unknown> | null; // gradient and template only: what it was drawn from
+  critique?: ImageCritique | null; // AI only: the image critic's verdict and rounds
+  content_type: string;
+  url: string; // "/api/v1/pieces/{id}/images/{id}/file"; needs the sign-in, so it's fetched as a blob
+  created_by: string | null;
+  created_at: string;
+}
+export type ImageStyle = "photo" | "illustration" | "3d" | "minimal";
+export interface AiImageResult {
+  post: PieceDetail;
+  image: PostImage | null;
+  notice: string | null; // set when a fallback service made it
+}
+
 export interface PieceDetail {
   id: string;
   campaign_id: string;
@@ -97,6 +143,8 @@ export interface PieceDetail {
   ai_notice?: string | null; // set when this request's text came from the offline writer
   image_url?: string | null;
   publish_targets?: string[] | null;
+  image?: PostImage | null; // the image that goes out with the post
+  images?: PostImage[]; // every image made for it, oldest first (only for who can still change it)
   submitted_at: string;
   scheduled_at: string | null;
 }
@@ -129,6 +177,7 @@ export interface CampaignDetail {
   channels: Channel[];
   owner_id: string;
   owner_email: string;
+  logo_id?: string | null; // which brand-kit logo the campaign uses
   notes?: string; // the Manager's notes for the Creator
   brand_kit: BrandKit | null;
   core_message: CoreMessage | null;
@@ -184,6 +233,21 @@ export const regeneratePiece = async (id: string, feedback: string) =>
 export const aiDraft = async (id: string, feedback: string) =>
   (await api.post<AiDraftResult>(`/pieces/${id}/ai-draft`, { feedback })).data;
 export const aiSteps = async (id: string) => (await api.get<AiRun[]>(`/pieces/${id}/ai-steps`)).data;
+export const makeAiImage = async (id: string, body: { description?: string; style?: ImageStyle; change_of?: string; change?: string }) =>
+  (await api.post<AiImageResult>(`/pieces/${id}/images/ai`, body)).data;
+/** Send a gradient or template drawn in the browser, with the settings it was drawn from. */
+export async function uploadImage(id: string, kind: "gradient" | "template", file: Blob, spec: object) {
+  const form = new FormData();
+  form.append("kind", kind);
+  form.append("spec", JSON.stringify(spec));
+  form.append("file", file, `${kind}.png`);
+  // The client sends JSON by default, which would flatten the form; this keeps it a real file upload.
+  return (await api.post<PieceDetail>(`/pieces/${id}/images`, form, { headers: { "Content-Type": "multipart/form-data" } })).data;
+}
+export const pickImage = async (id: string, imageId: string) => (await api.post<PieceDetail>(`/pieces/${id}/images/${imageId}/use`)).data;
+export const removeImage = async (id: string) => (await api.delete<PieceDetail>(`/pieces/${id}/images/current`)).data;
+/** An image file as a blob (image URLs need the sign-in header, so an <img src> can't load them directly). */
+export const imageBlob = async (url: string) => (await api.get<Blob>(url.replace(/^\/api\/v1/, ""), { responseType: "blob" })).data;
 export const submitPiece = async (id: string) => (await api.post<PieceDetail>(`/pieces/${id}/submit`)).data;
 export const addComment = async (id: string, body: string) =>
   (await api.post<PieceDetail>(`/review/posts/${id}/comments`, { body })).data;

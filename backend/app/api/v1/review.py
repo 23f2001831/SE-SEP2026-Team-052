@@ -33,6 +33,7 @@ from app.models import (
     Campaign,
     ContentPiece,
     ContentVersion,
+    PostImage,
     ReviewComment,
     User,
 )
@@ -43,6 +44,7 @@ from app.schemas.review import (
     DecisionIn,
     DecisionOut,
     FlagOut,
+    ImageOut,
     PostOut,
     ReviewStatus,
     ScorecardOut,
@@ -84,6 +86,7 @@ def _with_details(query):
         selectinload(ContentPiece.campaign).selectinload(Campaign.brand_kit),
         selectinload(ContentPiece.versions),
         selectinload(ContentPiece.comments),
+        selectinload(ContentPiece.images),
     )
 
 
@@ -106,6 +109,7 @@ def posts_out(db, pieces: list[ContentPiece], actor: Actor) -> list[PostOut]:
     numbers = {v.id: v.number for p in pieces for v in p.versions}
     user_ids = {v.created_by_id for p in pieces for v in p.versions}
     user_ids |= {c.author_id for p in pieces for c in p.comments} | {row.actor_id for row in decisions}
+    user_ids |= {i.created_by_id for p in pieces for i in p.images}
     emails = {u.id: u.email for u in db.scalars(select(User).where(User.id.in_(user_ids - {None})))}
     current_ids = [p.current_version_id for p in pieces if p.current_version_id]
     verdicts = {s.version_id: s for s in db.scalars(
@@ -115,6 +119,7 @@ def posts_out(db, pieces: list[ContentPiece], actor: Actor) -> list[PostOut]:
     for piece in pieces:
         current = next((v for v in piece.versions if v.id == piece.current_version_id), None)
         body = current.body if current else ""
+        editable = piece.status in EDITABLE_STATUSES and can_edit_campaign(actor, piece.campaign)
         out.append(PostOut(
             id=piece.id,
             campaign_id=piece.campaign_id,
@@ -124,8 +129,7 @@ def posts_out(db, pieces: list[ContentPiece], actor: Actor) -> list[PostOut]:
             author=emails.get(piece.versions[0].created_by_id) if piece.versions else None,
             body=body,
             current_version=current.number if current else None,
-            options=list(piece.options) if piece.status in EDITABLE_STATUSES
-            and can_edit_campaign(actor, piece.campaign) else [],
+            options=list(piece.options) if editable else [],
             selected_option=piece.selected_option,
             versions=[VersionOut(number=v.number, body=v.body, note=v.note, created_by=emails.get(v.created_by_id),
                                  created_at=v.created_at) for v in piece.versions],
@@ -139,11 +143,20 @@ def posts_out(db, pieces: list[ContentPiece], actor: Actor) -> list[PostOut]:
             scorecard=scorecard(verdicts[current.id]) if current and current.id in verdicts else None,
             image_url=f"/api/v1/pieces/{piece.id}/image?v={piece.image_key}" if piece.image_key else None,
             publish_targets=list(piece.publish_targets) if piece.publish_targets else None,
+            image=next((image_out(i, emails) for i in piece.images if i.id == piece.current_image_id), None),
+            images=[image_out(i, emails) for i in piece.images] if editable else [],
             submitted_at=piece.submitted_at,
             scheduled_at=piece.scheduled_at,
             created_at=piece.created_at,
         ))
     return out
+
+
+def image_out(image: PostImage, emails: dict[int, str]) -> ImageOut:
+    return ImageOut(id=image.id, number=image.number, kind=image.kind, prompt=image.prompt, provider=image.provider,
+                    model=image.model, spec=image.spec, critique=image.critique, content_type=image.content_type,
+                    url=f"/api/v1/pieces/{image.piece_id}/images/{image.id}/file",
+                    created_by=emails.get(image.created_by_id), created_at=image.created_at)
 
 
 def scorecard(step: AgentStep) -> ScorecardOut:

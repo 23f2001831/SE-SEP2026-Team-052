@@ -130,6 +130,37 @@ INTEGRATED_APIS: list[dict[str, str]] = [
         "used_for": "The copilot and post generation when the others fail or have no key. Needs GEMINI_API_KEY; GEMINI_MODEL "
                     "changes the model.",
     },
+    {
+        "name": "Cloudflare Workers AI",
+        "kind": "Image generation",
+        "endpoint": "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{model}",
+        "default_model": "@cf/black-forest-labs/flux-1-schnell",
+        "used_for": "AI post images; tried first, free up to a daily allowance. Needs CLOUDFLARE_ACCOUNT_ID and "
+                    "CLOUDFLARE_API_TOKEN.",
+    },
+    {
+        "name": "Together AI",
+        "kind": "Image generation",
+        "endpoint": "https://api.together.xyz/v1/images/generations",
+        "default_model": "black-forest-labs/FLUX.1-schnell-Free",
+        "used_for": "AI post images when Cloudflare fails or has no key. Needs TOGETHER_API_KEY.",
+    },
+    {
+        "name": "OpenRouter images",
+        "kind": "Image generation (chat completions with image output)",
+        "endpoint": "https://openrouter.ai/api/v1/chat/completions",
+        "default_model": "",
+        "used_for": "AI post images, and changing an existing image. Paid, so off until OPENROUTER_IMAGE_MODEL is set "
+                    "(e.g. google/gemini-3.1-flash-lite-image).",
+    },
+    {
+        "name": "Pollinations",
+        "kind": "Image generation",
+        "endpoint": "https://image.pollinations.ai/prompt/{prompt}",
+        "default_model": "flux",
+        "used_for": "AI post images, tried last. Works with no key (watermarked, rate-limited); POLLINATIONS_API_KEY "
+                    "removes both.",
+    },
 ]
 
 TAGS: list[dict[str, str]] = [
@@ -146,6 +177,9 @@ TAGS: list[dict[str, str]] = [
                                        "(US12). Calls the GenAI APIs in x-integrated-apis."},
     {"name": "review", "description": "The review board: an Approver's decision, then a Manager's sign-off, each "
                                       "with a reason; comments, suggested edits and brand flags (US8, US9)."},
+    {"name": "images", "description": "Post images: made by an AI image service, or drawn in the browser as a "
+                                      "gradient or a template with your text, then kept per post (US7). Calls the "
+                                      "image APIs in x-integrated-apis."},
     {"name": "generation", "description": "Writing posts: the core message, three options per channel, then select, "
                                           "edit, refine, regenerate, apply a reviewer's suggested edit, and send for "
                                           "review (US2, US4 to US8). Calls the GenAI APIs in x-integrated-apis."},

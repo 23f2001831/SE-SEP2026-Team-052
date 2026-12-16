@@ -100,7 +100,6 @@ class Settings:
     max_request_bytes: int
     docs_enabled: bool
     publish_interval_seconds: int
-    cloudflare_account_id: str
     cloudflare_api_token: str
     cloudflare_image_model: str
     llm_providers: list[str]
@@ -111,6 +110,16 @@ class Settings:
     # different provider from the writer, so a model never grades its own writing.
     writer_providers: list[str] = field(default_factory=list)
     critic_providers: list[str] = field(default_factory=list)
+    # Post images (AI option): services tried in this order. One runs when it has what it needs
+    # (a key, and for Cloudflare an account id; OpenRouter also needs a model, as its images cost credit).
+    image_providers: list[str] = field(default_factory=list)
+    image_keys: dict[str, str] = field(default_factory=dict)
+    image_models: dict[str, str] = field(default_factory=dict)
+    cloudflare_account_id: str = ""
+    image_timeout_seconds: int = 90
+    # Vision models on OpenRouter that check AI images, asked in this order (free ones by default)
+    image_critic_models: list[str] = field(default_factory=list)
+    max_image_bytes: int = 5 * 1024 * 1024
 
     @property
     def is_production(self) -> bool:
@@ -156,7 +165,6 @@ def load_settings() -> Settings:
         docs_enabled=_str("DOCS_ENABLED", "false" if app_env == "production" else "true").lower() == "true",
         # How often the scheduler publishes posts whose time has come; 0 turns it off.
         publish_interval_seconds=_int("PUBLISH_INTERVAL_SECONDS", 10),
-        cloudflare_account_id=_str("CLOUDFLARE_ACCOUNT_ID", ""),
         cloudflare_api_token=_str("CLOUDFLARE_API_TOKEN", ""),
         cloudflare_image_model=_str("CLOUDFLARE_IMAGE_MODEL", "@cf/black-forest-labs/flux-1-schnell"),
         # Tried in this order; providers without an API key are skipped, and
@@ -175,6 +183,23 @@ def load_settings() -> Settings:
         },
         writer_providers=_list("WRITER_PROVIDERS", "gemini,groq,openrouter"),
         critic_providers=_list("CRITIC_PROVIDERS", "groq,openrouter,gemini"),
+        image_providers=_list("IMAGE_PROVIDERS", "cloudflare,together,openrouter,pollinations"),
+        image_keys={
+            "cloudflare": _str("CLOUDFLARE_API_TOKEN", ""),
+            "together": _str("TOGETHER_API_KEY", ""),
+            "openrouter": _str("OPENROUTER_API_KEY", ""),
+            "pollinations": _str("POLLINATIONS_API_KEY", ""),  # optional: without one it still works, watermarked
+        },
+        image_models={
+            "cloudflare": _str("CLOUDFLARE_IMAGE_MODEL", "@cf/black-forest-labs/flux-1-schnell"),
+            "together": _str("TOGETHER_IMAGE_MODEL", "black-forest-labs/FLUX.1-schnell-Free"),
+            "openrouter": _str("OPENROUTER_IMAGE_MODEL", ""),  # paid: e.g. google/gemini-3.1-flash-lite-image
+            "pollinations": _str("POLLINATIONS_IMAGE_MODEL", "flux"),
+        },
+        cloudflare_account_id=_str("CLOUDFLARE_ACCOUNT_ID", ""),
+        image_timeout_seconds=_int("IMAGE_TIMEOUT_SECONDS", 90),
+        image_critic_models=_list("IMAGE_CRITIC_MODELS", "nvidia/nemotron-3.5-super-vl:free,google/gemma-4-31b-it:free"),
+        max_image_bytes=_int("MAX_IMAGE_BYTES", 5 * 1024 * 1024),
     )
     if settings.is_production and settings.problems():
         raise RuntimeError("Refusing to start in production: " + "; ".join(settings.problems()))

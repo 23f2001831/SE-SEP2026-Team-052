@@ -9,6 +9,12 @@ const LABELS: Record<string, string> = {
   facts_only_from_brief: "facts from the brief",
   cta: "call to action",
   follows_instruction: "your instruction", // only when the Creator gave one
+  // The image critic's points
+  matches_post: "matches the post",
+  brand_colours: "brand colours",
+  no_text: "no text or watermark",
+  clean: "clean, room for a headline",
+  follows_change: "your change", // only for a change
 };
 
 /** The AI critic's verdict on a draft: a score out of 100, the five 1-5 scores, and what to fix. */

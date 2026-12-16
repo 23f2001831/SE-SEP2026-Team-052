@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { X } from "lucide-react";
 
@@ -9,6 +10,7 @@ export function Dialog({
   title,
   icon,
   size = "md",
+  wide = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -16,6 +18,7 @@ export function Dialog({
   title: string;
   icon?: ReactNode;
   size?: "md" | "xl";
+  wide?: boolean; // room for a preview
 }) {
   useEffect(() => {
     if (!open) return;
@@ -24,7 +27,8 @@ export function Dialog({
     return () => window.removeEventListener("keydown", fn);
   }, [open, onClose]);
 
-  return (
+  // Drawn at the top of the page, so an animated (transformed) parent can't trap it inside itself.
+  return createPortal(
     <AnimatePresence>
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={title}>
@@ -36,7 +40,7 @@ export function Dialog({
             exit={{ opacity: 0 }}
           />
           <motion.div
-            className={`relative max-h-[90vh] w-full ${size === "xl" ? "max-w-4xl" : "max-w-lg"} overflow-y-auto rounded-[28px] border-2 border-fg bg-card p-6 shadow-pop`}
+            className={`relative max-h-[90vh] w-full ${wide || size === "xl" ? "no-scrollbar max-w-4xl" : "max-w-lg"} overflow-y-auto rounded-[28px] border-2 border-fg bg-card p-6 shadow-pop`}
             initial={{ opacity: 0, y: 30, scale: 0.94 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 20, scale: 0.96 }}
@@ -61,6 +65,7 @@ export function Dialog({
           </motion.div>
         </div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 }
