@@ -22,6 +22,8 @@ import {
   userById,
 } from "./db";
 import { aiRounds, brandCheck, copilotReply, coreMessage, options, refine, type Refinement } from "./generate";
+import { demoPicture } from "./images";
+import type { DemoImage } from "./db";
 
 export class HttpError extends Error {
   constructor(public status: number, public detail: string) {
@@ -197,11 +199,20 @@ const pieceOut = (p: Piece, u?: DUser) => {
     history: historyOut(p),
     flags: brandCheck(current(p).body, p.channel, kitOf(c)),
     scorecard: kept?.rounds.find((r) => r.round === kept.kept_round)?.critic ?? null,
+    image: imageOut(p, (p.images ?? []).find((i) => i.id === p.current_image_id)),
+    images: showOptions ? (p.images ?? []).map((i) => imageOut(p, i)) : [],
     submitted_at: p.submitted_at ?? p.created_at,
     scheduled_at: p.scheduled_at,
     created_at: p.created_at,
   };
 };
+const imageOut = (p: Piece, i: DemoImage | undefined) =>
+  i
+    ? {
+        id: i.id, number: i.number, kind: i.kind, prompt: i.prompt, provider: i.provider, model: i.model, spec: i.spec, critique: i.critique,
+        content_type: i.blob.type, url: `/api/v1/pieces/${p.id}/images/${i.id}/file`, created_by: i.created_by, created_at: i.created_at,
+      }
+    : null;
 const summaryOut = (p: Piece) => ({
   id: p.id,
   campaign_id: p.campaign_id,
@@ -487,6 +498,106 @@ route("GET", "/pieces/:id/ai-steps", (ctx) => {
   const p = findPiece(u, ctx.params.id);
   if (!canEdit(u, campaignOf(p))) throw new HttpError(403, "Only the campaign's Creator or a Manager can see the AI drafting steps");
   return p.ai_runs ?? [];
+});
+/* ---------- post images (like app/api/v1/images.py) ---------- */
+const IMAGE_SIZES: Record<Channel, [number, number]> = { linkedin: [1216, 640], facebook: [1216, 640], instagram: [1024, 1024], blog: [1344, 768] };
+function addImage(u: DUser, p: Piece, fields: Omit<DemoImage, "id" | "number" | "created_by" | "created_at">) {
+  const images = (p.images ??= []);
+  if (images.length >= 30) throw new HttpError(409, "A post keeps at most 30 images; remove the post and start again");
+  const image = { ...fields, id: nextId("img"), number: (images[images.length - 1]?.number ?? 0) + 1, created_by: u.email, created_at: iso(Date.now()) };
+  images.push(image);
+  p.current_image_id = image.id;
+  return image;
+}
+const imageOf = (p: Piece, id: string) => {
+  const image = (p.images ?? []).find((i) => i.id === id);
+  if (!image) throw new HttpError(404, "That image isn't one of this post's images");
+  return image;
+};
+// Demo mode has no image service: it draws a simple scene from the description instead, and says so.
+route("POST", "/pieces/:id/images/ai", (ctx) => {
+  const u = member(ctx);
+  const p = findPiece(u, ctx.params.id);
+  editable(u, p);
+  const c = campaignOf(p);
+  const [w, h] = IMAGE_SIZES[p.channel];
+  const change = String(ctx.body.change || "").trim();
+  let prompt: string;
+  let changes: string[] = [];
+  if (ctx.body.change_of) {
+    const base = imageOf(p, String(ctx.body.change_of));
+    if (change.length < 3) throw new HttpError(422, "change: say what to change in the image");
+    prompt = base.prompt;
+    changes = [...base.changes, change];
+  } else {
+    const description = String(ctx.body.description || "").trim();
+    if (description.length < 3) throw new HttpError(422, "description: say what the picture should show");
+    prompt = `${description}. Drawn as ${ctx.body.style || "illustration"}.`;
+  }
+  // A scripted image critic, like the text one: the first drawing needs work, the redraw with its fix passes.
+  const palette = kitOf(c)?.palette ?? [];
+  const fix = ["Use more of the brand colours"];
+  const scored = (brand: number, follows: number) => ({
+    matches_post: 4, brand_colours: brand, no_text: 5, clean: 4, ...(change ? { follows_change: follows } : {}),
+  });
+  const total = (sc: Record<string, number>) => Math.round((Object.values(sc).reduce((a, b) => a + b, 0) / (5 * Object.keys(sc).length)) * 100);
+  const first = scored(3, 3);
+  const second = scored(5, 5);
+  for (let i = 0; i < 4; i++) useGeneration(u); // two drawings, two checks
+  const svg = demoPicture(prompt, [...changes, "redraw"], palette, w, h);
+  const rounds = [
+    { round: 1, maker: "demo", maker_model: "sample drawing", critic_model: "demo critic", scores: first, score: total(first), passed: false, fix },
+    { round: 2, maker: "demo", maker_model: "sample drawing", critic_model: "demo critic", scores: second, score: total(second), passed: true, fix: [] },
+  ];
+  const image = addImage(u, p, {
+    kind: "ai", prompt: `${changes.length ? `${prompt} Change: ${changes.join("; ")}.` : prompt} Fix: ${fix[0]}.`, provider: "demo",
+    model: "sample drawing", spec: null, changes, blob: new Blob([svg], { type: "image/svg+xml" }),
+    critique: {
+      rounds, kept_round: 2, checked: true, critic_model: "demo critic", scores: second, score: total(second), passed: true, fix: [],
+      notes: "", asked: prompt,
+    },
+  });
+  audit(u, "made an AI image", p);
+  const post = pieceOut(p, u);
+  return { post, image: imageOut(p, image), notice: "Demo mode draws a sample picture; the real app asks an AI image service." };
+});
+route("POST", "/pieces/:id/images", (ctx) => {
+  const u = member(ctx);
+  const p = findPiece(u, ctx.params.id);
+  editable(u, p);
+  const form = ctx.body as FormData;
+  const kind = String(form.get?.("kind") ?? "");
+  if (kind !== "gradient" && kind !== "template") throw new HttpError(422, "kind: give 'gradient' or 'template'");
+  const file = form.get("file");
+  if (!(file instanceof Blob) || !/^image\/(png|jpeg|webp)$/.test(file.type)) throw new HttpError(415, "Send a PNG, JPEG or WebP image");
+  if (file.size > 5 * 1024 * 1024) throw new HttpError(413, "Images can be at most 5 MB");
+  let spec: Record<string, unknown>;
+  try {
+    spec = JSON.parse(String(form.get("spec") ?? "{}"));
+  } catch {
+    throw new HttpError(422, "spec: it isn't valid JSON");
+  }
+  addImage(u, p, { kind, prompt: "", provider: "", model: "", spec, changes: [], blob: file, critique: null });
+  audit(u, `added a ${kind} image`, p);
+  return pieceOut(p, u);
+});
+route("POST", "/pieces/:id/images/:iid/use", (ctx) => {
+  const u = member(ctx);
+  const p = findPiece(u, ctx.params.id);
+  editable(u, p);
+  p.current_image_id = imageOf(p, ctx.params.iid).id;
+  return pieceOut(p, u);
+});
+route("DELETE", "/pieces/:id/images/current", (ctx) => {
+  const u = member(ctx);
+  const p = findPiece(u, ctx.params.id);
+  editable(u, p);
+  p.current_image_id = null;
+  return pieceOut(p, u);
+});
+route("GET", "/pieces/:id/images/:iid/file", (ctx) => {
+  const u = member(ctx);
+  return imageOf(findPiece(u, ctx.params.id), ctx.params.iid).blob;
 });
 route("POST", "/pieces/:id/submit", (ctx) => {
   const u = member(ctx);
