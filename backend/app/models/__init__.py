@@ -18,7 +18,7 @@ from app.models.content import (
     PublishAttempt,
     ReviewComment,
 )
-from app.models.identity import WORKSPACE_ROLES, Invite, Membership, RefreshToken, User, Workspace
+from app.models.identity import WORKSPACE_ROLES, Invite, Membership, RefreshToken, User, Workspace, WorkspaceIntegration
 
 __all__ = [
     "AgentStep",
@@ -47,5 +47,6 @@ __all__ = [
     "User",
     "WORKSPACE_ROLES",
     "Workspace",
+    "WorkspaceIntegration",
     "utcnow",
 ]

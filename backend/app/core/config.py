@@ -96,9 +96,12 @@ class Settings:
     cors_origins: list[str]
     upload_dir: Path
     max_logo_bytes: int
+    max_post_image_bytes: int
     max_request_bytes: int
     docs_enabled: bool
     publish_interval_seconds: int
+    cloudflare_api_token: str
+    cloudflare_image_model: str
     llm_providers: list[str]
     llm_timeout_seconds: int
     provider_keys: dict[str, str] = field(default_factory=dict)
@@ -155,12 +158,15 @@ def load_settings() -> Settings:
                                             "http://127.0.0.1:8000"),
         upload_dir=BACKEND_DIR / _str("UPLOAD_DIR", "uploads"),
         max_logo_bytes=_int("MAX_LOGO_BYTES", 2 * 1024 * 1024),
+        max_post_image_bytes=_int("MAX_POST_IMAGE_BYTES", 5 * 1024 * 1024),
         # Any other request body (JSON); uploads get the logo limit plus room for the form fields.
         max_request_bytes=_int("MAX_REQUEST_BYTES", 1024 * 1024),
         # /docs, /redoc and /openapi.json: on for local work, off in production unless DOCS_ENABLED=true.
         docs_enabled=_str("DOCS_ENABLED", "false" if app_env == "production" else "true").lower() == "true",
         # How often the scheduler publishes posts whose time has come; 0 turns it off.
-        publish_interval_seconds=_int("PUBLISH_INTERVAL_SECONDS", 60),
+        publish_interval_seconds=_int("PUBLISH_INTERVAL_SECONDS", 10),
+        cloudflare_api_token=_str("CLOUDFLARE_API_TOKEN", ""),
+        cloudflare_image_model=_str("CLOUDFLARE_IMAGE_MODEL", "@cf/black-forest-labs/flux-1-schnell"),
         # Tried in this order; providers without an API key are skipped, and
         # "fake" (offline, deterministic) always answers last.
         llm_providers=_list("LLM_PROVIDERS", "openrouter,groq,gemini"),

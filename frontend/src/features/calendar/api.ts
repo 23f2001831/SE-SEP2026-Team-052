@@ -11,7 +11,29 @@ export interface CalendarPost {
   title: string;
   campaign_title?: string;
   scheduled_at: string | null;
+  publish_targets?: string[] | null;
   can_schedule: boolean; // whether you can schedule, move or unschedule it now
+}
+export interface PublishAttempt {
+  id: number;
+  platform: string;
+  publisher: string;
+  success: boolean;
+  response: string;
+  attempted_at: string;
+}
+export interface PublishNowResponse {
+  post: CalendarPost;
+  success: boolean;
+  message: string;
+  published_urls: string[];
+  attempts: PublishAttempt[];
+}
+export interface ScheduleOptions {
+  scheduled_at?: string;
+  delay_minutes?: number;
+  all_socials?: boolean;
+  platforms?: string[];
 }
 export type EventKind = "holiday" | "festival" | "product_drop" | "internal";
 export interface CalendarEvent {
@@ -45,14 +67,31 @@ export function localMoment(date: string, time: string) {
   return new Date(y, m - 1, d, h, min);
 }
 /** Schedule an approved post, or move a scheduled one, to `date` at `time` local time. */
-export async function schedulePost(post_id: string, date: string, time = "10:00") {
+export async function schedulePost(
+  post_id: string,
+  date: string,
+  time = "10:00",
+  extra?: Pick<ScheduleOptions, "all_socials" | "platforms">,
+) {
   const scheduled_at = localMoment(date, time).toISOString();
-  const { data } = await api.post<CalendarPost>("/calendar/schedule", { post_id: wireId(post_id), scheduled_at });
+  const { data } = await api.post<CalendarPost>("/calendar/schedule", { post_id: wireId(post_id), scheduled_at, ...extra });
+  return data;
+}
+export async function schedulePostWithOptions(post_id: string, options: ScheduleOptions) {
+  const { data } = await api.post<CalendarPost>("/calendar/schedule", { post_id: wireId(post_id), ...options });
   return data;
 }
 /** Take a scheduled post off the calendar; it goes back to approved. */
 export async function unschedulePost(post_id: string) {
   const { data } = await api.delete<CalendarPost>(`/calendar/schedule/${post_id}`);
+  return data;
+}
+export async function publishNow(post_id: string, opts?: { all_socials?: boolean; platforms?: string[] }) {
+  const { data } = await api.post<PublishNowResponse>("/calendar/publish-now", { post_id: wireId(post_id), ...opts });
+  return data;
+}
+export async function getPublishAttempts(post_id: string) {
+  const { data } = await api.get<PublishAttempt[]>(`/calendar/posts/${post_id}/attempts`);
   return data;
 }
 export type EventIn = Omit<CalendarEvent, "id">;

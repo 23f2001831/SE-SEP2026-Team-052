@@ -167,6 +167,7 @@ TAGS: list[dict[str, str]] = [
     {"name": "auth", "description": "Sign-up, sign-in, token refresh and sign-out, and who you are (US11)."},
     {"name": "team", "description": "Members, roles, invites and the activity feed (US11)."},
     {"name": "workspace settings", "description": "Workspace settings and the default brand kit (US10)."},
+    {"name": "integrations", "description": "External social media integrations and connection checks (US10)."},
     {"name": "brand kits", "description": "Brand guidelines, logo files, saved corrections and the brand check "
                                           "(US3, US10, US12)."},
     {"name": "campaigns", "description": "Campaign briefs a Manager writes and assigns to a Creator, with "

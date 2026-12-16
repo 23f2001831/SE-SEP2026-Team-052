@@ -1,11 +1,10 @@
 """The Vibe Studio API: every route lives under /api/v1."""
 
 import asyncio
-import contextlib
 import importlib
 import logging
 import pkgutil
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -38,7 +37,7 @@ async def lifespan(api: FastAPI):
     yield
     if scheduler is not None:
         scheduler.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
+        with suppress(asyncio.CancelledError):
             await scheduler
 
 

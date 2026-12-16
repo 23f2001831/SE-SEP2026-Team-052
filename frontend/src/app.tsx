@@ -4,7 +4,7 @@ import { Login } from "./routes/Login";
 import { Register } from "./routes/Register";
 import { Join } from "./routes/Join";
 import { Landing } from "./routes/Landing";
-import { Admin, Calendar, Dashboard, Insights, NewCampaign, PlatformConsole, PostPage, Review, Studio, Team } from "./routes/pages";
+import { Admin, Calendar, Dashboard, Insights, Integrations, NewCampaign, PlatformConsole, PostPage, Review, Studio, Team } from "./routes/pages";
 import { RequireAuth } from "./routes/guards";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { LoadingBar } from "./components/LoadingBar";
@@ -43,6 +43,7 @@ function PageRoutes() {
         <Route path="/calendar" element={<RequireAuth><Calendar /></RequireAuth>} />
         <Route path="/insights" element={<RequireAuth><Insights /></RequireAuth>} />
         <Route path="/team" element={<RequireAuth><Team /></RequireAuth>} />
+        <Route path="/integrations" element={<RequireAuth><Integrations /></RequireAuth>} />
         <Route path="/admin" element={<RequireAuth><Admin /></RequireAuth>} />
         <Route path="/platform" element={<Navigate to="/platform/reports" replace />} />
         <Route path="/platform/:section" element={<RequireAuth platform><PlatformConsole /></RequireAuth>} />

@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { motion } from "motion/react";
-import { BarChart3, CalendarDays, ClipboardCheck, LayoutGrid, LogOut, Settings2, Users, type LucideIcon } from "lucide-react";
+import { BarChart3, CalendarDays, ClipboardCheck, LayoutGrid, LogOut, Plug, Settings2, Users, type LucideIcon } from "lucide-react";
 import { roleLabel } from "../lib/roles";
 import { useAuth } from "../lib/auth-context";
 import { Blobs } from "./Blobs";
@@ -19,6 +19,7 @@ const NAV: { to: string; label: string; icon: LucideIcon; end?: boolean }[] = [
   { to: "/calendar", label: "Calendar", icon: CalendarDays },
   { to: "/insights", label: "Insights", icon: BarChart3 },
   { to: "/team", label: "Team", icon: Users },
+  { to: "/integrations", label: "Integrations", icon: Plug },
   { to: "/admin", label: "Settings", icon: Settings2 },
 ];
 

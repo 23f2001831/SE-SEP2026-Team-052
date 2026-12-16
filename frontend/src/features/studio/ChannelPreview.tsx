@@ -13,6 +13,7 @@ import {
 import type { Channel } from "./api";
 import { CHANNEL_RULES } from "./channelRules";
 import { POST_SIZES } from "./imageArt";
+import { useImageSrc } from "./useImageSrc";
 
 /**
  * How wide to draw a post so all of it (header, image, first lines, actions) fits in ``room`` of height,
@@ -39,6 +40,7 @@ export function ChannelPreview({
   body,
   brand,
   image,
+  imageUrl,
   logo,
   color,
 }: {
@@ -46,15 +48,18 @@ export function ChannelPreview({
   body: string;
   brand: string;
   image?: string; // the post's image as a URL an <img> can show
+  imageUrl?: string | null; // fallback authenticated URL from PR #46
   logo?: string; // the brand kit's logo, used as the account picture
   color?: string; // the brand's first colour, for the account picture when there's no logo
 }) {
   const [more, setMore] = useState(false);
+  const imgSrc = useImageSrc(imageUrl);
+  const resolvedImage = image ?? imgSrc ?? undefined;
   const name = brand || "Your brand";
   const handle = name.toLowerCase().replace(/[^a-z0-9]+/g, "");
   const [w, h] = POST_SIZES[channel];
-  const picture = image ? (
-    <img src={image} alt="The post's image" className="block w-full object-cover" style={{ aspectRatio: `${w} / ${h}` }} />
+  const picture = resolvedImage ? (
+    <img src={resolvedImage} alt="The post's image" className="block w-full object-cover" style={{ aspectRatio: `${w} / ${h}` }} />
   ) : null;
   const avatar = (size: string, ring = false) => (
     <span className={`shrink-0 rounded-full ${ring ? "bg-gradient-to-tr from-tang via-bubble to-grape p-[2px]" : ""}`}>

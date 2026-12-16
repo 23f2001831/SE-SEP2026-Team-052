@@ -1643,10 +1643,9 @@ paths:
     post:
       tags:
       - calendar
-      summary: Schedule an approved post, or move a scheduled one (the campaign's Creator or a Manager)
-      description: An approved post gets a time; a scheduled post that hasn't been published moves to the new time,
-        and a post that failed to publish gets another try. Anything else is 409, and the time must be in the future
-        (422).
+      summary: Schedule an approved post by exact time or timer delay, or move a scheduled one (Manager only)
+      description: Only Managers can schedule approved, scheduled, or failed posts, either at a future timestamp
+        or after delay_minutes (e.g. 1 min, 15 min, custom). Targets the post's channel or all connected socials.
       operationId: schedule_api_v1_calendar_schedule_post
       security:
       - HTTPBearer: []
@@ -1727,7 +1726,7 @@ paths:
     delete:
       tags:
       - calendar
-      summary: Take a scheduled post off the calendar (the campaign's Creator or a Manager)
+      summary: Unschedule a scheduled post back to approved (Manager only)
       description: The post goes back to approved, ready to schedule again. A post already published is 409.
       operationId: unschedule_api_v1_calendar_schedule__post_id__delete
       security:
@@ -1781,6 +1780,157 @@ paths:
                 $ref: '#/components/schemas/ErrorOut'
         '409':
           description: Conflicts with the current state, for example a duplicate or a post in the wrong status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: The request failed input validation or a domain-level validation rule.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+      x-user-stories:
+      - US8
+  /api/v1/calendar/publish-now:
+    post:
+      tags:
+      - calendar
+      summary: Publish an approved, scheduled, or failed post immediately (Manager only)
+      description: Dispatches the post immediately to its platform or all connected social integrations (such as
+        the Instagram clone), records PublishAttempts, and marks the post published or failed.
+      operationId: publish_now_api_v1_calendar_publish_now_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: x-workspace-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
+          - type: 'null'
+          description: Which workspace to act in, for people in more than one
+          title: X-Workspace-Id
+        description: Which workspace to act in, for people in more than one
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublishNowIn'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublishNowOut'
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '404':
+          description: Not found, or not in your workspace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '409':
+          description: Conflicts with the current state, for example a duplicate or a post in the wrong status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: The request failed input validation or a domain-level validation rule.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+        '400':
+          description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '413':
+          description: The request or upload is larger than allowed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+      x-user-stories:
+      - US8
+  /api/v1/calendar/posts/{post_id}/attempts:
+    get:
+      tags:
+      - calendar
+      summary: List recent publishing attempts for a post
+      operationId: list_attempts_api_v1_calendar_posts__post_id__attempts_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: post_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          title: Post Id
+      - name: x-workspace-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
+          - type: 'null'
+          description: Which workspace to act in, for people in more than one
+          title: X-Workspace-Id
+        description: Which workspace to act in, for people in more than one
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AttemptOut'
+                title: Response List Attempts Api V1 Calendar Posts  Post Id  Attempts Get
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '404':
+          description: Not found, or not in your workspace.
           content:
             application/json:
               schema:
@@ -3575,6 +3725,447 @@ paths:
                 - $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US8
+  /api/v1/pieces/{piece_id}/image:
+    post:
+      tags:
+      - generation
+      summary: Generate an image for the post (or render a brand-palette fallback)
+      description: Generates a channel-sized image via Cloudflare Workers AI when configured, or falls back to an
+        offline brand-palette PNG so posts always have a visual ready to publish.
+      operationId: generate_image_api_v1_pieces__piece_id__image_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: piece_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          title: Piece Id
+      - name: x-workspace-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
+          - type: 'null'
+          description: Which workspace to act in, for people in more than one
+          title: X-Workspace-Id
+        description: Which workspace to act in, for people in more than one
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ImageIn'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostOut'
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '404':
+          description: Not found, or not in your workspace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '409':
+          description: Conflicts with the current state, for example a duplicate or a post in the wrong status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '429':
+          description: Too many attempts or the workspace's quota is used up; try again later.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '502':
+          description: The AI provider failed and no fallback could answer.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '503':
+          description: An external integration or image service is not configured or unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: The request failed input validation or a domain-level validation rule.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+        '400':
+          description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '413':
+          description: The request or upload is larger than allowed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+      x-user-stories:
+      - US4
+      - US5
+    put:
+      tags:
+      - generation
+      summary: Upload or save a rendered visual image for the post (PNG, JPEG or WebP, max 5 MB)
+      operationId: upload_image_api_v1_pieces__piece_id__image_put
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: piece_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          title: Piece Id
+      - name: x-workspace-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
+          - type: 'null'
+          description: Which workspace to act in, for people in more than one
+          title: X-Workspace-Id
+        description: Which workspace to act in, for people in more than one
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Body_upload_image_api_v1_pieces__piece_id__image_put'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostOut'
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '404':
+          description: Not found, or not in your workspace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '409':
+          description: Conflicts with the current state, for example a duplicate or a post in the wrong status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '413':
+          description: The request or upload is larger than allowed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '415':
+          description: The upload's file type isn't allowed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: The request failed input validation or a domain-level validation rule.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+        '400':
+          description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+      x-user-stories:
+      - US4
+    get:
+      tags:
+      - generation
+      summary: Download the post's image
+      operationId: get_image_api_v1_pieces__piece_id__image_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: piece_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          title: Piece Id
+      - name: x-workspace-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
+          - type: 'null'
+          description: Which workspace to act in, for people in more than one
+          title: X-Workspace-Id
+        description: Which workspace to act in, for people in more than one
+      responses:
+        '200':
+          description: Successful Response
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '404':
+          description: Not found, or not in your workspace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: The request failed input validation or a domain-level validation rule.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+      x-user-stories:
+      - US4
+    delete:
+      tags:
+      - generation
+      summary: Remove the post's image
+      operationId: delete_image_api_v1_pieces__piece_id__image_delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: piece_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          title: Piece Id
+      - name: x-workspace-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
+          - type: 'null'
+          description: Which workspace to act in, for people in more than one
+          title: X-Workspace-Id
+        description: Which workspace to act in, for people in more than one
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostOut'
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '404':
+          description: Not found, or not in your workspace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '409':
+          description: Conflicts with the current state, for example a duplicate or a post in the wrong status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: The request failed input validation or a domain-level validation rule.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+      x-user-stories:
+      - US4
+  /api/v1/pieces/{piece_id}/image/background:
+    post:
+      tags:
+      - generation
+      summary: Generate an AI background picture without saving it (requires Cloudflare Workers AI)
+      operationId: generate_background_api_v1_pieces__piece_id__image_background_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: piece_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          title: Piece Id
+      - name: x-workspace-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
+          - type: 'null'
+          description: Which workspace to act in, for people in more than one
+          title: X-Workspace-Id
+        description: Which workspace to act in, for people in more than one
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ImageIn'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '404':
+          description: Not found, or not in your workspace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '409':
+          description: Conflicts with the current state, for example a duplicate or a post in the wrong status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '429':
+          description: Too many attempts or the workspace's quota is used up; try again later.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '502':
+          description: The AI provider failed and no fallback could answer.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '503':
+          description: An external integration or image service is not configured or unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: The request failed input validation or a domain-level validation rule.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+        '400':
+          description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '413':
+          description: The request or upload is larger than allowed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+      x-user-stories:
+      - US4
+      - US5
   /api/v1/pieces/{piece_id}/images/ai:
     post:
       tags:
@@ -4067,6 +4658,297 @@ paths:
                 - $ref: '#/components/schemas/ErrorOut'
       x-user-stories: []
       x-supporting: true
+  /api/v1/integrations:
+    get:
+      tags:
+      - integrations
+      summary: List social media integrations for this workspace
+      operationId: list_integrations_api_v1_integrations_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: x-workspace-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
+          - type: 'null'
+          description: Which workspace to act in, for people in more than one
+          title: X-Workspace-Id
+        description: Which workspace to act in, for people in more than one
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/IntegrationOut'
+                title: Response List Integrations Api V1 Integrations Get
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: The request failed input validation or a domain-level validation rule.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+      x-user-stories:
+      - US10
+  /api/v1/integrations/{platform}:
+    put:
+      tags:
+      - integrations
+      summary: Configure or toggle a social media integration (Manager only)
+      operationId: upsert_integration_api_v1_integrations__platform__put
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: platform
+        in: path
+        required: true
+        schema:
+          enum:
+          - instavibe
+          - blog
+          - linkedin
+          - instagram
+          - facebook
+          type: string
+          title: Platform
+      - name: x-workspace-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
+          - type: 'null'
+          description: Which workspace to act in, for people in more than one
+          title: X-Workspace-Id
+        description: Which workspace to act in, for people in more than one
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IntegrationIn'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IntegrationOut'
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: The request failed input validation or a domain-level validation rule.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+        '400':
+          description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '413':
+          description: The request or upload is larger than allowed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+      x-user-stories:
+      - US10
+  /api/v1/integrations/{platform}/test:
+    post:
+      tags:
+      - integrations
+      summary: Test connection to a configured social integration (Manager only)
+      operationId: test_integration_api_v1_integrations__platform__test_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: platform
+        in: path
+        required: true
+        schema:
+          enum:
+          - instavibe
+          - blog
+          - linkedin
+          - instagram
+          - facebook
+          type: string
+          title: Platform
+      - name: x-workspace-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
+          - type: 'null'
+          description: Which workspace to act in, for people in more than one
+          title: X-Workspace-Id
+        description: Which workspace to act in, for people in more than one
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IntegrationTestOut'
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '409':
+          description: Conflicts with the current state, for example a duplicate or a post in the wrong status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: The request failed input validation or a domain-level validation rule.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+      x-user-stories:
+      - US10
+  /api/v1/integrations/{platform}/test-post:
+    post:
+      tags:
+      - integrations
+      summary: Send a live test post with a generated image to the connected social profile (Manager only)
+      operationId: send_test_post_api_v1_integrations__platform__test_post_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: platform
+        in: path
+        required: true
+        schema:
+          enum:
+          - instavibe
+          - blog
+          - linkedin
+          - instagram
+          - facebook
+          type: string
+          title: Platform
+      - name: x-workspace-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
+          - type: 'null'
+          description: Which workspace to act in, for people in more than one
+          title: X-Workspace-Id
+        description: Which workspace to act in, for people in more than one
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TestPostIn'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestPostOut'
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '409':
+          description: Conflicts with the current state, for example a duplicate or a post in the wrong status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: The request failed input validation or a domain-level validation rule.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+        '400':
+          description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '413':
+          description: The request or upload is larger than allowed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+      x-user-stories:
+      - US10
   /api/v1/notifications:
     get:
       tags:
@@ -5719,6 +6601,36 @@ components:
       - post
       - image
       title: AiImageOut
+    AttemptOut:
+      properties:
+        id:
+          type: integer
+          title: Id
+        platform:
+          type: string
+          title: Platform
+        publisher:
+          type: string
+          title: Publisher
+        success:
+          type: boolean
+          title: Success
+        response:
+          type: string
+          title: Response
+        attempted_at:
+          type: string
+          format: date-time
+          title: Attempted At
+      type: object
+      required:
+      - id
+      - platform
+      - publisher
+      - success
+      - response
+      - attempted_at
+      title: AttemptOut
     AuditRowOut:
       properties:
         id:
@@ -5762,6 +6674,17 @@ components:
       - from_status
       - to_status
       title: AuditRowOut
+    Body_upload_image_api_v1_pieces__piece_id__image_put:
+      properties:
+        file:
+          type: string
+          contentMediaType: application/octet-stream
+          title: File
+          description: The post image (PNG, JPEG or WebP)
+      type: object
+      required:
+      - file
+      title: Body_upload_image_api_v1_pieces__piece_id__image_put
     Body_upload_image_api_v1_pieces__piece_id__images_post:
       properties:
         kind:
@@ -6165,6 +7088,13 @@ components:
             format: date-time
           - type: 'null'
           title: Scheduled At
+        publish_targets:
+          anyOf:
+          - items:
+              type: string
+            type: array
+          - type: 'null'
+          title: Publish Targets
         can_schedule:
           type: boolean
           title: Can Schedule
@@ -7123,6 +8053,16 @@ components:
       - scheduler
       - publisher
       title: HealthOut
+    ImageIn:
+      properties:
+        style:
+          type: string
+          maxLength: 300
+          title: Style
+          description: Optional visual style direction
+          default: ''
+      type: object
+      title: ImageIn
     ImageOut:
       properties:
         id:
@@ -7246,6 +8186,130 @@ components:
       - published_daily
       - recently_published
       title: InsightsOut
+    IntegrationIn:
+      properties:
+        name:
+          anyOf:
+          - type: string
+            maxLength: 80
+          - type: 'null'
+          title: Name
+        handle:
+          anyOf:
+          - type: string
+            maxLength: 80
+          - type: 'null'
+          title: Handle
+        endpoint_url:
+          anyOf:
+          - type: string
+            maxLength: 500
+          - type: 'null'
+          title: Endpoint Url
+          description: Base URL of the external app or webhook
+        api_key:
+          anyOf:
+          - type: string
+            maxLength: 500
+          - type: 'null'
+          title: Api Key
+          description: Bearer token or API key (leave empty to keep existing)
+        clear_api_key:
+          type: boolean
+          title: Clear Api Key
+          default: false
+        connected:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Connected
+      type: object
+      title: IntegrationIn
+    IntegrationOut:
+      properties:
+        id:
+          type: integer
+          title: Id
+        platform:
+          type: string
+          enum:
+          - instavibe
+          - blog
+          - linkedin
+          - instagram
+          - facebook
+          title: Platform
+        name:
+          type: string
+          title: Name
+        handle:
+          type: string
+          title: Handle
+        endpoint_url:
+          type: string
+          title: Endpoint Url
+        has_api_key:
+          type: boolean
+          title: Has Api Key
+        api_key_hint:
+          type: string
+          title: Api Key Hint
+        connected:
+          type: boolean
+          title: Connected
+        last_tested_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Last Tested At
+        last_error:
+          type: string
+          title: Last Error
+      type: object
+      required:
+      - id
+      - platform
+      - name
+      - handle
+      - endpoint_url
+      - has_api_key
+      - api_key_hint
+      - connected
+      - last_tested_at
+      - last_error
+      title: IntegrationOut
+    IntegrationTestOut:
+      properties:
+        ok:
+          type: boolean
+          title: Ok
+        platform:
+          type: string
+          enum:
+          - instavibe
+          - blog
+          - linkedin
+          - instagram
+          - facebook
+          title: Platform
+        status_code:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Status Code
+        message:
+          type: string
+          title: Message
+        integration:
+          $ref: '#/components/schemas/IntegrationOut'
+      type: object
+      required:
+      - ok
+      - platform
+      - message
+      - integration
+      title: IntegrationTestOut
     InviteCreatedOut:
       properties:
         id:
@@ -7761,6 +8825,20 @@ components:
           - type: 'null'
           title: Ai Notice
           description: Set when this request's text came from the offline writer instead of an AI model, and why
+        image_url:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Image Url
+          description: Authenticated URL of the post's image, if any
+        publish_targets:
+          anyOf:
+          - items:
+              type: string
+            type: array
+          - type: 'null'
+          title: Publish Targets
+          description: Target platforms when scheduled or published
         image:
           anyOf:
           - $ref: '#/components/schemas/ImageOut'
@@ -7839,6 +8917,64 @@ components:
       - calls_24h
       - failures_24h
       title: ProviderHealth
+    PublishNowIn:
+      properties:
+        post_id:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1.0
+          title: Post Id
+        all_socials:
+          type: boolean
+          title: All Socials
+          description: Publish immediately to all connected social integrations
+          default: false
+        platforms:
+          anyOf:
+          - items:
+              type: string
+              enum:
+              - instavibe
+              - blog
+              - linkedin
+              - instagram
+              - facebook
+            type: array
+          - type: 'null'
+          title: Platforms
+          description: Explicit target platforms
+      type: object
+      required:
+      - post_id
+      title: PublishNowIn
+    PublishNowOut:
+      properties:
+        post:
+          $ref: '#/components/schemas/CalendarPostOut'
+        success:
+          type: boolean
+          title: Success
+        message:
+          type: string
+          title: Message
+        published_urls:
+          items:
+            type: string
+          type: array
+          title: Published Urls
+        attempts:
+          items:
+            $ref: '#/components/schemas/AttemptOut'
+          type: array
+          title: Attempts
+      type: object
+      required:
+      - post
+      - success
+      - message
+      - published_urls
+      - attempts
+      title: PublishNowOut
     PublishedPost:
       properties:
         piece_id:
@@ -8057,14 +9193,42 @@ components:
           minimum: 1.0
           title: Post Id
         scheduled_at:
-          type: string
-          format: date-time
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
           title: Scheduled At
           description: When to publish, with a timezone, e.g. 2026-12-01T10:00:00+05:30
+        delay_minutes:
+          anyOf:
+          - type: integer
+            maximum: 43200.0
+            minimum: 1.0
+          - type: 'null'
+          title: Delay Minutes
+          description: Schedule this many minutes from now (e.g. 1, 15, or custom)
+        all_socials:
+          type: boolean
+          title: All Socials
+          description: Publish to all connected social integrations
+          default: false
+        platforms:
+          anyOf:
+          - items:
+              type: string
+              enum:
+              - instavibe
+              - blog
+              - linkedin
+              - instagram
+              - facebook
+            type: array
+          - type: 'null'
+          title: Platforms
+          description: Explicit target platforms
       type: object
       required:
       - post_id
-      - scheduled_at
       title: ScheduleIn
     SchedulerHealth:
       properties:
@@ -8238,6 +9402,49 @@ components:
       required:
       - status
       title: StatusIn
+    TestPostIn:
+      properties:
+        caption:
+          type: string
+          maxLength: 2000
+          title: Caption
+          description: Optional test caption to send
+          default: ''
+      type: object
+      title: TestPostIn
+    TestPostOut:
+      properties:
+        ok:
+          type: boolean
+          title: Ok
+        platform:
+          type: string
+          enum:
+          - instavibe
+          - blog
+          - linkedin
+          - instagram
+          - facebook
+          title: Platform
+        message:
+          type: string
+          title: Message
+        url:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Url
+        post_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Post Id
+      type: object
+      required:
+      - ok
+      - platform
+      - message
+      title: TestPostOut
     TokenOut:
       properties:
         access_token:
@@ -8588,6 +9795,8 @@ tags:
   description: Members, roles, invites and the activity feed (US11).
 - name: workspace settings
   description: Workspace settings and the default brand kit (US10).
+- name: integrations
+  description: External social media integrations and connection checks (US10).
 - name: brand kits
   description: Brand guidelines, logo files, saved corrections and the brand check (US3, US10, US12).
 - name: campaigns
@@ -8672,6 +9881,11 @@ x-user-stories:
     operations:
     - POST /api/v1/pieces/{piece_id}/edit
     - POST /api/v1/pieces/{piece_id}/suggestions/{comment_id}/apply
+    - GET /api/v1/pieces/{piece_id}/image
+    - POST /api/v1/pieces/{piece_id}/image
+    - PUT /api/v1/pieces/{piece_id}/image
+    - DELETE /api/v1/pieces/{piece_id}/image
+    - POST /api/v1/pieces/{piece_id}/image/background
   US5:
     story: As a Marketing Executive, I want to regenerate only the part I dislike, so that approved parts are not
       changed unnecessarily.
@@ -8683,6 +9897,8 @@ x-user-stories:
     - GET /api/v1/pieces/{piece_id}/ai-steps
     - POST /api/v1/pieces/{piece_id}/refine
     - POST /api/v1/pieces/{piece_id}/regenerate
+    - POST /api/v1/pieces/{piece_id}/image
+    - POST /api/v1/pieces/{piece_id}/image/background
   US6:
     story: As a Marketing Executive, I want to generate content in different platform formats, so that I do not
       have to manually resize every creative.
@@ -8717,6 +9933,8 @@ x-user-stories:
     - GET /api/v1/calendar/unscheduled
     - POST /api/v1/calendar/schedule
     - DELETE /api/v1/calendar/schedule/{post_id}
+    - POST /api/v1/calendar/publish-now
+    - GET /api/v1/calendar/posts/{post_id}/attempts
     - POST /api/v1/calendar/events
     - PATCH /api/v1/calendar/events/{event_id}
     - DELETE /api/v1/calendar/events/{event_id}
@@ -8756,6 +9974,10 @@ x-user-stories:
     - DELETE /api/v1/brand-kits/{kit_id}/logos/{logo_id}
     - POST /api/v1/brand-kits/{kit_id}/corrections
     - DELETE /api/v1/brand-kits/{kit_id}/corrections/{correction_id}
+    - GET /api/v1/integrations
+    - PUT /api/v1/integrations/{platform}
+    - POST /api/v1/integrations/{platform}/test
+    - POST /api/v1/integrations/{platform}/test-post
     - GET /api/v1/team/members
     - GET /api/v1/team/overview
     - GET /api/v1/team/activity

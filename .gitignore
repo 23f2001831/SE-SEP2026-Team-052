@@ -26,3 +26,5 @@ backend/uploads/
 .vscode/
 # local test output
 .schemathesis/
+# standalone instagram clone (separate git repository)
+instagram-clone/

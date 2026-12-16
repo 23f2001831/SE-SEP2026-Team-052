@@ -14,21 +14,42 @@ import { errMsg } from "../../lib/api";
 import { ChannelPreview, fitWidth } from "./ChannelPreview";
 import { VersionHistory } from "./VersionHistory";
 import { CHANNEL_RULES, QUICK_EMOJI, wordCount } from "./channelRules";
-import { EDITABLE, editPiece, submitPiece, type PieceDetail } from "./api";
+import { EDITABLE, editPiece, submitPiece, type CampaignDetail, type PieceDetail } from "./api";
+import { PublishScheduler } from "../calendar/PublishScheduler";
 import { usePieceAction } from "./usePieceAction";
 import { useAuth } from "../../lib/auth-context";
 import { Suggestions } from "../review/Suggestions";
 import { handle } from "../../lib/handle";
 
 /** One post's workspace: the editor and a live preview side by side, the AI box, and one action bar. */
-export function PieceEditor({ piece, campaignId, canEdit, look }: { piece: PieceDetail; campaignId: string; canEdit: boolean; look: ImageLook }) {
+export function PieceEditor({
+  piece,
+  campaignId,
+  canEdit,
+  look,
+}: {
+  piece: PieceDetail;
+  campaign?: CampaignDetail;
+  campaignId: string;
+  canEdit: boolean;
+  brand?: string;
+  look: ImageLook;
+}) {
   if (piece.status === "rejected") return <DroppedPost piece={piece} brand={look.brand} />;
   // Someone who can't change the post right now (an Approver, or the Creator while it's in review) reads it
   // the same way as on its own page: the post in the middle, the critic and history beside it.
   if (!(canEdit && EDITABLE.includes(piece.status)))
     return (
-      <section className="glass min-w-0 rounded-3xl p-5">
+      <section className="glass min-w-0 space-y-4 rounded-3xl p-5">
         <PostView postId={piece.id} />
+        <PublishScheduler
+          pieceId={piece.id}
+          campaignId={campaignId}
+          channel={piece.channel}
+          status={piece.status}
+          scheduledAt={piece.scheduled_at}
+          publishTargets={piece.publish_targets}
+        />
       </section>
     );
   return <PostWorkspace piece={piece} campaignId={campaignId} look={look} />;
@@ -201,6 +222,14 @@ function PostWorkspace({ piece, campaignId, look }: { piece: PieceDetail; campai
             disabledReason={dirty ? "Save your edit first, so the AI works from it." : undefined}
           />
           <ImageBox piece={piece} campaignId={campaignId} look={look} />
+          <PublishScheduler
+            pieceId={piece.id}
+            campaignId={campaignId}
+            channel={piece.channel}
+            status={piece.status}
+            scheduledAt={piece.scheduled_at}
+            publishTargets={piece.publish_targets}
+          />
 
           {piece.comments.some((c) => c.suggestion) && (
             <div className="mt-4">
@@ -212,7 +241,7 @@ function PostWorkspace({ piece, campaignId, look }: { piece: PieceDetail; campai
         <div className={`min-w-0 ${view === "write" ? "hidden xl:block" : ""}`}>
           <div className="xl:sticky xl:top-24">
             <p className="eyebrow mb-1.5 hidden xl:block">Preview as {rules.label}</p>
-            <ChannelPreview channel={piece.channel} body={draft} brand={brand} image={imageUrl} logo={logo} color={look.palette[0]} />
+            <ChannelPreview channel={piece.channel} body={draft} brand={brand} image={imageUrl} imageUrl={piece.image_url} logo={logo} color={look.palette[0]} />
           </div>
         </div>
       </div>

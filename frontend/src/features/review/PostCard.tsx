@@ -3,12 +3,15 @@ import { AlertTriangle, ArrowRight, GitCompare, MessageSquare, UserRound } from 
 import { Badge } from "../../components/ui/badge";
 import { handle } from "../../lib/handle";
 import { ago } from "../../lib/time";
+import { useImageSrc } from "../studio/useImageSrc";
 import { useImageUrl } from "../studio/useImageUrl";
 import type { ReviewPost } from "./api";
 
 /** A post on the review board: enough to pick it, never the whole thing. Opens the post's own page. */
 export function PostCard({ post, highlight }: { post: ReviewPost; highlight?: boolean }) {
   const imageUrl = useImageUrl(post.image);
+  const legacyImageUrl = useImageSrc(post.image_url);
+  const previewImage = imageUrl ?? legacyImageUrl;
   const last = post.history[post.history.length - 1];
   const changed = post.status === "in_review" && last?.version !== undefined && last.version !== post.current_version;
   const flags = post.flags?.length ?? 0;
@@ -26,7 +29,7 @@ export function PostCard({ post, highlight }: { post: ReviewPost; highlight?: bo
       <h2 className="mt-2.5 truncate font-display text-base font-bold">{post.campaign_title}</h2>
       <div className="mt-1.5 flex gap-3">
         <p className="line-clamp-3 min-w-0 flex-1 whitespace-pre-line text-sm text-fg/80">{post.body}</p>
-        {imageUrl && <img src={imageUrl} alt="" className="h-16 w-16 shrink-0 rounded-xl border border-line object-cover" />}
+        {previewImage && <img src={previewImage} alt="" className="h-16 w-16 shrink-0 rounded-xl border border-line object-cover" />}
       </div>
       <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 pt-3 text-[11px] text-muted">
         <span className="flex items-center gap-1">

@@ -152,6 +152,8 @@ export interface Piece {
   comments: Comment[];
   history: Decision[];
   ai_runs?: DemoAiRun[]; // the writer-critic runs, newest first
+  image_url?: string | null;
+  publish_targets?: string[] | null;
   images?: DemoImage[]; // every image made for the post, oldest first
   current_image_id?: string | null; // the one the post goes out with
   submitted_at: string | null;

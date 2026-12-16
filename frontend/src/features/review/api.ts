@@ -43,6 +43,9 @@ export interface ReviewPost {
   history: ReviewEvent[];
   /** Present in demo mode and from M3 on; the M2 stub API leaves them out. */
   current_version?: number;
+  image_url?: string | null;
+  scheduled_at?: string | null;
+  publish_targets?: string[] | null;
   scorecard?: Scorecard | null; // the AI critic's verdict on this version, if the writer-critic loop wrote it
   versions?: ReviewVersion[];
   comments?: ReviewComment[];

@@ -13,6 +13,7 @@ const loaders = {
   Calendar: () => import("./Calendar"),
   Insights: () => import("./Insights"),
   Team: () => import("./Team"),
+  Integrations: () => import("./Integrations"),
   Admin: () => import("./Admin"),
   PlatformConsole: () => import("../features/platform/Console"),
 };
@@ -31,6 +32,7 @@ export const PostPage = page("PostPage");
 export const Calendar = page("Calendar");
 export const Insights = page("Insights");
 export const Team = page("Team");
+export const Integrations = page("Integrations");
 export const Admin = page("Admin");
 export const PlatformConsole = page("PlatformConsole");
 

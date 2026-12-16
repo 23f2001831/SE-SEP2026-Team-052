@@ -10,6 +10,7 @@ from fastapi import APIRouter, HTTPException
 from sqlalchemy import select
 
 from app.api.v1.brand_kits import apply_fields
+from app.api.v1.integrations import ensure_integrations
 from app.core.deps import DB, Actor, Member, require_roles
 from app.core.errors import errors
 from app.models import BrandKit, Workspace
@@ -70,6 +71,9 @@ def patch_settings(body: SettingsPatch, db: DB, actor: Actor = require_roles("ma
     if body.socials:
         wanted = {s.id: s.connected for s in body.socials}
         workspace.socials = [{**s, "connected": wanted.get(s["id"], s["connected"])} for s in workspace.socials]
+        for row in ensure_integrations(db, workspace):
+            if row.platform in wanted:
+                row.connected = wanted[row.platform]
         changed.append("socials")
     if changed:
         record(db, actor.user, "updated workspace settings", workspace_id=workspace.id, target=workspace.name,

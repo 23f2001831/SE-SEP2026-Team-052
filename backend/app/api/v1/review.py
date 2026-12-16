@@ -141,6 +141,8 @@ def posts_out(db, pieces: list[ContentPiece], actor: Actor) -> list[PostOut]:
                      for row in history[piece.id]],
             flags=[FlagOut(**flag) for flag in brand_check.check(body, piece.channel, piece.campaign.brand_kit)],
             scorecard=scorecard(verdicts[current.id]) if current and current.id in verdicts else None,
+            image_url=f"/api/v1/pieces/{piece.id}/image?v={piece.image_key}" if piece.image_key else None,
+            publish_targets=list(piece.publish_targets) if piece.publish_targets else None,
             image=next((image_out(i, emails) for i in piece.images if i.id == piece.current_image_id), None),
             images=[image_out(i, emails) for i in piece.images] if editable else [],
             submitted_at=piece.submitted_at,

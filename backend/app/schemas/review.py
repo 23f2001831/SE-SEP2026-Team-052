@@ -175,6 +175,8 @@ class PostOut(BaseModel):
                                                                      "when the writer-critic loop wrote it")
     ai_notice: str | None = Field(default=None, description="Set when this request's text came from the offline "
                                                             "writer instead of an AI model, and why")
+    image_url: str | None = Field(default=None, description="Authenticated URL of the post's image, if any")
+    publish_targets: list[str] | None = Field(default=None, description="Target platforms when scheduled or published")
     image: ImageOut | None = Field(default=None, description="The image that goes out with the post, if any")
     images: list[ImageOut] = Field(default_factory=list, description="Every image made for the post, oldest first: "
                                                                      "only for someone who can still change it")

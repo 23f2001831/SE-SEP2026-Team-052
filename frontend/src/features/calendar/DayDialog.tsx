@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
-import { CalendarDays, CalendarPlus, CalendarX, Check, Clock, Plus, X } from "lucide-react";
+import { CalendarDays, CalendarPlus, CalendarX, Check, Clock, Plus, Send, X } from "lucide-react";
 import { Dialog } from "../../components/ui/dialog";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
@@ -20,6 +20,7 @@ import {
   postClock,
   postDayKey,
   postTime,
+  publishNow,
   removeEvent,
   schedulePost,
   unschedulePost,
@@ -38,24 +39,29 @@ const shortDay = (key: string) => {
 export function DayDialog({ day, data, onClose }: { day: Date | null; data?: MonthData; onClose: () => void }) {
   const qc = useQueryClient();
   const { user } = useAuth();
-  const canSchedule = user?.role === "creator" || user?.role === "manager";
+  const canSchedule = user?.role === "manager";
+  const [time, setTime] = useState("10:00");
+  const [allSocials, setAllSocials] = useState(false);
+
   const key = day ? dayKey(day) : "";
   const past = key < dayKey(new Date());
   const posts = (data?.posts || []).filter((p) => postDayKey(p) === key);
   const events = (data?.events || []).filter((e) => e.date === key);
-  const [time, setTime] = useState("10:00");
   const unscheduled = useQuery({ queryKey: ["calendar", "unscheduled"], queryFn: getUnscheduled, enabled: !!day && canSchedule });
   const ready = (unscheduled.data || []).filter((p) => p.can_schedule);
-  const refresh = () => qc.invalidateQueries({ queryKey: ["calendar"] });
+  const title = day ? day.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" }).toLowerCase() : "";
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ["calendar"] });
+    qc.invalidateQueries({ queryKey: ["content"] });
+    qc.invalidateQueries({ queryKey: ["review", "posts"] });
+  };
   const schedule = useMutation({
-    mutationFn: (id: string) => schedulePost(id, key, time),
+    mutationFn: (id: string) => schedulePost(id, key, time, { all_socials: allSocials }),
     onSuccess: () => {
       refresh();
       toast(`Scheduled for ${title}`);
     },
   });
-
-  const title = day ? day.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" }).toLowerCase() : "";
 
   return (
     <Dialog open={!!day} onClose={onClose} title={title} icon={<CalendarDays className="h-5 w-5 text-grape" />}>
@@ -76,15 +82,21 @@ export function DayDialog({ day, data, onClose }: { day: Date | null; data?: Mon
           </ul>
         </section>
 
-        {canSchedule && !past && (
+        {canSchedule && !past ? (
           <section>
-            <div className="mb-2 flex items-center justify-between gap-3">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
               <p className="eyebrow">approved &amp; ready to slot in</p>
               {ready.length > 0 && (
-                <label className="flex items-center gap-1.5 text-xs font-semibold text-muted">
-                  <Clock className="h-3.5 w-3.5" /> at
-                  <Input type="time" required value={time} onChange={(e) => setTime(e.target.value)} className="!w-28 !py-1" aria-label="Time to publish" />
-                </label>
+                <div className="flex items-center gap-3">
+                  <label className="flex items-center gap-1.5 text-xs font-semibold text-muted">
+                    <Clock className="h-3.5 w-3.5" /> at
+                    <Input type="time" required value={time} onChange={(e) => setTime(e.target.value)} className="!w-28 !py-1" aria-label="Time to publish" />
+                  </label>
+                  <label className="flex items-center gap-1 text-xs font-semibold">
+                    <input type="checkbox" checked={allSocials} onChange={(e) => setAllSocials(e.target.checked)} />
+                    all socials
+                  </label>
+                </div>
               )}
             </div>
             {schedule.error && <ErrorNote message={errMsg(schedule.error)} />}
@@ -118,7 +130,9 @@ export function DayDialog({ day, data, onClose }: { day: Date | null; data?: Mon
               </AnimatePresence>
             </ul>
           </section>
-        )}
+        ) : !canSchedule ? (
+          <p className="text-xs text-muted">Only a Manager can schedule or publish approved posts.</p>
+        ) : null}
         {canSchedule && past && <p className="text-sm text-muted">This day has passed, so nothing new can be scheduled on it.</p>}
       </div>
     </Dialog>
@@ -145,6 +159,13 @@ function PostRow({ post: p, canMove, onChange }: { post: CalendarPost; canMove: 
       toast("Back in approved, ready to schedule");
     },
   });
+  const pubNow = useMutation({
+    mutationFn: () => publishNow(p.id),
+    onSuccess: (res) => {
+      onChange();
+      toast(res.message || "Published");
+    },
+  });
   const submit = (e: FormEvent) => {
     e.preventDefault();
     move.mutate();
@@ -162,7 +183,10 @@ function PostRow({ post: p, canMove, onChange }: { post: CalendarPost; canMove: 
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="truncate font-semibold">{p.title}</p>
-          <p className="text-xs text-muted">{postTime(p)}</p>
+          <p className="text-xs text-muted">
+            {postTime(p)}
+            {p.publish_targets?.length ? ` · ${p.publish_targets.join(", ")}` : ""}
+          </p>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           <Badge tone={p.channel} />
@@ -184,9 +208,20 @@ function PostRow({ post: p, canMove, onChange }: { post: CalendarPost; canMove: 
             <Clock className="h-3.5 w-3.5" /> {p.status === "failed" ? "try again" : "move"}
           </Button>
           {p.status === "scheduled" && (
-            <Button size="sm" variant="ghost" loading={unschedule.isPending} onClick={() => unschedule.mutate()} aria-label={`Take "${p.title}" off the calendar`}>
-              <CalendarX className="h-3.5 w-3.5" /> unschedule
-            </Button>
+            <>
+              <Button
+                size="sm"
+                variant="lime"
+                loading={pubNow.isPending}
+                onClick={() => pubNow.mutate()}
+                aria-label={`Publish "${p.title}" now`}
+              >
+                <Send className="h-3.5 w-3.5" /> now
+              </Button>
+              <Button size="sm" variant="ghost" loading={unschedule.isPending} onClick={() => unschedule.mutate()} aria-label={`Take "${p.title}" off the calendar`}>
+                <CalendarX className="h-3.5 w-3.5" /> unschedule
+              </Button>
+            </>
           )}
         </div>
       )}
@@ -210,7 +245,7 @@ function PostRow({ post: p, canMove, onChange }: { post: CalendarPost; canMove: 
           </motion.form>
         )}
       </AnimatePresence>
-      <ErrorNote message={move.error ? errMsg(move.error) : unschedule.error ? errMsg(unschedule.error) : undefined} />
+      <ErrorNote message={move.error ? errMsg(move.error) : pubNow.error ? errMsg(pubNow.error) : unschedule.error ? errMsg(unschedule.error) : undefined} />
     </motion.li>
   );
 }

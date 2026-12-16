@@ -22,6 +22,7 @@ import {
   userById,
 } from "./db";
 import { aiRounds, brandCheck, copilotReply, coreMessage, options, refine, type Refinement } from "./generate";
+import type { IntegrationPlatform } from "../features/integrations/api";
 import { demoPicture } from "./images";
 import type { DemoImage } from "./db";
 
@@ -199,6 +200,8 @@ const pieceOut = (p: Piece, u?: DUser) => {
     history: historyOut(p),
     flags: brandCheck(current(p).body, p.channel, kitOf(c)),
     scorecard: kept?.rounds.find((r) => r.round === kept.kept_round)?.critic ?? null,
+    image_url: p.image_url ?? null,
+    publish_targets: p.publish_targets ?? null,
     image: imageOut(p, (p.images ?? []).find((i) => i.id === p.current_image_id)),
     images: showOptions ? (p.images ?? []).map((i) => imageOut(p, i)) : [],
     submitted_at: p.submitted_at ?? p.created_at,
@@ -232,7 +235,8 @@ const calendarOut = (u: DUser) => (p: Piece) => ({
   title: pieceTitle(p),
   campaign_title: campaignOf(p).title,
   scheduled_at: p.scheduled_at,
-  can_schedule: MOVABLE.includes(p.status) && canEdit(u, campaignOf(p)),
+  publish_targets: p.publish_targets ?? null,
+  can_schedule: MOVABLE.includes(p.status) && u.role === "manager",
 });
 const campaignOut = (c: Campaign, u: DUser) => ({
   ...c,
@@ -744,24 +748,32 @@ function schedulable(u: DUser, id: string, action: string) {
   return p;
 }
 route("POST", "/calendar/schedule", (ctx) => {
-  const u = roles(ctx, "creator", "manager");
+  const u = roles(ctx, "manager");
   const p = schedulable(u, String(ctx.body.post_id), "schedule");
-  const when = new Date(String(ctx.body.scheduled_at || ""));
+  const delay = Number(ctx.body.delay_minutes);
+  const when = Number.isFinite(delay) && delay >= 1 ? new Date(Date.now() + delay * 60_000) : new Date(String(ctx.body.scheduled_at || ""));
   if (Number.isNaN(when.getTime())) throw new HttpError(422, "Invalid date");
   if (when.getTime() <= Date.now()) throw new HttpError(422, "Pick a time in the future");
   const was = p.status;
   p.scheduled_at = when.toISOString();
   p.status = "scheduled";
+  const connected = Object.values(demoIntegrations).filter((i) => i.connected).map((i) => i.platform);
+  p.publish_targets = Array.isArray(ctx.body.platforms) && ctx.body.platforms.length
+    ? ctx.body.platforms.map(String)
+    : ctx.body.all_socials
+    ? connected
+    : [p.channel];
   audit(u, was === "approved" ? "scheduled" : "rescheduled", p, { from_status: was });
   return calendarOut(u)(p);
 });
 route("DELETE", "/calendar/schedule/:id", (ctx) => {
-  const u = roles(ctx, "creator", "manager");
+  const u = roles(ctx, "manager");
   const p = schedulable(u, ctx.params.id, "unschedule");
   if (p.status !== "scheduled") throw new HttpError(409, "Only a scheduled post can be taken off the calendar");
   p.scheduled_at = null;
+  p.publish_targets = null;
   p.status = "approved";
-  audit(u, "unscheduled", p, { from_status: "scheduled" });
+  audit(u, "unscheduled", p, { from_status: "scheduled", to_status: "approved" });
   return calendarOut(u)(p);
 });
 const KINDS = ["holiday", "festival", "product_drop", "internal"];
@@ -812,6 +824,114 @@ route("DELETE", "/calendar/events/:id", (ctx) => {
   db.events.splice(db.events.indexOf(e), 1);
   audit(u, "removed date", null, { target: `${e.title} (${e.date})`, to_status: null });
   return null;
+});
+route("POST", "/calendar/publish-now", (ctx) => {
+  const u = roles(ctx, "manager");
+  const p = findPiece(u, String(ctx.body.post_id));
+  if (!["approved", "scheduled", "failed"].includes(p.status)) {
+    throw new HttpError(409, "Only approved, scheduled, or failed posts can be published");
+  }
+  const connected = Object.values(demoIntegrations).filter((i) => i.connected).map((i) => i.platform);
+  const targets: string[] = Array.isArray(ctx.body.platforms) && ctx.body.platforms.length
+    ? ctx.body.platforms.map(String)
+    : ctx.body.all_socials
+    ? connected
+    : [p.channel];
+  p.status = "published";
+  p.scheduled_at = p.scheduled_at || iso(Date.now());
+  p.publish_targets = targets;
+  audit(u, "published", p, { from_status: "approved", to_status: "published" });
+  return {
+    post: calendarOut(u)(p),
+    success: true,
+    message: `Published in demo mode to ${targets.join(", ")}`,
+    published_urls: [],
+    attempts: targets.map((t, idx) => ({
+      id: idx + 1,
+      platform: t,
+      publisher: `${t}:demo`,
+      success: true,
+      response: "Published in demo mode",
+      attempted_at: iso(Date.now()),
+    })),
+  };
+});
+route("GET", "/calendar/posts/:id/attempts", (ctx) => {
+  const p = findPiece(member(ctx), ctx.params.id);
+  if (p.status !== "published" && p.status !== "failed") return [];
+  return [
+    {
+      id: 1,
+      platform: p.channel,
+      publisher: `${p.channel}:demo`,
+      success: p.status === "published",
+      response: p.status === "published" ? "Published in demo mode" : "Failed in demo mode",
+      attempted_at: p.scheduled_at || iso(Date.now()),
+    },
+  ];
+});
+
+/* ================= images & integrations (demo) ================= */
+function demoSvgDataUrl(title: string) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1080"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#6D4AFF"/><stop offset="100%" stop-color="#FF4FA3"/></linearGradient></defs><rect width="1080" height="1080" fill="url(#g)"/><text x="80" y="540" font-family="system-ui,sans-serif" font-size="64" font-weight="800" fill="#fff">${title.slice(0, 26)}</text></svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+route("POST", "/pieces/:id/image", (ctx) => {
+  const u = member(ctx);
+  const p = findPiece(u, ctx.params.id);
+  p.image_url = demoSvgDataUrl(campaignOf(p).title);
+  return pieceOut(p, u);
+});
+route("PUT", "/pieces/:id/image", (ctx) => {
+  const u = member(ctx);
+  const p = findPiece(u, ctx.params.id);
+  p.image_url = demoSvgDataUrl(campaignOf(p).title);
+  return pieceOut(p, u);
+});
+route("DELETE", "/pieces/:id/image", (ctx) => {
+  const u = member(ctx);
+  const p = findPiece(u, ctx.params.id);
+  p.image_url = null;
+  return pieceOut(p, u);
+});
+route("POST", "/pieces/:id/image/background", () => {
+  throw new HttpError(503, "AI backgrounds require the live API with Cloudflare Workers AI.");
+});
+
+const demoIntegrations: Record<string, { id: number; platform: IntegrationPlatform; name: string; handle: string; endpoint_url: string; has_api_key: boolean; api_key_hint: string; connected: boolean; last_tested_at: string | null; last_error: string }> = {
+  instavibe: { id: 1, platform: "instavibe", name: "Instavibe", handle: "@alex.mercer", endpoint_url: "http://localhost:3000", has_api_key: true, api_key_hint: "••••-key", connected: true, last_tested_at: null, last_error: "" },
+  instagram: { id: 2, platform: "instagram", name: "Instagram", handle: "@vibe.studio", endpoint_url: "", has_api_key: false, api_key_hint: "", connected: true, last_tested_at: null, last_error: "" },
+  linkedin: { id: 3, platform: "linkedin", name: "LinkedIn Page", handle: "@vibestudio", endpoint_url: "", has_api_key: false, api_key_hint: "", connected: true, last_tested_at: null, last_error: "" },
+  facebook: { id: 4, platform: "facebook", name: "Facebook Page", handle: "Vibe Studio", endpoint_url: "", has_api_key: false, api_key_hint: "", connected: false, last_tested_at: null, last_error: "" },
+  blog: { id: 5, platform: "blog", name: "Company Blog", handle: "blog.vibestudio", endpoint_url: "", has_api_key: false, api_key_hint: "", connected: false, last_tested_at: null, last_error: "" },
+};
+route("GET", "/integrations", (ctx) => {
+  member(ctx);
+  return Object.values(demoIntegrations);
+});
+route("PUT", "/integrations/:platform", (ctx) => {
+  roles(ctx, "manager");
+  const item = demoIntegrations[ctx.params.platform];
+  if (!item) throw new HttpError(404, "Integration not found");
+  if (ctx.body.name !== undefined) item.name = String(ctx.body.name);
+  if (ctx.body.handle !== undefined) item.handle = String(ctx.body.handle);
+  if (ctx.body.endpoint_url !== undefined) item.endpoint_url = String(ctx.body.endpoint_url);
+  if (ctx.body.connected !== undefined) item.connected = Boolean(ctx.body.connected);
+  return item;
+});
+route("POST", "/integrations/:platform/test", (ctx) => {
+  roles(ctx, "manager");
+  const item = demoIntegrations[ctx.params.platform];
+  if (!item) throw new HttpError(404, "Integration not found");
+  item.last_tested_at = iso(Date.now());
+  return { ok: true, platform: item.platform, status_code: 200, message: "Demo integration connection OK", integration: item };
+});
+route("POST", "/integrations/:platform/test-post", (ctx) => {
+  roles(ctx, "manager");
+  const item = demoIntegrations[ctx.params.platform];
+  if (!item) throw new HttpError(404, "Integration not found");
+  if (!item.connected) throw new HttpError(409, `Connect ${item.platform} before sending a test post`);
+  return { ok: true, platform: item.platform, message: `Demo test post sent to ${item.handle || item.name}`, url: null, post_id: "demo-1" };
 });
 
 /** The scheduler: like the API's, it publishes each post whose time has come and tells its Creator. */

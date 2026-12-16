@@ -53,8 +53,8 @@ def test_unscheduled_lists_approved_posts(client, auth, refs):
 
 @pytest.mark.api(SCHEDULE)
 def test_schedule_an_approved_post(client, db, auth, refs):
-    """200: the post becomes scheduled at that time, leaves the unscheduled list and is in the audit log."""
-    h = auth("creator")
+    """200: a Manager schedules an approved post, it leaves the unscheduled list and is in the audit log."""
+    h = auth("manager")
     post_id = refs.pieces["stories_linkedin_approved"]
     when = at(2)
     res = schedule(client, h, post_id, when)
@@ -69,7 +69,7 @@ def test_schedule_an_approved_post(client, db, auth, refs):
 @pytest.mark.api(SCHEDULE)
 def test_reschedule_moves_a_scheduled_post(client, db, auth, refs):
     """Scheduling a scheduled post again moves it to the new time and records "rescheduled"."""
-    h = auth("creator")
+    h = auth("manager")
     post_id = refs.pieces["facebook_scheduled"]
     when = at(9)
     res = schedule(client, h, post_id, when)
@@ -90,7 +90,7 @@ def test_published_posts_cannot_be_moved(client, auth, refs):
 @pytest.mark.api(UNSCHEDULE)
 def test_unschedule_puts_the_post_back_to_approved(client, db, auth, refs):
     """200: the post is approved again with no time, waits in the unscheduled list, and the change is audited."""
-    h = auth("creator")
+    h = auth("manager")
     post_id = refs.pieces["facebook_scheduled"]
     res = client.delete(f"/api/v1/calendar/schedule/{post_id}", headers=h)
     assert res.status_code == 200
@@ -110,18 +110,18 @@ def test_unschedule_roles(client, auth, refs):
 
 def test_only_approved_posts_can_be_scheduled(client, auth, refs):
     """A post in review is 409."""
-    assert schedule(client, auth("creator"), refs.pieces["linkedin_review"]).status_code == 409
+    assert schedule(client, auth("manager"), refs.pieces["linkedin_review"]).status_code == 409
 
 
 @pytest.mark.parametrize("when", ["2020-01-01T10:00:00Z", "2030-01-01T10:00:00"])
 def test_past_or_naive_times_are_422(client, auth, refs, when):
     """A time in the past, or one without a timezone, is 422 and the post stays unscheduled."""
-    assert schedule(client, auth("creator"), refs.pieces["stories_linkedin_approved"], when).status_code == 422
+    assert schedule(client, auth("manager"), refs.pieces["stories_linkedin_approved"], when).status_code == 422
 
 
 def test_unknown_or_foreign_post_is_404(client, auth, refs):
     """A post that doesn't exist, or one in another workspace, is 404."""
-    assert schedule(client, auth("creator"), 999999).status_code == 404
+    assert schedule(client, auth("manager"), 999999).status_code == 404
     assert schedule(client, auth("lena"), refs.pieces["stories_linkedin_approved"]).status_code == 404
 
 
@@ -139,28 +139,23 @@ def test_schedule_takes_a_post_id_not_true_or_false(client, auth):
 
 
 def test_schedule_roles(client, auth, refs):
-    """An Approver can't schedule (403); a Manager can (200)."""
+    """Only a Manager can schedule posts (Creator and Approver get 403)."""
     post_id = refs.pieces["stories_linkedin_approved"]
     assert schedule(client, auth("approver"), post_id).status_code == 403
+    assert schedule(client, auth("creator"), post_id).status_code == 403
+    assert schedule(client, auth("maya"), post_id).status_code == 403
     assert schedule(client, auth("manager"), post_id).status_code == 200
 
 
-def test_creator_schedules_only_their_own_posts(client, auth, refs):
-    """Maya, another Creator, can't schedule a post from a campaign she doesn't own: 403."""
-    assert schedule(client, auth("maya"), refs.pieces["stories_linkedin_approved"]).status_code == 403
-
-
-@pytest.mark.parametrize("who, expected", [("creator", True), ("manager", True), ("maya", False), ("approver", False)])
+@pytest.mark.parametrize("who, expected", [("creator", False), ("manager", True), ("maya", False), ("approver", False)])
 def test_can_schedule_says_who_may_move_a_post(client, auth, refs, who, expected):
-    """can_schedule is true for the campaign's Creator and Managers on approved and scheduled posts, never on
+    """can_schedule is true for Managers on approved and scheduled posts, never on
     published ones, so the calendar only offers what will work."""
     h = auth(who)
     waiting = client.get("/api/v1/calendar/unscheduled", headers=h).json()
     assert [p["can_schedule"] for p in waiting] == [expected]
     posts = client.get("/api/v1/calendar", headers=h).json()["posts"]
     assert all(p["can_schedule"] == (expected and p["status"] == "scheduled") for p in posts)
-
-
 def test_other_workspaces_see_no_posts_or_events(client, auth):
     """Harbor Coffee's calendar has none of Vibe Studio's posts or dates."""
     data = client.get("/api/v1/calendar", headers=auth("lena")).json()
@@ -172,7 +167,7 @@ def test_scheduled_post_shows_in_its_month(client, db, auth, refs):
     """A post scheduled for a later month is listed under that month."""
     post_id = refs.pieces["stories_linkedin_approved"]
     when = datetime.now(timezone.utc).replace(day=15, hour=10, minute=0, second=0, microsecond=0) + timedelta(days=62)
-    assert schedule(client, auth("creator"), post_id, when.isoformat()).status_code == 200
+    assert schedule(client, auth("manager"), post_id, when.isoformat()).status_code == 200
     month = when.date().isoformat()[:7]
     data = client.get("/api/v1/calendar", params={"month": month}, headers=auth("creator")).json()
     assert post_id in [p["id"] for p in data["posts"]]
@@ -313,5 +308,5 @@ def test_a_channel_error_fails_only_that_post(client, db, auth, refs, monkeypatc
     assert db.get(ContentPiece, piece.id).status == "failed"
     attempt = db.scalar(select(PublishAttempt).where(PublishAttempt.piece_id == piece.id))
     assert not attempt.success and attempt.response == "failed: token expired"
-    res = schedule(client, auth("creator"), piece.id, at(1))  # a failed post can be tried again
+    res = schedule(client, auth("manager"), piece.id, at(1))  # a failed post can be tried again
     assert res.status_code == 200 and res.json()["status"] == "scheduled"

@@ -23,6 +23,7 @@ ERROR_MEANINGS = {
     422: "The request failed input validation or a domain-level validation rule.",
     429: "Too many attempts or the workspace's quota is used up; try again later.",
     502: "The AI provider failed and no fallback could answer.",
+    503: "An external integration or image service is not configured or unavailable.",
 }
 
 
