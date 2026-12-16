@@ -32,6 +32,12 @@ Updated at each submission, after the tag is pushed.
 ## Ledger
 
 <!-- ledger:start -->
+### 2026-12-16
+
+| Commit | Branch | Author | Reviewers | PR | Message |
+|---|---|---|---|---|---|
+| `a0207f5` | `fix/m5/ui-security-polish` | Raunak Dey | — | #45 | docs(m5): describe the M5 build in the README |
+
 ### 2026-12-15
 
 | Commit | Branch | Author | Reviewers | PR | Message |
