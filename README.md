@@ -2,7 +2,7 @@
 
 Multi-channel content studio: draft once, remix for every channel, review together, schedule.
 
-This is the **M4 build** (Sprint 2): the frontend runs on the backend API and a real database. It covers sign-in and roles, workspaces, teams and invites, brand kits, Manager-led campaigns and the copilot, generation and editing, review with suggested edits and a Manager's sign-off, scheduling, insights and the platform console. A demo mode runs the same interface with no backend.
+This is the **M5 build**: the frontend runs on the backend API and a real database. It covers sign-in and roles, workspaces, teams and invites, brand kits, Manager-led campaigns and the copilot, generation and editing, review with suggested edits and a Manager's sign-off, scheduling, insights and the platform console. A demo mode runs the same interface with no backend.
 
 ## What's in it
 
