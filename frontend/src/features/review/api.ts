@@ -1,5 +1,5 @@
 import { api } from "../../lib/api";
-import type { Scorecard } from "../studio/api";
+import type { PostImage, Scorecard } from "../studio/api";
 
 export type ReviewStatus = "in_review" | "awaiting_signoff" | "changes_requested" | "approved" | "rejected";
 export type ReviewAction = "approve" | "request_changes" | "reject";
@@ -31,6 +31,7 @@ export interface ReviewComment {
   at: string;
 }
 export interface ReviewPost {
+  image?: PostImage | null; // the image that goes out with the post
   id: string;
   campaign_id: string;
   campaign_title: string;
@@ -69,5 +70,10 @@ export async function commentOnPost(id: string, body: string) {
 /** The author applies a suggested edit; it becomes the post's next version. */
 export async function applySuggestion(postId: string, commentId: string) {
   const { data } = await api.post<ReviewPost>(`/pieces/${postId}/suggestions/${commentId}/apply`);
+  return data;
+}
+/** One post with its versions, comments, decisions and the critic's scorecard. */
+export async function getReviewPost(id: string) {
+  const { data } = await api.get<ReviewPost>(`/review/posts/${id}`);
   return data;
 }

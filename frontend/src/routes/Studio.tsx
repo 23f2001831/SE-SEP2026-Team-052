@@ -9,7 +9,8 @@ import { ErrorNote } from "../components/ui/error";
 import { Skeleton } from "../components/ui/skeleton";
 import { errMsg } from "../lib/api";
 import { useAuth } from "../lib/auth-context";
-import { campaignKey, generate, getCampaign } from "../features/studio/api";
+import { campaignKey, generate, getCampaign, type CampaignDetail } from "../features/studio/api";
+import type { ImageLook } from "../features/studio/ImageBox";
 import { PieceEditor } from "../features/studio/PieceEditor";
 import { BriefStrip } from "../features/studio/BriefStrip";
 import { ChannelRail } from "../features/studio/ChannelRail";
@@ -87,7 +88,7 @@ export function Studio() {
           ) : (
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-[200px_minmax(0,1fr)]">
               <ChannelRail pieces={c.pieces} activeId={active?.id} onPick={setTab} />
-              {active && <PieceEditor key={active.id} piece={active} campaignId={c.id} canEdit={c.can_edit} brand={c.brand_kit?.name ?? ""} />}
+              {active && <PieceEditor key={active.id} piece={active} campaignId={c.id} canEdit={c.can_edit} look={lookOf(c)} />}
             </div>
           )}
           <CopilotDock campaign={c} />
@@ -95,4 +96,16 @@ export function Studio() {
       )}
     </Layout>
   );
+}
+
+/** What the image box draws with: the brand's name, colours and logo, and the core message's words. */
+function lookOf(c: CampaignDetail): ImageLook {
+  return {
+    brand: c.brand_kit?.name ?? "",
+    palette: c.brand_kit?.palette ?? [],
+    logoUrl: c.brand_kit && c.logo_id ? `/brand-kits/${c.brand_kit.id}/logos/${c.logo_id}` : null,
+    headline: c.core_message?.headline || c.offer || c.title,
+    sub: c.core_message?.key_points?.[0] ?? "",
+    cta: c.cta || c.core_message?.cta || "",
+  };
 }

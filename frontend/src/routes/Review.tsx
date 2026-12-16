@@ -1,50 +1,43 @@
-import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useState } from "react";
+import { Navigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import { ClipboardCheck, Inbox } from "lucide-react";
 import { Layout, PageHeader } from "../components/Layout";
-import { Badge } from "../components/ui/badge";
+import { statusLabel } from "../components/ui/badge";
 import { Empty } from "../components/ui/empty";
 import { Skeleton } from "../components/ui/skeleton";
 import { ErrorNote } from "../components/ui/error";
 import { errMsg } from "../lib/api";
 import { useAuth } from "../lib/auth-context";
 import { spring } from "../lib/motion";
-import { boardStatuses, listReviewPosts, type ReviewPost, type ReviewStatus } from "../features/review/api";
-import { canDecide, type DecisionKind } from "../features/review/DecisionBar";
+import { boardStatuses, listReviewPosts, type ReviewStatus } from "../features/review/api";
 import { PostCard } from "../features/review/PostCard";
-import { DecisionDialog } from "../features/review/DecisionDialog";
 
 type Filter = ReviewStatus | "all";
 
 export function Review() {
   const { user } = useAuth();
   const [params] = useSearchParams();
-  const focus = params.get("post"); // a notification opens the board on one post
   // Managers start on what waits for their sign-off; everyone else on what waits for review.
-  const [filter, setFilter] = useState<Filter>(focus ? "all" : user?.role === "manager" ? "awaiting_signoff" : "in_review");
-  const [pending, setPending] = useState<{ post: ReviewPost; kind: DecisionKind } | null>(null);
+  const [filter, setFilter] = useState<Filter>(user?.role === "manager" ? "awaiting_signoff" : "in_review");
   const posts = useQuery({ queryKey: ["review", "posts"], queryFn: () => listReviewPosts() });
-  useEffect(() => {
-    if (focus) setFilter("all");
-  }, [focus]);
-  useEffect(() => {
-    if (focus && posts.data) document.getElementById(`post-${focus}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
-  }, [focus, posts.data]);
+
+  // Older notifications link to /review?post=<id>: every post now has its own page.
+  const focus = params.get("post");
+  if (focus) return <Navigate to={`/posts/${focus}`} replace />;
 
   const statuses = boardStatuses(user?.role ?? "");
-  const counts = Object.fromEntries(statuses.map((s) => [s, posts.data?.filter((p) => p.status === s).length ?? 0]));
+  const count = (t: Filter) => posts.data?.filter((p) => t === "all" || p.status === t).length ?? 0;
   const shown = posts.data?.filter((p) => filter === "all" || p.status === filter) ?? [];
-  const tabs: Filter[] = ["all", ...statuses];
 
   return (
     <Layout>
       <PageHeader title="Review board" icon={ClipboardCheck} />
 
       <LayoutGroup>
-        <div role="tablist" aria-label="filter by status" className="glass mb-6 inline-flex flex-wrap gap-1 rounded-full p-1">
-          {tabs.map((t) => {
+        <div role="tablist" aria-label="filter by status" className="mb-5 flex flex-wrap gap-1 border-b border-line">
+          {(["all", ...statuses] as Filter[]).map((t) => {
             const active = filter === t;
             return (
               <button
@@ -52,13 +45,11 @@ export function Review() {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setFilter(t)}
-                className="relative rounded-full px-3 py-1.5 text-xs font-semibold"
+                className={`relative px-2.5 pb-2 pt-1 text-xs font-semibold capitalize ${active ? "text-fg" : "text-muted hover:text-fg"}`}
               >
-                {active && <motion.span layoutId="review-tab" transition={spring} className="absolute inset-0 rounded-full bg-card shadow-soft" />}
-                <span className="relative flex items-center gap-1.5">
-                  {t === "all" ? "everything" : <Badge tone={t} />}
-                  <span className="text-muted">{t === "all" ? posts.data?.length ?? 0 : counts[t]}</span>
-                </span>
+                {t === "all" ? "everything" : statusLabel(t)}
+                <span className="ml-1 text-muted">{count(t)}</span>
+                {active && <motion.span layoutId="review-tab" transition={spring} className="absolute inset-x-1 -bottom-px h-0.5 rounded-full bg-fg" />}
               </button>
             );
           })}
@@ -67,7 +58,7 @@ export function Review() {
 
       {posts.isLoading && (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {[0, 1, 2].map((i) => <Skeleton key={i} className="h-48 w-full" />)}
+          {[0, 1, 2].map((i) => <Skeleton key={i} className="h-40 w-full" />)}
         </div>
       )}
       {posts.error && <ErrorNote message={errMsg(posts.error)} />}
@@ -75,30 +66,21 @@ export function Review() {
         <Empty icon={Inbox} title="Nothing here">No posts have this status right now.</Empty>
       )}
 
-      <motion.div layout className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         <AnimatePresence mode="popLayout">
           {shown.map((p, i) => (
             <motion.div
               key={p.id}
-              id={`post-${p.id}`}
               layout
-              initial={{ opacity: 0, y: 14, scale: 0.97 }}
-              animate={{ opacity: 1, y: 0, scale: 1, transition: { ...spring, delay: i * 0.05 } }}
-              exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.18 } }}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0, transition: { ...spring, delay: i * 0.03 } }}
+              exit={{ opacity: 0, transition: { duration: 0.15 } }}
             >
-              <PostCard
-                post={p}
-                role={user?.role ?? ""}
-                canReview={canDecide(p, user)}
-                highlight={String(p.id) === focus}
-                onDecide={(kind) => setPending({ post: p, kind })}
-              />
+              <PostCard post={p} />
             </motion.div>
           ))}
         </AnimatePresence>
-      </motion.div>
-
-      <DecisionDialog post={pending?.post ?? null} kind={pending?.kind ?? null} onClose={() => setPending(null)} />
+      </div>
     </Layout>
   );
 }

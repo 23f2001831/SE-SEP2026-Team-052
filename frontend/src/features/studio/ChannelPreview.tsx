@@ -1,101 +1,208 @@
 import { useState } from "react";
-import { Heart, MessageCircle, Repeat2, Send, ThumbsUp } from "lucide-react";
+import {
+  Bookmark,
+  Earth,
+  Heart,
+  MessageCircle,
+  MoreHorizontal,
+  Repeat2,
+  Send,
+  Share2,
+  ThumbsUp,
+} from "lucide-react";
 import type { Channel } from "./api";
 import { CHANNEL_RULES } from "./channelRules";
+import { POST_SIZES } from "./imageArt";
 
-/** A rough mock of how the post will look on the channel. Not pixel-exact; it's there to judge length and line breaks. */
-export function ChannelPreview({ channel, body, brand }: { channel: Channel; body: string; brand: string }) {
+/**
+ * How wide to draw a post so all of it (header, image, first lines, actions) fits in ``room`` of height,
+ * like a feed sizes it to the screen. ``room`` is a CSS length, e.g. "100vh - 200px".
+ */
+export function fitWidth(channel: Channel, room: string): string {
+  switch (channel) {
+    case "instagram": // a square image plus about 240px of header, actions and a folded caption
+      return `min(440px, calc(${room} - 240px))`;
+    case "linkedin":
+    case "facebook": // folded text above a wide image (1.91:1) plus about 300px of header, text and actions
+      return `min(540px, calc((${room} - 300px) * 1.91))`;
+    default:
+      return "min(600px, 100%)";
+  }
+}
+
+/**
+ * How the post will look in the feed: each network's own header, image crop, "…see more" fold and action row.
+ * Not pixel-exact, but close enough to judge the first lines, the image and the length as a reader would.
+ */
+export function ChannelPreview({
+  channel,
+  body,
+  brand,
+  image,
+  logo,
+  color,
+}: {
+  channel: Channel;
+  body: string;
+  brand: string;
+  image?: string; // the post's image as a URL an <img> can show
+  logo?: string; // the brand kit's logo, used as the account picture
+  color?: string; // the brand's first colour, for the account picture when there's no logo
+}) {
   const [more, setMore] = useState(false);
   const name = brand || "Your brand";
-  const initial = name[0]?.toUpperCase() ?? "B";
-  if (channel === "blog") {
-    const [first, ...rest] = body.split("\n");
-    return (
-      <article className="rounded-2xl border-2 border-line bg-card p-4">
-        <p className="eyebrow">{name} blog</p>
-        <h3 className="mt-1 font-display text-lg font-bold">{first.replace(/^#\s*/, "")}</h3>
-        <div className="mt-2 space-y-2 text-sm text-fg/90">
-          {rest
-            .join("\n")
-            .split(/\n{2,}/)
-            .filter(Boolean)
-            .map((para, i) =>
-              para.startsWith("## ") ? (
-                <h4 key={i} className="font-bold">
-                  {para.slice(3)}
-                </h4>
-              ) : (
-                <p key={i} className="whitespace-pre-wrap">
-                  {/* A blog page renders Markdown bold, so the preview does too. */}
-                  {para.split(/\*\*(.+?)\*\*/g).map((part, j) => (j % 2 ? <strong key={j}>{part}</strong> : part))}
-                </p>
-              )
-            )}
-        </div>
-      </article>
-    );
-  }
-  const header = (
-    <div className="flex items-center gap-2">
-      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-fg text-xs font-bold text-card">{initial}</span>
-      <div className="leading-tight">
-        <p className="text-sm font-semibold">{name}</p>
-        <p className="text-[11px] text-muted">{channel === "linkedin" ? "Company · now" : "Sponsored · now"}</p>
-      </div>
-    </div>
+  const handle = name.toLowerCase().replace(/[^a-z0-9]+/g, "");
+  const [w, h] = POST_SIZES[channel];
+  const picture = image ? (
+    <img src={image} alt="The post's image" className="block w-full object-cover" style={{ aspectRatio: `${w} / ${h}` }} />
+  ) : null;
+  const avatar = (size: string, ring = false) => (
+    <span className={`shrink-0 rounded-full ${ring ? "bg-gradient-to-tr from-tang via-bubble to-grape p-[2px]" : ""}`}>
+      {logo ? (
+        <img src={logo} alt="" className={`${size} rounded-full border border-line bg-white object-contain`} />
+      ) : (
+        <span
+          className={`${size} flex items-center justify-center rounded-full text-xs font-bold text-white`}
+          style={{ background: color || "#1f1b2e" }}
+        >
+          {name[0]?.toUpperCase() ?? "B"}
+        </span>
+      )}
+    </span>
   );
-  // Cut the post where the channel does, with its own "…see more", so the first lines can be judged.
+
+  // The text, cut where the network cuts it, with hashtags and mentions in the network's link colour.
   const { fold, foldLabel } = CHANNEL_RULES[channel];
   const folded = fold !== null && !more && body.length > fold;
   const shown = folded ? body.slice(0, fold).trimEnd() : body;
-  const text = (
-    <p className="mt-2 whitespace-pre-wrap text-sm">
-      {shown.split(/(#\w+)/g).map((part, i) =>
-        part.startsWith("#") ? (
-          <span key={i} className="font-semibold text-sky-700">
-            {part}
-          </span>
-        ) : (
-          part
-        )
-      )}
-      {folded && (
-        <button type="button" onClick={() => setMore(true)} className="font-semibold text-muted hover:text-fg">
-          {foldLabel}
-        </button>
-      )}
-    </p>
+  const linkColour = channel === "instagram" ? "text-[#00376B] dark:text-sky" : "text-[#0A66C2] dark:text-sky";
+  const words = shown.split(/([#@][\w-]+)/g).map((part, i) =>
+    /^[#@]\w/.test(part) ? (
+      <span key={i} className={`font-semibold ${linkColour}`}>
+        {part}
+      </span>
+    ) : (
+      part
+    )
   );
-  if (channel === "instagram") {
+  const seeMore = folded && (
+    <button type="button" onClick={() => setMore(true)} className="font-semibold text-muted hover:text-fg">
+      {foldLabel}
+    </button>
+  );
+
+  if (channel === "blog") {
+    const [first, ...rest] = body.split("\n");
     return (
-      <article className="overflow-hidden rounded-2xl border-2 border-line bg-card">
-        <div className="p-3">{header}</div>
-        <div className="flex aspect-[4/3] items-center justify-center bg-gradient-to-br from-tang-50 via-bubble-50 to-sky-50 text-xs font-semibold text-muted">
-          image goes here
-        </div>
-        <div className="p-3">
-          <div className="flex gap-3 text-muted">
-            <Heart className="h-4 w-4" /> <MessageCircle className="h-4 w-4" /> <Send className="h-4 w-4" />
+      <article className="overflow-hidden rounded-2xl border border-line bg-card shadow-soft">
+        {picture}
+        <div className="p-5">
+          <p className="eyebrow">{name} blog</p>
+          <h3 className="mt-1 font-display text-xl font-bold leading-snug">{first.replace(/^#\s*/, "")}</h3>
+          <p className="mt-1 flex items-center gap-2 text-[11px] text-muted">
+            {avatar("h-5 w-5")} {name} · 4 min read
+          </p>
+          <div className="mt-3 space-y-2.5 text-sm leading-relaxed text-fg/90">
+            {rest
+              .join("\n")
+              .split(/\n{2,}/)
+              .filter(Boolean)
+              .map((para, i) =>
+                para.startsWith("## ") ? (
+                  <h4 key={i} className="pt-1 font-display font-bold">
+                    {para.slice(3)}
+                  </h4>
+                ) : (
+                  <p key={i} className="whitespace-pre-wrap">
+                    {/* A blog page renders Markdown bold, so the preview does too. */}
+                    {para.split(/\*\*(.+?)\*\*/g).map((part, j) => (j % 2 ? <strong key={j}>{part}</strong> : part))}
+                  </p>
+                )
+              )}
           </div>
-          {text}
         </div>
       </article>
     );
   }
+
+  if (channel === "instagram") {
+    return (
+      <article className="overflow-hidden rounded-2xl border border-line bg-card text-[13px] shadow-soft">
+        <header className="flex items-center gap-2.5 px-3 py-2.5">
+          {avatar("h-8 w-8", true)}
+          <div className="min-w-0 flex-1 leading-tight">
+            <p className="truncate font-semibold">{handle}</p>
+            <p className="text-[11px] text-muted">Sponsored</p>
+          </div>
+          <MoreHorizontal className="h-4 w-4 text-muted" />
+        </header>
+        {picture ?? (
+          <div className="flex aspect-square items-center justify-center bg-gradient-to-br from-tang-50 via-bubble-50 to-sky-50 text-xs font-semibold text-muted">
+            no image yet
+          </div>
+        )}
+        <div className="px-3 pb-3 pt-2.5">
+          <div className="flex items-center gap-3.5">
+            <Heart className="h-[22px] w-[22px]" /> <MessageCircle className="h-[22px] w-[22px]" /> <Send className="h-[22px] w-[22px]" />
+            <Bookmark className="ml-auto h-[22px] w-[22px]" />
+          </div>
+          <p className="mt-2 font-semibold">1,248 likes</p>
+          <p className="mt-1 whitespace-pre-wrap">
+            <span className="font-semibold">{handle}</span> {words}
+            {seeMore}
+          </p>
+          <p className="mt-1.5 text-muted">View all 36 comments</p>
+          <p className="mt-1 text-[10px] uppercase tracking-wide text-muted">2 hours ago</p>
+        </div>
+      </article>
+    );
+  }
+
+  const linkedin = channel === "linkedin";
   return (
-    <article className="rounded-2xl border-2 border-line bg-card p-3">
-      {header}
-      {text}
-      <div className="mt-3 flex gap-4 border-t border-line pt-2 text-xs font-semibold text-muted">
+    <article className="overflow-hidden rounded-2xl border border-line bg-card text-sm shadow-soft">
+      <header className="flex items-start gap-2.5 px-4 pt-3">
+        {avatar("h-11 w-11")}
+        <div className="min-w-0 flex-1 leading-tight">
+          <p className="truncate font-semibold">{name}</p>
+          <p className="text-[11px] text-muted">{linkedin ? "12,480 followers" : "Sponsored"}</p>
+          <p className="flex items-center gap-1 text-[11px] text-muted">
+            {linkedin ? "Promoted" : "2h"} · <Earth className="h-3 w-3" />
+          </p>
+        </div>
+        <MoreHorizontal className="h-5 w-5 text-muted" />
+      </header>
+      <p className="whitespace-pre-wrap px-4 pt-2.5 leading-relaxed">
+        {words}
+        {seeMore}
+      </p>
+      {picture && <div className="mt-3">{picture}</div>}
+      <div className="mx-4 flex items-center justify-between border-b border-line py-2 text-[11px] text-muted">
         <span className="flex items-center gap-1">
-          <ThumbsUp className="h-3.5 w-3.5" /> Like
+          <span className="flex -space-x-1">
+            <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[#1877F2] text-white">
+              <ThumbsUp className="h-2.5 w-2.5" />
+            </span>
+            <span className="flex h-4 w-4 items-center justify-center rounded-full bg-bubble text-white">
+              <Heart className="h-2.5 w-2.5" />
+            </span>
+          </span>
+          {linkedin ? "214" : "86"}
         </span>
-        <span className="flex items-center gap-1">
-          <MessageCircle className="h-3.5 w-3.5" /> Comment
-        </span>
-        <span className="flex items-center gap-1">
-          <Repeat2 className="h-3.5 w-3.5" /> Share
-        </span>
+        <span>{linkedin ? "18 comments · 7 reposts" : "12 comments · 4 shares"}</span>
+      </div>
+      <div className={`grid px-2 py-1 text-xs font-semibold text-muted ${linkedin ? "grid-cols-4" : "grid-cols-3"}`}>
+        {(linkedin
+          ? [[ThumbsUp, "Like"], [MessageCircle, "Comment"], [Repeat2, "Repost"], [Send, "Send"]]
+          : [[ThumbsUp, "Like"], [MessageCircle, "Comment"], [Share2, "Share"]]
+        ).map(([Icon, label]) => {
+          const I = Icon as typeof ThumbsUp;
+          return (
+            <span key={label as string} className="flex items-center justify-center gap-1.5 rounded-lg py-2">
+              <I className="h-4 w-4" /> {label as string}
+            </span>
+          );
+        })}
       </div>
     </article>
   );
