@@ -1,11 +1,8 @@
 import { Link } from "react-router-dom";
 import { motion } from "motion/react";
-import { Clock } from "lucide-react";
 import { Badge } from "../../components/ui/badge";
 import { fadeUp, stagger } from "../../lib/motion";
-import { waited } from "../../lib/time";
 import type { ReviewPost } from "../review/api";
-import { handle } from "../../lib/handle";
 
 
 /** Compact list of posts; `note` decides the right-hand detail for each row. */
@@ -27,17 +24,5 @@ export function QueueList({ posts, to, note }: { posts: ReviewPost[]; to: (p: Re
         </motion.li>
       ))}
     </motion.ol>
-  );
-}
-
-export function WaitingNote({ post }: { post: ReviewPost }) {
-  const long = Date.now() - Date.parse(post.submitted_at) > 24 * 3600_000;
-  return (
-    <span className={`flex flex-col items-end gap-0.5 ${long ? "font-semibold text-tang-700" : ""}`}>
-      <span className="flex items-center gap-1">
-        <Clock className="h-3.5 w-3.5" /> waiting {waited(post.submitted_at)}
-      </span>
-      <span>{handle(post.author)}</span>
-    </span>
   );
 }

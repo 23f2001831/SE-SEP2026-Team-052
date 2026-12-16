@@ -338,3 +338,27 @@ def test_unknown_suggestion_is_404(client, db, auth, refs):
     url = f"/api/v1/pieces/{refs.pieces['instagram_changes']}/suggestions"
     assert client.post(f"{url}/{plain}/apply", headers=auth("creator")).status_code == 404
     assert client.post(f"{url}/999999/apply", headers=auth("creator")).status_code == 404
+
+
+def test_drafts_ask_the_writers_providers_first(client, db, auth, refs, monkeypatch):
+    """Generating drafts tries WRITER_PROVIDERS in order, so a slower provider listed first elsewhere isn't waited on."""
+    from dataclasses import replace
+
+    from app.services import generation
+
+    monkeypatch.setattr(generation, "settings", replace(generation.settings, writer_providers=["groq", "openrouter"]))
+    asked = []
+
+    def provider(name):
+        def handler(request):
+            asked.append(name)
+            text = json.dumps({"headline": "Hi", "key_points": ["a"], "audience": "x", "cta": "y",
+                               "linkedin": ["one", "two", "three"], "instagram": ["one", "two", "three"]})
+            return httpx2.Response(200, json={"choices": [{"message": {"content": text}}]})
+        return OpenAICompatibleProvider(name, "https://example.test/v1", "key", "m",
+                                        httpx2.Client(transport=httpx2.MockTransport(handler)))
+
+    app.dependency_overrides[get_llm] = lambda: LLMRouter(providers=[provider("openrouter"), provider("groq")])
+    campaign = new_campaign(client, auth, refs)
+    assert generate(client, auth, campaign["id"]).status_code == 200
+    assert asked and set(asked) == {"groq"}

@@ -3,36 +3,45 @@ import { motion } from "motion/react";
 import { AlertTriangle, AtSign, Bold, CheckCircle2, Hash, Lock, MessageSquare, Save, Send, Smile, Sparkles, Wand2, XCircle } from "lucide-react";
 import { bold, hasMarkdown, isBold, socialText, unbold } from "./boldText";
 import { AiBox, useAiDraft } from "./AiBox";
-import { Scorecard } from "../review/Scorecard";
+import { ImageBox, type ImageLook } from "./ImageBox";
+import { useImageUrl, useLogoUrl } from "./useImageUrl";
+import { PostView } from "../review/PostView";
+import { Dialog } from "../../components/ui/dialog";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { ErrorNote } from "../../components/ui/error";
 import { errMsg } from "../../lib/api";
-import { parseDate } from "../../lib/motion";
-import { ChannelPreview } from "./ChannelPreview";
+import { ChannelPreview, fitWidth } from "./ChannelPreview";
 import { VersionHistory } from "./VersionHistory";
 import { CHANNEL_RULES, QUICK_EMOJI, wordCount } from "./channelRules";
 import { EDITABLE, editPiece, submitPiece, type PieceDetail } from "./api";
 import { usePieceAction } from "./usePieceAction";
 import { useAuth } from "../../lib/auth-context";
-import { canDecide, DecisionBar, type DecisionKind } from "../review/DecisionBar";
-import { DecisionDialog } from "../review/DecisionDialog";
 import { Suggestions } from "../review/Suggestions";
 import { handle } from "../../lib/handle";
 
 /** One post's workspace: the editor and a live preview side by side, the AI box, and one action bar. */
-export function PieceEditor({ piece, campaignId, canEdit, brand }: { piece: PieceDetail; campaignId: string; canEdit: boolean; brand: string }) {
-  if (piece.status === "rejected") return <DroppedPost piece={piece} brand={brand} />;
-  return <PostWorkspace piece={piece} campaignId={campaignId} canEdit={canEdit} brand={brand} />;
+export function PieceEditor({ piece, campaignId, canEdit, look }: { piece: PieceDetail; campaignId: string; canEdit: boolean; look: ImageLook }) {
+  if (piece.status === "rejected") return <DroppedPost piece={piece} brand={look.brand} />;
+  // Someone who can't change the post right now (an Approver, or the Creator while it's in review) reads it
+  // the same way as on its own page: the post in the middle, the critic and history beside it.
+  if (!(canEdit && EDITABLE.includes(piece.status)))
+    return (
+      <section className="glass min-w-0 rounded-3xl p-5">
+        <PostView postId={piece.id} />
+      </section>
+    );
+  return <PostWorkspace piece={piece} campaignId={campaignId} look={look} />;
 }
 
-function PostWorkspace({ piece, campaignId, canEdit, brand }: { piece: PieceDetail; campaignId: string; canEdit: boolean; brand: string }) {
-  const { user } = useAuth();
-  const editable = canEdit && EDITABLE.includes(piece.status);
-  const decides = canDecide(piece, user);
+/** The Creator's workspace for a post they can still change. */
+function PostWorkspace({ piece, campaignId, look }: { piece: PieceDetail; campaignId: string; look: ImageLook }) {
+  const brand = look.brand;
+  const imageUrl = useImageUrl(piece.image);
+  const logo = useLogoUrl(look.logoUrl);
   const rules = CHANNEL_RULES[piece.channel];
   const area = useRef<HTMLTextAreaElement>(null);
-  const [deciding, setDeciding] = useState<DecisionKind | null>(null);
+  const [confirming, setConfirming] = useState(false); // the final-look check before sending
   const [draft, setDraft] = useState(piece.body);
   const [seen, setSeen] = useState(piece.current_version);
   const [view, setView] = useState<"write" | "preview">("write"); // small screens only; wide ones show both
@@ -110,45 +119,41 @@ function PostWorkspace({ piece, campaignId, canEdit, brand }: { piece: PieceDeta
             <p className="mt-0.5">“{lastDecision.reason}”</p>
             <p className="mt-1 text-xs text-muted">Change it and send it again; it goes back to {handle(lastDecision.by)}.</p>
           </div>
-          {editable && (
-            <Button size="sm" variant="outline" disabled={busy || dirty} loading={ai.isPending} onClick={() => ai.mutate(lastDecision.reason)}>
-              <Sparkles className="h-3.5 w-3.5" /> apply the note with AI
-            </Button>
-          )}
+          <Button size="sm" variant="outline" disabled={busy || dirty} loading={ai.isPending} onClick={() => ai.mutate(lastDecision.reason)}>
+            <Sparkles className="h-3.5 w-3.5" /> apply the note with AI
+          </Button>
         </div>
       )}
 
       <div className="mt-4 grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,340px)]">
         <div className={`min-w-0 ${view === "preview" ? "hidden xl:block" : ""}`}>
-          <div className={`overflow-hidden rounded-2xl border-2 bg-card ${editable ? "border-fg" : "border-line"}`}>
-            {editable && (
-              <div className="relative flex items-center gap-1 border-b border-line px-2 py-1.5">
-                {piece.channel !== "blog" && (
-                  <ToolButton label="Bold the selected words" onClick={toggleBold}><Bold className="h-4 w-4" /></ToolButton>
-                )}
-                <ToolButton label="Add an emoji" onClick={() => setEmoji((e) => !e)}><Smile className="h-4 w-4" /></ToolButton>
-                <ToolButton label="Add a hashtag" onClick={() => insert(" #")}><Hash className="h-4 w-4" /></ToolButton>
-                <ToolButton label="Add a mention" onClick={() => insert(" @")}><AtSign className="h-4 w-4" /></ToolButton>
-                {emoji && (
-                  <div className="absolute left-2 top-full z-20 mt-1 flex gap-0.5 rounded-2xl border-2 border-fg bg-card p-1.5 shadow-pop-sm">
-                    {QUICK_EMOJI.map((e) => (
-                      <button key={e} type="button" className="rounded-lg px-1.5 py-0.5 text-lg hover:bg-haze" onClick={() => { insert(e); setEmoji(false); }}>
-                        {e}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                <span className="ml-auto text-[11px] text-muted">{rules.label} post</span>
-              </div>
-            )}
+          <div className="overflow-hidden rounded-2xl border-2 border-fg bg-card">
+            <div className="relative flex items-center gap-1 border-b border-line px-2 py-1.5">
+              {piece.channel !== "blog" && (
+                <ToolButton label="Bold the selected words" onClick={toggleBold}><Bold className="h-4 w-4" /></ToolButton>
+              )}
+              <ToolButton label="Add an emoji" onClick={() => setEmoji((e) => !e)}><Smile className="h-4 w-4" /></ToolButton>
+              <ToolButton label="Add a hashtag" onClick={() => insert(" #")}><Hash className="h-4 w-4" /></ToolButton>
+              <ToolButton label="Add a mention" onClick={() => insert(" @")}><AtSign className="h-4 w-4" /></ToolButton>
+              {emoji && (
+                <div className="absolute left-2 top-full z-20 mt-1 flex gap-0.5 rounded-2xl border-2 border-fg bg-card p-1.5 shadow-pop-sm">
+                  {QUICK_EMOJI.map((e) => (
+                    <button key={e} type="button" className="rounded-lg px-1.5 py-0.5 text-lg hover:bg-haze" onClick={() => { insert(e); setEmoji(false); }}>
+                      {e}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <span className="ml-auto text-[11px] text-muted">{rules.label} post</span>
+            </div>
             <textarea
               ref={area}
               aria-label={`${piece.channel} post text`}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              readOnly={!editable || ai.isPending}
+              readOnly={ai.isPending}
               rows={piece.channel === "blog" ? 16 : 12}
-              className={`block w-full resize-y bg-transparent px-4 py-3 text-[15px] leading-relaxed outline-none ${editable ? "" : "text-fg/80"}`}
+              className="block w-full resize-y bg-transparent px-4 py-3 text-[15px] leading-relaxed outline-none"
             />
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-3 py-1.5 text-[11px] text-muted">
               <span>
@@ -166,7 +171,7 @@ function PostWorkspace({ piece, campaignId, canEdit, brand }: { piece: PieceDeta
           </div>
 
           {/* A social post still carrying Markdown would show its asterisks; offer the one-click fix. */}
-          {editable && piece.channel !== "blog" && hasMarkdown(draft) && (
+          {piece.channel !== "blog" && hasMarkdown(draft) && (
             <p className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-tang/40 bg-tang-50 px-2.5 py-1.5 text-[11px] text-tang-700">
               <AlertTriangle className="h-3.5 w-3.5" /> {rules.label} doesn't show **bold** or * bullets; they'd appear as asterisks.
               <button type="button" className="font-semibold underline" onClick={() => setDraft(socialText(draft))}>
@@ -188,24 +193,18 @@ function PostWorkspace({ piece, campaignId, canEdit, brand }: { piece: PieceDeta
             </p>
           )}
 
-          {editable && (
-            <AiBox
-              piece={piece}
-              campaignId={campaignId}
-              ai={ai}
-              disabled={dirty || save.isPending || submit.isPending}
-              disabledReason={dirty ? "Save your edit first, so the AI works from it." : undefined}
-            />
-          )}
-          {!editable && piece.scorecard && (
-            <div className="mt-4">
-              <Scorecard card={piece.scorecard} title={`AI critic on v${piece.current_version}`} showFix={false} />
-            </div>
-          )}
+          <AiBox
+            piece={piece}
+            campaignId={campaignId}
+            ai={ai}
+            disabled={dirty || save.isPending || submit.isPending}
+            disabledReason={dirty ? "Save your edit first, so the AI works from it." : undefined}
+          />
+          <ImageBox piece={piece} campaignId={campaignId} look={look} />
 
           {piece.comments.some((c) => c.suggestion) && (
             <div className="mt-4">
-              <Suggestions postId={piece.id} body={piece.body} comments={piece.comments} canApply={editable} />
+              <Suggestions postId={piece.id} body={piece.body} comments={piece.comments} canApply />
             </div>
           )}
         </div>
@@ -213,7 +212,7 @@ function PostWorkspace({ piece, campaignId, canEdit, brand }: { piece: PieceDeta
         <div className={`min-w-0 ${view === "write" ? "hidden xl:block" : ""}`}>
           <div className="xl:sticky xl:top-24">
             <p className="eyebrow mb-1.5 hidden xl:block">Preview as {rules.label}</p>
-            <ChannelPreview channel={piece.channel} body={draft} brand={brand} />
+            <ChannelPreview channel={piece.channel} body={draft} brand={brand} image={imageUrl} logo={logo} color={look.palette[0]} />
           </div>
         </div>
       </div>
@@ -222,30 +221,18 @@ function PostWorkspace({ piece, campaignId, canEdit, brand }: { piece: PieceDeta
 
       {/* One action bar: what this person can do with the post right now. */}
       <div className="sticky bottom-4 z-10 mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-fg bg-card p-3 shadow-pop-sm">
-        {decides ? (
-          <>
-            <p className="eyebrow">{piece.status === "awaiting_signoff" ? "Your sign-off" : "Your review"}</p>
-            <DecisionBar role={user?.role ?? ""} label={`${piece.campaign_title} ${piece.channel} post`} onDecide={setDeciding} />
-          </>
-        ) : editable ? (
-          <>
-            <p className="text-xs text-muted">{dirty ? "Unsaved changes" : over ? `Too long for ${rules.label}` : "Saved"}</p>
-            <div className="flex flex-wrap gap-2">
-              {dirty && (
-                <Button size="sm" variant="outline" loading={save.isPending} disabled={busy} onClick={() => save.mutate(draft)}>
-                  <Save className="h-3.5 w-3.5" /> save as v{piece.current_version + 1}
-                </Button>
-              )}
-              <Button size="sm" loading={submit.isPending} disabled={busy || dirty} onClick={() => submit.mutate(undefined)} title={dirty ? "Save your edit first" : undefined}>
-                <Send className="h-3.5 w-3.5" /> {piece.status === "draft" ? "send for review" : "send back for review"}
-              </Button>
-            </div>
-          </>
-        ) : (
-          <p className="flex items-center gap-1.5 text-xs text-muted">
-            <Lock className="h-3.5 w-3.5" /> {lockedNote(piece)}
-          </p>
-        )}
+        <p className="text-xs text-muted">{dirty ? "Unsaved changes" : over ? `Too long for ${rules.label}` : "Saved"}</p>
+        <div className="flex flex-wrap gap-2">
+          {dirty && (
+            <Button size="sm" variant="outline" loading={save.isPending} disabled={busy} onClick={() => save.mutate(draft)}>
+              <Save className="h-3.5 w-3.5" /> save as v{piece.current_version + 1}
+            </Button>
+          )}
+          {/* Always on: it opens the final look first, and saves an unsaved edit as part of sending. */}
+          <Button size="sm" disabled={busy} onClick={() => setConfirming(true)}>
+            <Send className="h-3.5 w-3.5" /> {piece.status === "draft" ? "send for review" : "send back for review"}
+          </Button>
+        </div>
       </div>
 
       <details className="mt-4 border-t border-line pt-3">
@@ -271,27 +258,96 @@ function PostWorkspace({ piece, campaignId, canEdit, brand }: { piece: PieceDeta
           )}
         </div>
       </details>
-      <DecisionDialog post={deciding ? piece : null} kind={deciding} onClose={() => setDeciding(null)} />
+      <SendDialog
+        open={confirming}
+        onClose={() => setConfirming(false)}
+        piece={piece}
+        draft={draft}
+        dirty={dirty}
+        preview={<ChannelPreview channel={piece.channel} body={draft} brand={brand} image={imageUrl} logo={logo} color={look.palette[0]} />}
+        sending={save.isPending || submit.isPending}
+        onSend={async () => {
+          if (dirty) await save.mutateAsync(draft);
+          await submit.mutateAsync(undefined);
+          setConfirming(false);
+        }}
+      />
     </motion.section>
   );
 }
 
-/** Why the post can't be changed right now, for someone who can't act on it. */
-function lockedNote(piece: PieceDetail): string {
-  switch (piece.status) {
-    case "in_review":
-      return `Waiting for an Approver since ${parseDate(piece.submitted_at).toLocaleString()}. Locked while it's in review.`;
-    case "awaiting_signoff":
-      return "Approved by an Approver; waiting for a Manager's sign-off.";
-    case "approved":
-      return "Signed off. It's ready to schedule.";
-    case "scheduled":
-      return "Scheduled to publish.";
-    case "published":
-      return "Published.";
-    default:
-      return "Only the campaign's Creator or a Manager can edit this post.";
-  }
+/**
+ * The last look before a post goes to review: the post exactly as the network will show it, and what's worth
+ * checking. An unsaved edit is saved as the next version as part of sending, so the button is never stuck.
+ */
+function SendDialog({
+  open,
+  onClose,
+  piece,
+  draft,
+  dirty,
+  preview,
+  sending,
+  onSend,
+}: {
+  open: boolean;
+  onClose: () => void;
+  piece: PieceDetail;
+  draft: string;
+  dirty: boolean;
+  preview: React.ReactNode;
+  sending: boolean;
+  onSend: () => Promise<void>;
+}) {
+  const rules = CHANNEL_RULES[piece.channel];
+  const over = rules.limit !== null && draft.length > rules.limit;
+  const [error, setError] = useState<unknown>(null);
+  const checks: { ok: boolean; text: string }[] = [
+    { ok: !over, text: over ? `${draft.length} characters; ${rules.label} allows ${rules.limit}` : `${wordCount(draft)} words, fits ${rules.label}` },
+    { ok: !!piece.image || piece.channel === "blog", text: piece.image ? "Has an image" : piece.channel === "blog" ? "No header image (optional for a blog)" : "No image yet" },
+    { ok: dirty || piece.flags.length === 0, text: dirty ? "The brand check runs again on the new version" : piece.flags.length ? piece.flags.map((f) => f.message).join("; ") : "Matches the brand kit" },
+  ];
+  return (
+    <Dialog open={open} onClose={onClose} title={`Send this ${rules.label} post for review?`} icon={<Send className="h-5 w-5" />} wide>
+      <p className="mb-4 text-sm text-muted">This is how it will look on {rules.label}. Once sent, it's locked until a reviewer decides.</p>
+      <div className="grid items-start gap-6 md:grid-cols-[auto_minmax(0,1fr)]">
+        {/* Sized so the whole post fits in the window, the way a feed fits it to the screen */}
+        <div className="mx-auto max-w-full" style={{ width: fitWidth(piece.channel, "90vh - 130px") }}>
+          {preview}
+        </div>
+        <div className="flex flex-col gap-4">
+          <ul className="space-y-2 text-sm">
+            {checks.map((c) => (
+              <li key={c.text} className={`flex items-start gap-2 font-medium ${c.ok ? "text-lime-800 dark:text-lime" : "text-tang"}`}>
+                {c.ok ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /> : <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />} {c.text}
+              </li>
+            ))}
+            {dirty && (
+              <li className="flex items-start gap-2 font-medium text-sky-700 dark:text-sky">
+                <Save className="mt-0.5 h-4 w-4 shrink-0" /> Your unsaved edit is saved as v{piece.current_version + 1} first
+              </li>
+            )}
+          </ul>
+          <ErrorNote message={error ? errMsg(error) : undefined} />
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="lime"
+              loading={sending}
+              onClick={() => {
+                setError(null);
+                onSend().catch(setError);
+              }}
+            >
+              <Send className="h-4 w-4" /> send for review
+            </Button>
+            <Button variant="ghost" onClick={onClose} disabled={sending}>
+              keep editing
+            </Button>
+          </div>
+        </div>
+      </div>
+    </Dialog>
+  );
 }
 
 function ToolButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {

@@ -3575,6 +3575,437 @@ paths:
                 - $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US8
+  /api/v1/pieces/{piece_id}/images/ai:
+    post:
+      tags:
+      - images
+      summary: Make the post's image with an AI model and have it checked, or change one
+      description: 'With `description`, a model draws a new image in the chosen style and brand colours, with no
+        text in it (put words on with a template). With `change_of` and `change`, that image is changed: a service
+        that can edit images edits it, the others draw it again from its prompt plus the change. Services are tried
+        in order; 502 when none answered. Then a vision model scores it 1-5 (matches the post, brand colours, no
+        text, clean, and for a change whether it was made); below 4 anywhere, it is drawn once more with the critic''s
+        fixes and the better one kept. The verdict and rounds are the image''s `critique`. Each drawing and each
+        check uses one generation (429 when none are left at the start).'
+      operationId: make_ai_image_api_v1_pieces__piece_id__images_ai_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: piece_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          title: Piece Id
+      - name: x-workspace-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
+          - type: 'null'
+          description: Which workspace to act in, for people in more than one
+          title: X-Workspace-Id
+        description: Which workspace to act in, for people in more than one
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AiImageIn'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiImageOut'
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '404':
+          description: Not found, or not in your workspace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '409':
+          description: Conflicts with the current state, for example a duplicate or a post in the wrong status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '429':
+          description: Too many attempts or the workspace's quota is used up; try again later.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '502':
+          description: The AI provider failed and no fallback could answer.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: The request failed input validation or a domain-level validation rule.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+        '400':
+          description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '413':
+          description: The request or upload is larger than allowed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+      x-user-stories:
+      - US7
+      x-integrated-apis:
+      - Cloudflare Workers AI
+      - Together AI
+      - OpenRouter images
+      - Pollinations
+  /api/v1/pieces/{piece_id}/images:
+    post:
+      tags:
+      - images
+      summary: Add a gradient or template image drawn in the browser
+      description: The studio draws gradients and templates (brand colours, your text, the logo as uploaded) and
+        sends the finished PNG, JPEG or WebP here; `spec` is the JSON it was drawn from, so it can be drawn again.
+        The type is decided from the file's bytes (415 otherwise); 413 above MAX_IMAGE_BYTES.
+      operationId: upload_image_api_v1_pieces__piece_id__images_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: piece_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          title: Piece Id
+      - name: x-workspace-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
+          - type: 'null'
+          description: Which workspace to act in, for people in more than one
+          title: X-Workspace-Id
+        description: Which workspace to act in, for people in more than one
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Body_upload_image_api_v1_pieces__piece_id__images_post'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostOut'
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '404':
+          description: Not found, or not in your workspace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '409':
+          description: Conflicts with the current state, for example a duplicate or a post in the wrong status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '413':
+          description: The request or upload is larger than allowed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '415':
+          description: The upload's file type isn't allowed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: The request failed input validation or a domain-level validation rule.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+        '400':
+          description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+      x-user-stories:
+      - US7
+  /api/v1/pieces/{piece_id}/images/{image_id}/use:
+    post:
+      tags:
+      - images
+      summary: Go back to one of the post's earlier images
+      operationId: use_image_api_v1_pieces__piece_id__images__image_id__use_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: piece_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          title: Piece Id
+      - name: image_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          title: Image Id
+      - name: x-workspace-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
+          - type: 'null'
+          description: Which workspace to act in, for people in more than one
+          title: X-Workspace-Id
+        description: Which workspace to act in, for people in more than one
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostOut'
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '404':
+          description: Not found, or not in your workspace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '409':
+          description: Conflicts with the current state, for example a duplicate or a post in the wrong status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: The request failed input validation or a domain-level validation rule.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+      x-user-stories:
+      - US7
+  /api/v1/pieces/{piece_id}/images/current:
+    delete:
+      tags:
+      - images
+      summary: Send the post without an image
+      description: The post goes out as text only. Its images are kept, so one can be picked again.
+      operationId: remove_image_api_v1_pieces__piece_id__images_current_delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: piece_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          title: Piece Id
+      - name: x-workspace-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
+          - type: 'null'
+          description: Which workspace to act in, for people in more than one
+          title: X-Workspace-Id
+        description: Which workspace to act in, for people in more than one
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostOut'
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '404':
+          description: Not found, or not in your workspace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '409':
+          description: Conflicts with the current state, for example a duplicate or a post in the wrong status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: The request failed input validation or a domain-level validation rule.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+      x-user-stories:
+      - US7
+  /api/v1/pieces/{piece_id}/images/{image_id}/file:
+    get:
+      tags:
+      - images
+      summary: Download one of the post's images
+      operationId: download_image_api_v1_pieces__piece_id__images__image_id__file_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: piece_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          title: Piece Id
+      - name: image_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          title: Image Id
+      - name: x-workspace-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
+          - type: 'null'
+          description: Which workspace to act in, for people in more than one
+          title: X-Workspace-Id
+        description: Which workspace to act in, for people in more than one
+      responses:
+        '200':
+          description: Successful Response
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '404':
+          description: Not found, or not in your workspace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: The request failed input validation or a domain-level validation rule.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+      x-user-stories:
+      - US7
   /api/v1/insights/overview:
     get:
       tags:
@@ -5236,6 +5667,58 @@ components:
       - run
       - notice
       title: AiDraftOut
+    AiImageIn:
+      properties:
+        description:
+          type: string
+          maxLength: 600
+          title: Description
+          description: What the picture shows, e.g. 'a marketer smiling at a laptop'. Needed for a new image.
+          default: ''
+        style:
+          type: string
+          enum:
+          - photo
+          - illustration
+          - 3d
+          - minimal
+          title: Style
+          default: illustration
+        change_of:
+          anyOf:
+          - type: integer
+            maximum: 2147483647.0
+            minimum: 1.0
+          - type: 'null'
+          title: Change Of
+          description: 'To change an image instead: its id (one of the post''s images)'
+        change:
+          type: string
+          maxLength: 300
+          title: Change
+          description: What to change, e.g. 'make the background blue'. Needed with change_of.
+          default: ''
+      type: object
+      title: AiImageIn
+    AiImageOut:
+      properties:
+        post:
+          $ref: '#/components/schemas/PostOut'
+        image:
+          anyOf:
+          - $ref: '#/components/schemas/ImageOut'
+          - type: 'null'
+        notice:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Notice
+          description: Set when the image came from a fallback service, and why
+      type: object
+      required:
+      - post
+      - image
+      title: AiImageOut
     AuditRowOut:
       properties:
         id:
@@ -5279,6 +5762,29 @@ components:
       - from_status
       - to_status
       title: AuditRowOut
+    Body_upload_image_api_v1_pieces__piece_id__images_post:
+      properties:
+        kind:
+          type: string
+          pattern: ^(gradient|template)$
+          title: Kind
+          description: '''gradient'' or ''template'''
+        file:
+          type: string
+          contentMediaType: application/octet-stream
+          title: File
+          description: The drawn image
+        spec:
+          type: string
+          maxLength: 4000
+          title: Spec
+          description: The drawing's settings as JSON
+          default: '{}'
+      type: object
+      required:
+      - kind
+      - file
+      title: Body_upload_image_api_v1_pieces__piece_id__images_post
     Body_upload_logo_api_v1_brand_kits__kit_id__logos_post:
       properties:
         file:
@@ -6617,6 +7123,81 @@ components:
       - scheduler
       - publisher
       title: HealthOut
+    ImageOut:
+      properties:
+        id:
+          type: integer
+          title: Id
+        number:
+          type: integer
+          title: Number
+          description: 1, 2, 3, ... within the post
+        kind:
+          type: string
+          enum:
+          - ai
+          - gradient
+          - template
+          title: Kind
+          description: Made by an AI model, or drawn in the browser
+        prompt:
+          type: string
+          title: Prompt
+          description: 'AI only: the whole prompt the model was given'
+        provider:
+          type: string
+          title: Provider
+          description: 'AI only: the service that made it'
+        model:
+          type: string
+          title: Model
+        spec:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: Spec
+          description: 'Gradient and template only: the settings it was drawn with'
+        critique:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: Critique
+          description: 'AI only: the image critic''s scores, fixes and rounds (''checked'' is false when no vision
+            model answered)'
+        content_type:
+          type: string
+          title: Content Type
+        url:
+          type: string
+          title: Url
+          description: Where to download the file (needs the same sign-in as the API)
+        created_by:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Created By
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - id
+      - number
+      - kind
+      - prompt
+      - provider
+      - model
+      - spec
+      - critique
+      - content_type
+      - url
+      - created_by
+      - created_at
+      title: ImageOut
+      description: One image made for a post. Its file is at `url`, readable by anyone in the workspace.
     InsightsOut:
       properties:
         range:
@@ -7180,6 +7761,17 @@ components:
           - type: 'null'
           title: Ai Notice
           description: Set when this request's text came from the offline writer instead of an AI model, and why
+        image:
+          anyOf:
+          - $ref: '#/components/schemas/ImageOut'
+          - type: 'null'
+          description: The image that goes out with the post, if any
+        images:
+          items:
+            $ref: '#/components/schemas/ImageOut'
+          type: array
+          title: Images
+          description: 'Every image made for the post, oldest first: only for someone who can still change it'
         submitted_at:
           anyOf:
           - type: string
@@ -8007,6 +8599,9 @@ tags:
 - name: review
   description: 'The review board: an Approver''s decision, then a Manager''s sign-off, each with a reason; comments,
     suggested edits and brand flags (US8, US9).'
+- name: images
+  description: 'Post images: made by an AI image service, or drawn in the browser as a gradient or a template with
+    your text, then kept per post (US7). Calls the image APIs in x-integrated-apis.'
 - name: generation
   description: 'Writing posts: the core message, three options per channel, then select, edit, refine, regenerate,
     apply a reviewer''s suggested edit, and send for review (US2, US4 to US8). Calls the GenAI APIs in x-integrated-apis.'
@@ -8105,6 +8700,11 @@ x-user-stories:
     operations:
     - POST /api/v1/brand-kits/{kit_id}/check
     - POST /api/v1/campaigns/{campaign_id}/generate
+    - POST /api/v1/pieces/{piece_id}/images/ai
+    - POST /api/v1/pieces/{piece_id}/images
+    - POST /api/v1/pieces/{piece_id}/images/{image_id}/use
+    - DELETE /api/v1/pieces/{piece_id}/images/current
+    - GET /api/v1/pieces/{piece_id}/images/{image_id}/file
   US8:
     story: As an Approver, I want to review and approve or reject a creative, so that content is not finalised without
       human approval.
@@ -8223,3 +8823,25 @@ x-integrated-apis:
   default_model: gemini-3.6-flash
   used_for: The copilot and post generation when the others fail or have no key. Needs GEMINI_API_KEY; GEMINI_MODEL
     changes the model.
+- name: Cloudflare Workers AI
+  kind: Image generation
+  endpoint: https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{model}
+  default_model: '@cf/black-forest-labs/flux-1-schnell'
+  used_for: AI post images; tried first, free up to a daily allowance. Needs CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN.
+- name: Together AI
+  kind: Image generation
+  endpoint: https://api.together.xyz/v1/images/generations
+  default_model: black-forest-labs/FLUX.1-schnell-Free
+  used_for: AI post images when Cloudflare fails or has no key. Needs TOGETHER_API_KEY.
+- name: OpenRouter images
+  kind: Image generation (chat completions with image output)
+  endpoint: https://openrouter.ai/api/v1/chat/completions
+  default_model: ''
+  used_for: AI post images, and changing an existing image. Paid, so off until OPENROUTER_IMAGE_MODEL is set (e.g.
+    google/gemini-3.1-flash-lite-image).
+- name: Pollinations
+  kind: Image generation
+  endpoint: https://image.pollinations.ai/prompt/{prompt}
+  default_model: flux
+  used_for: AI post images, tried last. Works with no key (watermarked, rate-limited); POLLINATIONS_API_KEY removes
+    both.

@@ -80,8 +80,21 @@ def test_document_names_the_local_server():
 def test_genai_default_models_match_the_settings():
     """Each GenAI API's default model in the document is the one the backend calls when no *_MODEL is set."""
     models = config.load_settings().provider_models
-    assert {api["name"].lower(): api["default_model"] for api in INTEGRATED_APIS} == {
+    chat_apis = [api for api in INTEGRATED_APIS if api["kind"].startswith("GenAI")]
+    assert {api["name"].lower(): api["default_model"] for api in chat_apis} == {
         name: models[name] for name in ("openrouter", "groq", "gemini")}
+
+
+def test_image_default_models_match_the_settings():
+    """The image APIs in the document name the models the settings use when no env variable overrides them."""
+    from app.core.config import settings
+    names = {"cloudflare workers ai": "cloudflare", "together ai": "together", "pollinations": "pollinations"}
+    documented = {names[api["name"].lower()]: api["default_model"] for api in INTEGRATED_APIS
+                  if api["name"].lower() in names}
+    defaults = {"cloudflare": "@cf/black-forest-labs/flux-1-schnell", "together": "black-forest-labs/FLUX.1-schnell-Free",
+                "pollinations": "flux"}
+    assert documented == defaults
+    assert set(settings.image_models) >= set(defaults)
 
 
 def test_yaml_file_is_up_to_date():
