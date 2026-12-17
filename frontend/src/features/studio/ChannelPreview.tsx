@@ -90,9 +90,11 @@ export function ChannelPreview({
       part
     )
   );
-  const seeMore = folded && (
-    <button type="button" onClick={() => setMore(true)} className="font-semibold text-muted hover:text-fg">
-      {foldLabel}
+  // "…more" opens the whole text, the way the feed does; "less" folds it back so the preview fits again.
+  const foldable = fold !== null && body.length > fold;
+  const seeMore = foldable && (
+    <button type="button" onClick={() => setMore(!more)} className="font-semibold text-muted hover:text-fg">
+      {more ? " less" : foldLabel}
     </button>
   );
 

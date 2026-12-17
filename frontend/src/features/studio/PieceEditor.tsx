@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { motion } from "motion/react";
-import { AlertTriangle, AtSign, Bold, CheckCircle2, Hash, Lock, MessageSquare, Save, Send, Smile, Sparkles, Wand2, XCircle } from "lucide-react";
+import { AlertTriangle, AtSign, Bold, CheckCircle2, Hash, ImageIcon, Lock, MessageSquare, Save, Send, Smile, Sparkles, Type, Wand2, XCircle } from "lucide-react";
 import { bold, hasMarkdown, isBold, socialText, unbold } from "./boldText";
 import { AiBox, useAiDraft } from "./AiBox";
 import { ImageBox, type ImageLook } from "./ImageBox";
@@ -21,12 +21,17 @@ import { useAuth } from "../../lib/auth-context";
 import { Suggestions } from "../review/Suggestions";
 import { handle } from "../../lib/handle";
 
-/** One post's workspace: the editor and a live preview side by side, the AI box, and one action bar. */
+/** Which half of a post the middle of the studio shows: its words or its picture. */
+export type WorkMode = "text" | "image";
+
+/** One post's workspace: the text or the image in the middle, the live preview and the send button beside it. */
 export function PieceEditor({
   piece,
   campaignId,
   canEdit,
   look,
+  mode,
+  onMode,
 }: {
   piece: PieceDetail;
   campaign?: CampaignDetail;
@@ -34,14 +39,16 @@ export function PieceEditor({
   canEdit: boolean;
   brand?: string;
   look: ImageLook;
+  mode: WorkMode;
+  onMode: (mode: WorkMode) => void;
 }) {
   if (piece.status === "rejected") return <DroppedPost piece={piece} brand={look.brand} />;
   // Someone who can't change the post right now (an Approver, or the Creator while it's in review) reads it
   // the same way as on its own page: the post in the middle, the critic and history beside it.
   if (!(canEdit && EDITABLE.includes(piece.status)))
     return (
-      <section className="glass min-w-0 space-y-4 rounded-3xl p-5">
-        <PostView postId={piece.id} />
+      <section className="glass no-scrollbar min-w-0 space-y-4 rounded-3xl p-5 lg:h-full lg:overflow-y-auto">
+        <PostView postId={piece.id} inStudio />
         <PublishScheduler
           pieceId={piece.id}
           campaignId={campaignId}
@@ -52,11 +59,17 @@ export function PieceEditor({
         />
       </section>
     );
-  return <PostWorkspace piece={piece} campaignId={campaignId} look={look} />;
+  return <PostWorkspace piece={piece} campaignId={campaignId} look={look} mode={mode} onMode={onMode} />;
 }
 
 /** The Creator's workspace for a post they can still change. */
-function PostWorkspace({ piece, campaignId, look }: { piece: PieceDetail; campaignId: string; look: ImageLook }) {
+function PostWorkspace({ piece, campaignId, look, mode, onMode }: {
+  piece: PieceDetail;
+  campaignId: string;
+  look: ImageLook;
+  mode: WorkMode;
+  onMode: (mode: WorkMode) => void;
+}) {
   const brand = look.brand;
   const imageUrl = useImageUrl(piece.image);
   const logo = useLogoUrl(look.logoUrl);
@@ -65,7 +78,6 @@ function PostWorkspace({ piece, campaignId, look }: { piece: PieceDetail; campai
   const [confirming, setConfirming] = useState(false); // the final-look check before sending
   const [draft, setDraft] = useState(piece.body);
   const [seen, setSeen] = useState(piece.current_version);
-  const [view, setView] = useState<"write" | "preview">("write"); // small screens only; wide ones show both
   const [emoji, setEmoji] = useState(false);
   if (seen !== piece.current_version) {
     // A new version arrived (AI rewrite, option pick, a suggestion applied): show it in the editor.
@@ -111,182 +123,178 @@ function PostWorkspace({ piece, campaignId, look }: { piece: PieceDetail; campai
   }
 
   return (
-    <motion.section initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="glass min-w-0 rounded-3xl p-5" aria-label={`${piece.channel} post`}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Badge tone={piece.channel} />
-          <Badge tone={piece.status} />
-          <span className="text-[11px] font-bold text-muted">v{piece.current_version}</span>
-        </div>
-        <div role="tablist" aria-label="view" className="glass inline-flex gap-1 rounded-full p-1 xl:hidden">
-          {(["write", "preview"] as const).map((v) => (
-            <button
-              key={v}
-              role="tab"
-              aria-selected={view === v}
-              onClick={() => setView(v)}
-              className={`rounded-full px-3 py-1 text-xs font-semibold ${view === v ? "bg-card shadow-soft" : "text-muted"}`}
-            >
-              {v === "write" ? "write" : `preview as ${rules.label}`}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {sentBack && (
-        <div className="mt-3 flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-tang/40 bg-tang-50 p-3 text-sm">
-          <div className="min-w-0">
-            <p className="font-semibold text-tang-700">Sent back by {handle(lastDecision.by)} on v{lastDecision.version}</p>
-            <p className="mt-0.5">“{lastDecision.reason}”</p>
-            <p className="mt-1 text-xs text-muted">Change it and send it again; it goes back to {handle(lastDecision.by)}.</p>
+    <motion.section
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      // On a wide screen each column scrolls by itself; a bit narrower, the preview sits under the editor.
+      className="no-scrollbar grid min-h-0 min-w-0 items-start gap-5 lg:h-full lg:overflow-y-auto xl:grid-cols-[minmax(0,1fr)_340px] xl:grid-rows-[minmax(0,1fr)] xl:items-stretch xl:overflow-visible"
+      aria-label={`${piece.channel} post`}
+    >
+      {/* The middle: the post's words or its picture, one at a time, so nothing needs scrolling back and forth. */}
+      <div className="glass no-scrollbar min-w-0 rounded-3xl p-5 xl:overflow-y-auto">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge tone={piece.channel} />
+            <Badge tone={piece.status} />
+            <span className="text-[11px] font-bold text-muted">v{piece.current_version}</span>
           </div>
-          <Button size="sm" variant="outline" disabled={busy || dirty} loading={ai.isPending} onClick={() => ai.mutate(lastDecision.reason)}>
-            <Sparkles className="h-3.5 w-3.5" /> apply the note with AI
-          </Button>
-        </div>
-      )}
-
-      <div className="mt-4 grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,340px)]">
-        <div className={`min-w-0 ${view === "preview" ? "hidden xl:block" : ""}`}>
-          <div className="overflow-hidden rounded-2xl border-2 border-fg bg-card">
-            <div className="relative flex items-center gap-1 border-b border-line px-2 py-1.5">
-              {piece.channel !== "blog" && (
-                <ToolButton label="Bold the selected words" onClick={toggleBold}><Bold className="h-4 w-4" /></ToolButton>
-              )}
-              <ToolButton label="Add an emoji" onClick={() => setEmoji((e) => !e)}><Smile className="h-4 w-4" /></ToolButton>
-              <ToolButton label="Add a hashtag" onClick={() => insert(" #")}><Hash className="h-4 w-4" /></ToolButton>
-              <ToolButton label="Add a mention" onClick={() => insert(" @")}><AtSign className="h-4 w-4" /></ToolButton>
-              {emoji && (
-                <div className="absolute left-2 top-full z-20 mt-1 flex gap-0.5 rounded-2xl border-2 border-fg bg-card p-1.5 shadow-pop-sm">
-                  {QUICK_EMOJI.map((e) => (
-                    <button key={e} type="button" className="rounded-lg px-1.5 py-0.5 text-lg hover:bg-haze" onClick={() => { insert(e); setEmoji(false); }}>
-                      {e}
-                    </button>
-                  ))}
-                </div>
-              )}
-              <span className="ml-auto text-[11px] text-muted">{rules.label} post</span>
-            </div>
-            <textarea
-              ref={area}
-              aria-label={`${piece.channel} post text`}
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              readOnly={ai.isPending}
-              rows={piece.channel === "blog" ? 16 : 12}
-              className="block w-full resize-y bg-transparent px-4 py-3 text-[15px] leading-relaxed outline-none"
-            />
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-3 py-1.5 text-[11px] text-muted">
-              <span>
-                {rules.fold !== null && draft.length > rules.fold
-                  ? `${rules.label} shows the first ${rules.fold} characters, then “${rules.foldLabel}”`
-                  : rules.fold !== null
-                    ? `All of it shows before “${rules.foldLabel}”`
-                    : ""}
-              </span>
-              <span className={over ? "font-bold text-bubble-700" : ""}>
-                {wordCount(draft)} words · {draft.length}
-                {rules.limit !== null && ` / ${rules.limit}`} characters
-              </span>
-            </div>
-          </div>
-
-          {/* A social post still carrying Markdown would show its asterisks; offer the one-click fix. */}
-          {piece.channel !== "blog" && hasMarkdown(draft) && (
-            <p className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-tang/40 bg-tang-50 px-2.5 py-1.5 text-[11px] text-tang-700">
-              <AlertTriangle className="h-3.5 w-3.5" /> {rules.label} doesn't show **bold** or * bullets; they'd appear as asterisks.
-              <button type="button" className="font-semibold underline" onClick={() => setDraft(socialText(draft))}>
-                turn them into real bold and • bullets
-              </button>
-            </p>
-          )}
-          {piece.flags.length > 0 ? (
-            <ul className="mt-2 space-y-1">
-              {piece.flags.map((f) => (
-                <li key={f.message} className="flex items-center gap-1.5 text-xs font-medium text-tang-700">
-                  <AlertTriangle className="h-3.5 w-3.5" /> {f.message}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-lime-800">
-              <CheckCircle2 className="h-3.5 w-3.5" /> Matches the brand kit
-            </p>
-          )}
-
-          <AiBox
-            piece={piece}
-            campaignId={campaignId}
-            ai={ai}
-            disabled={dirty || save.isPending || submit.isPending}
-            disabledReason={dirty ? "Save your edit first, so the AI works from it." : undefined}
-          />
-          <ImageBox piece={piece} campaignId={campaignId} look={look} />
-          <PublishScheduler
-            pieceId={piece.id}
-            campaignId={campaignId}
-            channel={piece.channel}
-            status={piece.status}
-            scheduledAt={piece.scheduled_at}
-            publishTargets={piece.publish_targets}
-          />
-
-          {piece.comments.some((c) => c.suggestion) && (
-            <div className="mt-4">
-              <Suggestions postId={piece.id} body={piece.body} comments={piece.comments} canApply />
-            </div>
-          )}
+          <ModeSwitch mode={mode} onMode={onMode} hasImage={!!piece.image} />
         </div>
 
-        <div className={`min-w-0 ${view === "write" ? "hidden xl:block" : ""}`}>
-          <div className="xl:sticky xl:top-24">
-            <p className="eyebrow mb-1.5 hidden xl:block">Preview as {rules.label}</p>
-            <ChannelPreview channel={piece.channel} body={draft} brand={brand} image={imageUrl} imageUrl={piece.image_url} logo={logo} color={look.palette[0]} />
-          </div>
-        </div>
-      </div>
-
-      <ErrorNote message={error ? errMsg(error) : undefined} />
-
-      {/* One action bar: what this person can do with the post right now. */}
-      <div className="sticky bottom-4 z-10 mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-fg bg-card p-3 shadow-pop-sm">
-        <p className="text-xs text-muted">{dirty ? "Unsaved changes" : over ? `Too long for ${rules.label}` : "Saved"}</p>
-        <div className="flex flex-wrap gap-2">
-          {dirty && (
-            <Button size="sm" variant="outline" loading={save.isPending} disabled={busy} onClick={() => save.mutate(draft)}>
-              <Save className="h-3.5 w-3.5" /> save as v{piece.current_version + 1}
+        {sentBack && (
+          <div className="mt-3 flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-tang/40 bg-tang-50 p-3 text-sm">
+            <div className="min-w-0">
+              <p className="font-semibold text-tang-700">Sent back by {handle(lastDecision.by)} on v{lastDecision.version}</p>
+              <p className="mt-0.5">“{lastDecision.reason}”</p>
+              <p className="mt-1 text-xs text-muted">Change it and send it again; it goes back to {handle(lastDecision.by)}.</p>
+            </div>
+            <Button size="sm" variant="outline" disabled={busy || dirty} loading={ai.isPending} onClick={() => ai.mutate(lastDecision.reason)}>
+              <Sparkles className="h-3.5 w-3.5" /> apply the note with AI
             </Button>
-          )}
-          {/* Always on: it opens the final look first, and saves an unsaved edit as part of sending. */}
-          <Button size="sm" disabled={busy} onClick={() => setConfirming(true)}>
-            <Send className="h-3.5 w-3.5" /> {piece.status === "draft" ? "send for review" : "send back for review"}
-          </Button>
-        </div>
-      </div>
+          </div>
+        )}
 
-      <details className="mt-4 border-t border-line pt-3">
-        <summary className="cursor-pointer text-xs font-semibold text-muted hover:text-fg">
-          history and comments ({piece.versions.length} versions, {piece.comments.filter((c) => !c.suggestion).length} comments)
-        </summary>
-        <div className="mt-3 space-y-3">
-          <VersionHistory key={piece.current_version} versions={piece.versions} reviewed={piece.history.map((h) => h.version)} />
-          {piece.comments.some((c) => !c.suggestion) && (
-            <div>
-              <p className="flex items-center gap-1.5 text-xs font-semibold text-muted">
-                <MessageSquare className="h-3.5 w-3.5" /> reviewer comments
+        {mode === "text" ? (
+          <div className="mt-4">
+            <div className="overflow-hidden rounded-2xl border-2 border-fg bg-card">
+              <div className="relative flex items-center gap-1 border-b border-line px-2 py-1.5">
+                {piece.channel !== "blog" && (
+                  <ToolButton label="Bold the selected words" onClick={toggleBold}><Bold className="h-4 w-4" /></ToolButton>
+                )}
+                <ToolButton label="Add an emoji" onClick={() => setEmoji((e) => !e)}><Smile className="h-4 w-4" /></ToolButton>
+                <ToolButton label="Add a hashtag" onClick={() => insert(" #")}><Hash className="h-4 w-4" /></ToolButton>
+                <ToolButton label="Add a mention" onClick={() => insert(" @")}><AtSign className="h-4 w-4" /></ToolButton>
+                {emoji && (
+                  <div className="absolute left-2 top-full z-20 mt-1 flex gap-0.5 rounded-2xl border-2 border-fg bg-card p-1.5 shadow-pop-sm">
+                    {QUICK_EMOJI.map((e) => (
+                      <button key={e} type="button" className="rounded-lg px-1.5 py-0.5 text-lg hover:bg-haze" onClick={() => { insert(e); setEmoji(false); }}>
+                        {e}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <span className="ml-auto text-[11px] text-muted">{rules.label} post</span>
+              </div>
+              <textarea
+                ref={area}
+                aria-label={`${piece.channel} post text`}
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                readOnly={ai.isPending}
+                rows={piece.channel === "blog" ? 14 : 9}
+                className="block w-full resize-y bg-transparent px-4 py-3 text-[15px] leading-relaxed outline-none"
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-3 py-1.5 text-[11px] text-muted">
+                <span>
+                  {rules.fold !== null && draft.length > rules.fold
+                    ? `${rules.label} shows the first ${rules.fold} characters, then “${rules.foldLabel}”`
+                    : rules.fold !== null
+                      ? `All of it shows before “${rules.foldLabel}”`
+                      : ""}
+                </span>
+                <span className={over ? "font-bold text-bubble-700" : ""}>
+                  {wordCount(draft)} words · {draft.length}
+                  {rules.limit !== null && ` / ${rules.limit}`} characters
+                </span>
+              </div>
+            </div>
+
+            {/* A social post still carrying Markdown would show its asterisks; offer the one-click fix. */}
+            {piece.channel !== "blog" && hasMarkdown(draft) && (
+              <p className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-tang/40 bg-tang-50 px-2.5 py-1.5 text-[11px] text-tang-700">
+                <AlertTriangle className="h-3.5 w-3.5" /> {rules.label} doesn't show **bold** or * bullets; they'd appear as asterisks.
+                <button type="button" className="font-semibold underline" onClick={() => setDraft(socialText(draft))}>
+                  turn them into real bold and • bullets
+                </button>
               </p>
-              <ul className="mt-1.5 space-y-1.5">
-                {piece.comments.filter((c) => !c.suggestion).map((c) => (
-                  <li key={c.id} className="glass-strong rounded-2xl p-2.5 text-xs">
-                    <span className="font-semibold">{handle(c.author)}</span> <span className="text-muted">on v{c.version}</span>
-                    <p className="mt-0.5">{c.body}</p>
+            )}
+            {piece.flags.length > 0 ? (
+              <ul className="mt-2 space-y-1">
+                {piece.flags.map((f) => (
+                  <li key={f.message} className="flex items-center gap-1.5 text-xs font-medium text-tang-700">
+                    <AlertTriangle className="h-3.5 w-3.5" /> {f.message}
                   </li>
                 ))}
               </ul>
-            </div>
-          )}
+            ) : (
+              <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-lime-800">
+                <CheckCircle2 className="h-3.5 w-3.5" /> Matches the brand kit
+              </p>
+            )}
+
+            <AiBox
+              piece={piece}
+              campaignId={campaignId}
+              ai={ai}
+              disabled={dirty || save.isPending || submit.isPending}
+              disabledReason={dirty ? "Save your edit first, so the AI works from it." : undefined}
+            />
+
+            {piece.comments.some((c) => c.suggestion) && (
+              <div className="mt-4">
+                <Suggestions postId={piece.id} body={piece.body} comments={piece.comments} canApply />
+              </div>
+            )}
+          </div>
+        ) : (
+          <ImageBox piece={piece} campaignId={campaignId} look={look} />
+        )}
+
+        <details className="mt-4 border-t border-line pt-3">
+          <summary className="cursor-pointer text-xs font-semibold text-muted hover:text-fg">
+            history and comments ({piece.versions.length} versions, {piece.comments.filter((c) => !c.suggestion).length} comments)
+          </summary>
+          <div className="mt-3 space-y-3">
+            <VersionHistory key={piece.current_version} versions={piece.versions} reviewed={piece.history.map((h) => h.version)} />
+            {piece.comments.some((c) => !c.suggestion) && (
+              <div>
+                <p className="flex items-center gap-1.5 text-xs font-semibold text-muted">
+                  <MessageSquare className="h-3.5 w-3.5" /> reviewer comments
+                </p>
+                <ul className="mt-1.5 space-y-1.5">
+                  {piece.comments.filter((c) => !c.suggestion).map((c) => (
+                    <li key={c.id} className="glass-strong rounded-2xl p-2.5 text-xs">
+                      <span className="font-semibold">{handle(c.author)}</span> <span className="text-muted">on v{c.version}</span>
+                      <p className="mt-0.5">{c.body}</p>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        </details>
+      </div>
+
+      {/* The right: what to do with the post, then how it will look. It stays put while the middle scrolls. */}
+      <aside className="no-scrollbar min-w-0 space-y-3 xl:overflow-y-auto">
+        <ErrorNote message={error ? errMsg(error) : undefined} />
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-fg bg-card p-3 shadow-pop-sm">
+          <p className="text-xs text-muted">{dirty ? "Unsaved changes" : over ? `Too long for ${rules.label}` : "Saved"}</p>
+          <div className="flex flex-wrap gap-2">
+            {dirty && (
+              <Button size="sm" variant="outline" loading={save.isPending} disabled={busy} onClick={() => save.mutate(draft)}>
+                <Save className="h-3.5 w-3.5" /> save as v{piece.current_version + 1}
+              </Button>
+            )}
+            {/* Always on: it opens the final look first, and saves an unsaved edit as part of sending. */}
+            <Button size="sm" disabled={busy} onClick={() => setConfirming(true)}>
+              <Send className="h-3.5 w-3.5" /> {piece.status === "draft" ? "send for review" : "send back for review"}
+            </Button>
+          </div>
         </div>
-      </details>
+        <p className="eyebrow">Preview as {rules.label}</p>
+        <div className="mx-auto max-w-full" style={{ width: fitWidth(piece.channel, "100dvh - 290px") }}>
+          <ChannelPreview channel={piece.channel} body={draft} brand={brand} image={imageUrl} imageUrl={piece.image_url} logo={logo} color={look.palette[0]} />
+        </div>
+        <PublishScheduler
+          pieceId={piece.id}
+          campaignId={campaignId}
+          channel={piece.channel}
+          status={piece.status}
+          scheduledAt={piece.scheduled_at}
+          publishTargets={piece.publish_targets}
+        />
+      </aside>
       <SendDialog
         open={confirming}
         onClose={() => setConfirming(false)}
@@ -379,6 +387,30 @@ function SendDialog({
   );
 }
 
+/** The small Text | Image switch: the middle shows the post's words or its picture. */
+function ModeSwitch({ mode, onMode, hasImage }: { mode: WorkMode; onMode: (mode: WorkMode) => void; hasImage: boolean }) {
+  const modes: { id: WorkMode; label: string; icon: typeof Type }[] = [
+    { id: "text", label: "Text", icon: Type },
+    { id: "image", label: "Image", icon: ImageIcon },
+  ];
+  return (
+    <div role="tablist" aria-label="Work on" className="inline-flex rounded-full border-2 border-fg bg-card p-0.5">
+      {modes.map(({ id, label, icon: Icon }) => (
+        <button
+          key={id}
+          role="tab"
+          aria-selected={mode === id}
+          onClick={() => onMode(id)}
+          className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition ${mode === id ? "bg-fg text-card" : "text-muted hover:text-fg"}`}
+        >
+          <Icon className="h-3.5 w-3.5" /> {label}
+          {id === "image" && !hasImage && <span className="h-1.5 w-1.5 rounded-full bg-tang" aria-label="no image yet" />}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function ToolButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
   return (
     <button type="button" aria-label={label} title={label} onClick={onClick} className="rounded-lg p-1.5 text-muted hover:bg-haze hover:text-fg">
@@ -397,7 +429,7 @@ function DroppedPost({ piece, brand }: { piece: PieceDetail; brand: string }) {
   const drop = [...piece.history].reverse().find((h) => h.action === "reject");
   const off = "This post was dropped";
   return (
-    <motion.section initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="glass min-w-0 rounded-3xl p-5" aria-label={`${piece.channel} post, dropped`}>
+    <motion.section initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="glass no-scrollbar min-w-0 rounded-3xl p-5 lg:h-full lg:overflow-y-auto" aria-label={`${piece.channel} post, dropped`}>
       <div className="flex flex-wrap items-center gap-1.5">
         <Badge tone={piece.channel} />
         <Badge tone="rejected" />
