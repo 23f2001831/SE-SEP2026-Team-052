@@ -48,7 +48,7 @@ export function PieceEditor({
   if (!(canEdit && EDITABLE.includes(piece.status)))
     return (
       <section className="glass no-scrollbar min-w-0 space-y-4 rounded-3xl p-5 lg:h-full lg:overflow-y-auto">
-        <PostView postId={piece.id} inStudio />
+        <PostView postId={piece.id} />
         <PublishScheduler
           pieceId={piece.id}
           campaignId={campaignId}
@@ -347,7 +347,7 @@ function SendDialog({
   return (
     <Dialog open={open} onClose={onClose} title={`Send this ${rules.label} post for review?`} icon={<Send className="h-5 w-5" />} wide>
       <p className="mb-4 text-sm text-muted">This is how it will look on {rules.label}. Once sent, it's locked until a reviewer decides.</p>
-      <div className="grid items-start gap-6 md:grid-cols-[auto_minmax(0,1fr)]">
+      <div className="grid items-start gap-6 md:grid-cols-[auto_minmax(240px,1fr)]">
         {/* Sized so the whole post fits in the window, the way a feed fits it to the screen */}
         <div className="mx-auto max-w-full" style={{ width: fitWidth(piece.channel, "90vh - 130px") }}>
           {preview}

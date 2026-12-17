@@ -142,5 +142,6 @@ function lookOf(c: CampaignDetail): ImageLook {
     headline: c.core_message?.headline || c.offer || c.title,
     sub: c.core_message?.key_points?.[0] ?? "",
     cta: c.cta || c.core_message?.cta || "",
+    fonts: c.brand_kit?.fonts ?? [],
   };
 }

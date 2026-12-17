@@ -11,6 +11,7 @@ export interface BrandKit {
   banned_words: string[];
   palette: string[];
   cta_style: string;
+  fonts?: string[]; // the brand's font names, offered first in the image editor
 }
 export interface CoreMessage {
   headline: string;
@@ -106,7 +107,7 @@ export interface ImageCritique {
 export interface PostImage {
   id: string;
   number: number;
-  kind: "ai" | "gradient" | "template";
+  kind: "ai" | "gradient" | "template" | "edited";
   prompt: string; // AI only
   provider: string; // AI only: the service that made it
   model: string;
@@ -236,11 +237,11 @@ export const aiSteps = async (id: string) => (await api.get<AiRun[]>(`/pieces/${
 export const makeAiImage = async (id: string, body: { description?: string; style?: ImageStyle; change_of?: string; change?: string }) =>
   (await api.post<AiImageResult>(`/pieces/${id}/images/ai`, body)).data;
 /** Send a gradient or template drawn in the browser, with the settings it was drawn from. */
-export async function uploadImage(id: string, kind: "gradient" | "template", file: Blob, spec: object) {
+export async function uploadImage(id: string, kind: "gradient" | "template" | "edited", file: Blob, spec: object) {
   const form = new FormData();
   form.append("kind", kind);
   form.append("spec", JSON.stringify(spec));
-  form.append("file", file, `${kind}.png`);
+  form.append("file", file, file.type === "image/jpeg" ? `${kind}.jpg` : `${kind}.png`);
   // The client sends JSON by default, which would flatten the form; this keeps it a real file upload.
   return (await api.post<PieceDetail>(`/pieces/${id}/images`, form, { headers: { "Content-Type": "multipart/form-data" } })).data;
 }

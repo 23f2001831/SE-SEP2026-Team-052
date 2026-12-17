@@ -13,6 +13,7 @@ import {
 import type { Channel } from "./api";
 import { CHANNEL_RULES } from "./channelRules";
 import { POST_SIZES } from "./imageArt";
+import { feedRatio } from "./editor/sizes";
 import { useImageSrc } from "./useImageSrc";
 
 /**
@@ -26,8 +27,8 @@ export function fitWidth(channel: Channel, room: string): string {
     case "linkedin":
     case "facebook": // folded text above a wide image (1.91:1) plus about 300px of header, text and actions
       return `min(540px, calc((${room} - 300px) * 1.91))`;
-    default:
-      return "min(600px, 100%)";
+    default: // blog: a 16:9 header image plus about 260px of title, byline and opening lines
+      return `min(520px, calc((${room} - 260px) * 16 / 9))`;
   }
 }
 
@@ -58,8 +59,17 @@ export function ChannelPreview({
   const name = brand || "Your brand";
   const handle = name.toLowerCase().replace(/[^a-z0-9]+/g, "");
   const [w, h] = POST_SIZES[channel];
+  // The image in its own shape (a 4:5 portrait stays tall), within what the network's feed shows; until it
+  // loads, the channel's usual shape.
+  const [shape, setShape] = useState(w / h);
   const picture = resolvedImage ? (
-    <img src={resolvedImage} alt="The post's image" className="block w-full object-cover" style={{ aspectRatio: `${w} / ${h}` }} />
+    <img
+      src={resolvedImage}
+      alt="The post's image"
+      className="block w-full object-cover"
+      style={{ aspectRatio: shape }}
+      onLoad={(e) => setShape(feedRatio(channel, e.currentTarget.naturalWidth, e.currentTarget.naturalHeight))}
+    />
   ) : null;
   const avatar = (size: string, ring = false) => (
     <span className={`shrink-0 rounded-full ${ring ? "bg-gradient-to-tr from-tang via-bubble to-grape p-[2px]" : ""}`}>
