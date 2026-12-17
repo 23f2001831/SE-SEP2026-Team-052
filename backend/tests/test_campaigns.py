@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import select
 
-from app.models import AuditLog, BrandLogo, Campaign, ContentPiece, Notification
+from app.models import AuditLog, BrandLogo, Campaign, ContentPiece, LLMCall, Notification
 
 CAMPAIGNS = "/api/v1/campaigns"
 FULL_BRIEF = {
@@ -32,7 +32,7 @@ def test_list_is_this_workspace_newest_first(client, auth):
 
 def test_manager_creates_a_campaign_for_a_creator(client, db, auth, refs):
     """201: assigned to the chosen Creator, constraints pinned, notes kept, duplicate channels removed, the brief
-    check ready, the creation audited, and the Creator told."""
+    check ready, a template draft per channel, the creation audited, and the Creator told."""
     res = create(client, auth("manager"), brand_kit_id=refs.brand_kits["vibe"], creator_id=refs.users["maya"],
                  notes="  Keep it under 100 words.  ", constraints=["Mention free returns", " ", "Mention free returns"])
     assert res.status_code == 201
@@ -41,13 +41,36 @@ def test_manager_creates_a_campaign_for_a_creator(client, db, auth, refs):
     assert body["notes"] == "Keep it under 100 words." and body["pinned"] == ["Mention free returns"]
     assert body["channels"] == ["linkedin", "instagram"] and body["brand_kit"]["name"] == "Vibe Studio"
     assert body["brief_check"] == {"ready": True, "missing": [], "messages": []}
-    assert body["pieces"] == []
+    assert [p["channel"] for p in body["pieces"]] == ["linkedin", "instagram"]
     row = db.scalar(select(AuditLog).where(AuditLog.verb == "created campaign"))
     assert row.campaign_id == body["id"] and row.target == "Autumn restock"
     note = db.scalar(select(Notification).where(Notification.user_id == refs.users["maya"])
                      .order_by(Notification.id.desc()))
     assert note.text == "manager@demo.dev assigned you the campaign Autumn restock"
     assert note.link == f"/campaigns/{body['id']}"
+
+
+def test_a_new_campaign_opens_with_template_drafts_and_no_ai_call(client, db, auth, refs):
+    """Each channel gets a draft at once: 3 options from the brief, version 1 noted "template", credited to the
+    Creator (so the Manager can still review it), and no AI model is asked."""
+    body = create(client, auth("manager"), creator_id=refs.users["maya"]).json()
+    for post in body["pieces"]:
+        assert post["status"] == "draft" and len(post["options"]) == 3 and post["body"] == post["options"][0]
+        assert post["versions"] == [{**post["versions"][0], "number": 1, "note": "template"}]
+        assert post["author"] == "maya@demo.dev"
+        assert "Free shipping for waitlist members" in post["body"]
+    assert db.scalars(select(LLMCall).where(LLMCall.campaign_id == body["id"])).all() == []
+
+
+def test_a_channel_added_later_gets_its_template_draft(client, auth, refs):
+    """Adding Facebook to a campaign gives Facebook a template draft; the other channels keep theirs."""
+    body = create(client, auth("manager"), creator_id=refs.users["maya"]).json()
+    before = {p["channel"]: p["id"] for p in body["pieces"]}
+    res = client.patch(f"{CAMPAIGNS}/{body['id']}", json={"channels": ["linkedin", "instagram", "facebook"]},
+                       headers=auth("manager"))
+    after = {p["channel"]: p["id"] for p in res.json()["pieces"]}
+    assert set(after) == {"linkedin", "instagram", "facebook"}
+    assert after["linkedin"] == before["linkedin"] and after["instagram"] == before["instagram"]
 
 
 def test_without_a_creator_the_manager_drafts_it(client, auth):

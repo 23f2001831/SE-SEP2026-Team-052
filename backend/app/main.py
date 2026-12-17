@@ -74,7 +74,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
     allow_credentials=True,
-    allow_methods=["GET", "POST", "PATCH", "DELETE"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],  # PUT: saving an integration
     allow_headers=["Authorization", "Content-Type", "X-Workspace-Id"],
     expose_headers=["Retry-After", "X-Next-Cursor"],
 )

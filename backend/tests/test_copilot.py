@@ -276,10 +276,11 @@ def test_skipping_a_cooling_provider_still_counts_as_a_fallback(db, refs):
 @pytest.mark.parametrize("name, model, field, value", [
     ("openrouter", "openrouter/free", "reasoning", {"effort": "low", "exclude": True}),
     ("groq", "openai/gpt-oss-20b", "reasoning_effort", "low"),
+    ("groq_critic", "qwen/qwen3.8-27b", "reasoning_effort", "none"),
 ])
 def test_thinking_models_are_told_to_think_briefly(name, model, field, value):
     """OpenRouter (whose free router can pick a thinking model) and Groq's gpt-oss get a short-thinking setting,
-    so their thinking can't use every token and leave the answer empty."""
+    and the critic's Qwen 3 none, so their thinking can't use every token and leave the answer empty."""
     sent = []
 
     def handler(request):
@@ -306,3 +307,20 @@ def test_an_answer_cut_off_while_thinking_is_retried_with_more_room():
                                         httpx2.Client(transport=httpx2.MockTransport(handler)))
     assert provider.complete([Message("user", "hello")], max_tokens=400).text == "done"
     assert budgets == [400, 1200]
+
+
+def test_the_critics_own_groq_model_is_set_up_when_the_critic_names_it(monkeypatch):
+    """CRITIC_PROVIDERS=groq_critic adds a provider on Groq's endpoint with the critic's model and the Groq key,
+    after the usual providers, so the writer's order is unchanged."""
+    from dataclasses import replace
+
+    from app.services import llm as llm_module
+    changed = replace(llm_module.settings, llm_providers=["groq"], critic_providers=["groq_critic", "groq"],
+                      provider_keys={"groq": "k", "groq_critic": "k"},
+                      provider_models={"groq": "openai/gpt-oss-20b", "groq_critic": "qwen/qwen3.8-27b"})
+    monkeypatch.setattr(llm_module, "settings", changed)
+    router = LLMRouter.from_settings()
+    assert [(p.name, p.model) for p in router.providers] == [("groq", "openai/gpt-oss-20b"),
+                                                            ("groq_critic", "qwen/qwen3.8-27b")]
+    assert router.providers[1].url == llm_module.ENDPOINTS["groq"]
+

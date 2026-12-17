@@ -20,7 +20,7 @@ from app.core.deps import DB, Actor, Member, campaign_in_workspace, can_edit_cam
 from app.core.errors import errors
 from app.core.ids import DatabasePathId, MAX_DATABASE_ID
 from app.core.paging import BEFORE, DOCUMENTED, NEXT_CURSOR, limit_query, page
-from app.models import PIECE_STATUSES, BrandKit, BrandLogo, Campaign, ContentPiece, Membership
+from app.models import PIECE_STATUSES, BrandKit, BrandLogo, Campaign, ContentPiece, ContentVersion, Membership
 from app.schemas.campaigns import (
     REQUIRED_FOR_GENERATION,
     BrandKitRef,
@@ -35,7 +35,7 @@ from app.schemas.campaigns import (
 )
 from app.api.v1.copilot import messages_out
 from app.api.v1.review import posts_out
-from app.services import image_gen, notify
+from app.services import generation, image_gen, notify
 from app.services.audit import record
 
 router = APIRouter(prefix="/api/v1", tags=["campaigns"])
@@ -113,6 +113,27 @@ def _apply(db, actor: Actor, campaign: Campaign, fields: CampaignFields) -> list
     return sorted(data)
 
 
+def _add_template_drafts(db, actor: Actor, campaign: Campaign) -> None:
+    """Give each channel that has no post yet a template draft built from the brief, with no AI call.
+
+    The studio opens with something to edit at once; "generate drafts" swaps them for AI drafts.
+    A dropped post doesn't count, so its channel gets a fresh template too.
+    """
+    have = {piece.channel for piece in campaign.pieces if piece.status != "rejected"}
+    for channel in campaign.channels:
+        if channel in have:
+            continue
+        options = generation.template_options(campaign, channel)
+        piece = ContentPiece(channel=channel, status="draft", options=options, selected_option=0)
+        campaign.pieces.append(piece)
+        # Credited to the campaign's Creator, who owns the drafts, so the Manager can still review them.
+        version = ContentVersion(number=1, body=options[0], note=generation.TEMPLATE_NOTE,
+                                 created_by_id=campaign.owner_id or actor.id)
+        piece.versions.append(version)
+        db.flush()  # gives the version its id
+        piece.current_version = version
+
+
 def _tell_creator(db, actor: Actor, campaign: Campaign) -> None:
     if campaign.owner_id and campaign.owner_id != actor.id:
         notify.send(db, [campaign.owner_id], f"{actor.email} assigned you the campaign {campaign.title}",
@@ -137,8 +158,10 @@ def list_campaigns(actor: Member, db: DB, response: Response, limit: int | None 
     summary="Create a campaign from a brief and assign it to a Creator (Manager)",
     description="Title, brief and at least one channel are required to save. creator_id picks who drafts the "
                 "posts (the Manager themselves when left out); constraints start as the campaign's pinned "
-                "context. Generation also needs the audience, offer and call to action; the response's "
-                "brief_check lists anything still missing.",
+                "context. Each channel starts with a template draft built from the brief (no AI call), so the "
+                "studio opens with something to edit; generating replaces them with AI drafts. Generation also "
+                "needs the audience, offer and call to action; the response's brief_check lists anything still "
+                "missing.",
 )
 def create_campaign(body: CampaignIn, db: DB, actor: Actor = require_roles("manager")):
     campaign = Campaign(workspace_id=actor.workspace_id, owner_id=actor.id, title=body.title, brief=body.brief,
@@ -146,6 +169,7 @@ def create_campaign(body: CampaignIn, db: DB, actor: Actor = require_roles("mana
     _apply(db, actor, campaign, body)
     db.add(campaign)
     db.flush()
+    _add_template_drafts(db, actor, campaign)
     record(db, actor.user, "created campaign", workspace_id=actor.workspace_id, target=campaign.title,
            campaign=campaign)
     _tell_creator(db, actor, campaign)
@@ -180,6 +204,8 @@ def update_campaign(campaign_id: DatabasePathId, body: CampaignFields, actor: Me
                campaign=campaign, comment=", ".join(changed))
         if campaign.owner_id != before:
             _tell_creator(db, actor, campaign)
+        if "channels" in changed:
+            _add_template_drafts(db, actor, campaign)  # a channel just added gets its template draft
         db.commit()
         db.refresh(campaign)
     return campaign_out(db, campaign, actor)

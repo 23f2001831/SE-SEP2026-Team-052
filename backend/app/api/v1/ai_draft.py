@@ -26,6 +26,7 @@ from app.schemas.campaigns import preview
 from app.services import generation
 from app.services.agents import orchestrator
 from app.services.audit import record
+from app.services.one_at_a_time import one_at_a_time
 from app.services.llm import LLMRouter, get_llm
 
 router = APIRouter(prefix="/api/v1", tags=["generation"])
@@ -40,7 +41,8 @@ LLM = Annotated[LLMRouter, Depends(get_llm)]
                 "for at most three rounds, stopping early when a draft passes (every score at least 4, no flags). "
                 "The kept draft becomes a new version noted 'AI draft, round N'. With feedback, the writer revises "
                 "the current text. Uses two generations a round (429 when fewer than two are left). `notice` is set "
-                "when no model answered and the offline writer stood in.",
+                "when no model answered and the offline writer stood in. 409 while the AI is already working on "
+                "this post.",
 )
 def ai_draft(piece_id: DatabasePathId, body: AiDraftIn, actor: Member, db: DB, llm: LLM):
     piece = _editable_piece(db, actor, piece_id)
@@ -48,7 +50,8 @@ def ai_draft(piece_id: DatabasePathId, body: AiDraftIn, actor: Member, db: DB, l
     if workspace.generation_quota - workspace.generations_used < orchestrator.CALLS_PER_ROUND:
         raise HTTPException(429, "This workspace has used its generation quota; ask the platform admin for more")
 
-    result = orchestrator.run(db, llm, piece, actor.id, body.feedback.strip())
+    with one_at_a_time(f"piece:{piece.id}", "The AI is already working on this post"):
+        result = orchestrator.run(db, llm, piece, actor.id, body.feedback.strip())
     kept = result.kept
     note = f"AI draft, round {kept.number}" + (", passed" if kept.verdict.passed else "")
     if kept.draft.offline:
