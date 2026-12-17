@@ -241,7 +241,7 @@ const calendarOut = (u: DUser) => (p: Piece) => ({
 const campaignOut = (c: Campaign, u: DUser) => ({
   ...c,
   owner_email: userById(c.owner_id)?.email ?? "",
-  brand_kit: kitOf(c) ?? null,
+  brand_kit: kitOf(c) ? { fonts: [], ...kitOf(c)! } : null,
   can_edit: canEdit(u, c),
   pieces: db.pieces.filter((p) => p.campaign_id === c.id).map((p) => pieceOut(p, u)),
 });
@@ -598,7 +598,7 @@ route("POST", "/pieces/:id/images", (ctx) => {
   editable(u, p);
   const form = ctx.body as FormData;
   const kind = String(form.get?.("kind") ?? "");
-  if (kind !== "gradient" && kind !== "template") throw new HttpError(422, "kind: give 'gradient' or 'template'");
+  if (!["gradient", "template", "edited"].includes(kind)) throw new HttpError(422, "kind: give 'gradient', 'template' or 'edited'");
   const file = form.get("file");
   if (!(file instanceof Blob) || !/^image\/(png|jpeg|webp)$/.test(file.type)) throw new HttpError(415, "Send a PNG, JPEG or WebP image");
   if (file.size > 5 * 1024 * 1024) throw new HttpError(413, "Images can be at most 5 MB");
@@ -608,7 +608,7 @@ route("POST", "/pieces/:id/images", (ctx) => {
   } catch {
     throw new HttpError(422, "spec: it isn't valid JSON");
   }
-  addImage(u, p, { kind, prompt: "", provider: "", model: "", spec, changes: [], blob: file, critique: null });
+  addImage(u, p, { kind: kind as "gradient" | "template" | "edited", prompt: "", provider: "", model: "", spec, changes: [], blob: file, critique: null });
   audit(u, `added a ${kind} image`, p);
   return pieceOut(p, u);
 });

@@ -1,4 +1,4 @@
-"""Post images: make one with AI, upload a gradient or template drawn in the browser, pick, remove, download.
+"""Post images: make one with AI, upload one drawn or edited in the browser, pick, remove, download.
 
 Every image is kept as its own numbered row, so the Creator can go back to an earlier one; the post
 points at the one it goes out with. Same rules as the post's text: only the campaign's Creator or a
@@ -100,22 +100,23 @@ def make_ai_image(piece_id: DatabasePathId, body: AiImageIn, actor: Member, db: 
     "/pieces/{piece_id}/images", status_code=201, response_model=PostOut,
     responses=errors(401, 403, 404, 409, 413, 415, 422),
     openapi_extra={"x-user-stories": ["US7"]},
-    summary="Add a gradient or template image drawn in the browser",
-    description="The studio draws gradients and templates (brand colours, your text, the logo as uploaded) and sends "
-                "the finished PNG, JPEG or WebP here; `spec` is the JSON it was drawn from, so it can be drawn again. "
+    summary="Add an image drawn or edited in the browser",
+    description="The studio draws gradients and templates (brand colours, your text, the logo as uploaded), and its "
+                "image editor crops, adjusts and adds text to an upload or an earlier image (`edited`). It sends the "
+                "finished PNG, JPEG or WebP here; `spec` is the JSON it was made from, so it can be made again. "
                 "The type is decided from the file's bytes (415 otherwise); 413 above MAX_IMAGE_BYTES.",
 )
 async def upload_image(
     piece_id: DatabasePathId,
     actor: Member,
     db: DB,
-    kind: Annotated[str, Form(description="'gradient' or 'template'", pattern="^(gradient|template)$")],
+    kind: Annotated[str, Form(description="'gradient', 'template' or 'edited'", pattern="^(gradient|template|edited)$")],
     file: UploadFile = File(description="The drawn image"),
     spec: Annotated[str, Form(description="The drawing's settings as JSON", max_length=4000)] = "{}",
 ):
     piece = _editable_piece(db, actor, piece_id)
-    if kind not in ("gradient", "template"):
-        raise HTTPException(422, "kind: give 'gradient' or 'template'")
+    if kind not in ("gradient", "template", "edited"):
+        raise HTTPException(422, "kind: give 'gradient', 'template' or 'edited'")
     try:
         settings_used = json.loads(spec or "{}")
     except ValueError:

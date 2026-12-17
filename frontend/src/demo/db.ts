@@ -49,6 +49,7 @@ export interface BrandKit {
   banned_words: string[];
   palette: string[];
   cta_style: string;
+  fonts?: string[]; // font names, as the API sends them with a campaign
 }
 export interface CoreMessage {
   headline: string;
@@ -130,7 +131,7 @@ export interface DemoAiRun {
 export interface DemoImage {
   id: string;
   number: number;
-  kind: "ai" | "gradient" | "template";
+  kind: "ai" | "gradient" | "template" | "edited";
   prompt: string;
   provider: string;
   model: string;
@@ -271,6 +272,7 @@ function build() {
       banned_words: ["synergy", "leverage"],
       palette: ["#6D4AFF", "#C6FF3D", "#FF4FA3", "#4FC3FF", "#FF8A3D"],
       cta_style: "One punchy imperative",
+      fonts: ["Space Grotesk", "Inter"],
     },
     {
       id: "bk_2",

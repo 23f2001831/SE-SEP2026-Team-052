@@ -62,6 +62,12 @@ def test_a_new_campaign_opens_with_template_drafts_and_no_ai_call(client, db, au
     assert db.scalars(select(LLMCall).where(LLMCall.campaign_id == body["id"])).all() == []
 
 
+def test_the_campaign_carries_its_brand_fonts_for_the_image_editor(client, auth, refs):
+    """The studio gets the brand kit's font names with the campaign, so the image editor can offer them first."""
+    body = create(client, auth("manager"), brand_kit_id=refs.brand_kits["vibe"], creator_id=refs.users["maya"]).json()
+    assert body["brand_kit"]["fonts"] and "Space Grotesk" in body["brand_kit"]["fonts"]
+
+
 def test_a_channel_added_later_gets_its_template_draft(client, auth, refs):
     """Adding Facebook to a campaign gives Facebook a template draft; the other channels keep theirs."""
     body = create(client, auth("manager"), creator_id=refs.users["maya"]).json()

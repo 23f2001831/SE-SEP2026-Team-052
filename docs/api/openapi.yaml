@@ -4286,10 +4286,11 @@ paths:
     post:
       tags:
       - images
-      summary: Add a gradient or template image drawn in the browser
-      description: The studio draws gradients and templates (brand colours, your text, the logo as uploaded) and
-        sends the finished PNG, JPEG or WebP here; `spec` is the JSON it was drawn from, so it can be drawn again.
-        The type is decided from the file's bytes (415 otherwise); 413 above MAX_IMAGE_BYTES.
+      summary: Add an image drawn or edited in the browser
+      description: The studio draws gradients and templates (brand colours, your text, the logo as uploaded), and
+        its image editor crops, adjusts and adds text to an upload or an earlier image (`edited`). It sends the
+        finished PNG, JPEG or WebP here; `spec` is the JSON it was made from, so it can be made again. The type
+        is decided from the file's bytes (415 otherwise); 413 above MAX_IMAGE_BYTES.
       operationId: upload_image_api_v1_pieces__piece_id__images_post
       security:
       - HTTPBearer: []
@@ -6692,9 +6693,9 @@ components:
       properties:
         kind:
           type: string
-          pattern: ^(gradient|template)$
+          pattern: ^(gradient|template|edited)$
           title: Kind
-          description: '''gradient'' or ''template'''
+          description: '''gradient'', ''template'' or ''edited'''
         file:
           type: string
           contentMediaType: application/octet-stream
@@ -6976,6 +6977,12 @@ components:
             type: string
           type: array
           title: Palette
+          default: []
+        fonts:
+          items:
+            type: string
+          type: array
+          title: Fonts
           default: []
       type: object
       required:
@@ -8081,8 +8088,9 @@ components:
           - ai
           - gradient
           - template
+          - edited
           title: Kind
-          description: Made by an AI model, or drawn in the browser
+          description: Made by an AI model, drawn in the browser, or saved from the image editor
         prompt:
           type: string
           title: Prompt

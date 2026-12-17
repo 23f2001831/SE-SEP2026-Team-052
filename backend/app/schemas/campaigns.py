@@ -180,6 +180,7 @@ class BrandKitRef(BaseModel):
     hashtags: list[str] = []
     banned_words: list[str] = []
     palette: list[str] = []
+    fonts: list[str] = []  # the brand's font names, offered first in the image editor
 
 
 class CampaignOut(CampaignSummaryOut):

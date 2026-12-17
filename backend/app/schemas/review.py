@@ -140,7 +140,7 @@ class ImageOut(BaseModel):
 
     id: int
     number: int = Field(description="1, 2, 3, ... within the post")
-    kind: Literal["ai", "gradient", "template"] = Field(description="Made by an AI model, or drawn in the browser")
+    kind: Literal["ai", "gradient", "template", "edited"] = Field(description="Made by an AI model, drawn in the browser, or saved from the image editor")
     prompt: str = Field(description="AI only: the whole prompt the model was given")
     provider: str = Field(description="AI only: the service that made it")
     model: str

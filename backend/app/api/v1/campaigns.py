@@ -62,7 +62,8 @@ def brand_kit_ref(kit: BrandKit | None) -> BrandKitRef | None:
     if kit is None:
         return None
     return BrandKitRef(id=kit.id, name=kit.name, tone=kit.tone, cta_style=kit.cta_style,
-                       hashtags=list(kit.hashtags), banned_words=list(kit.banned_words), palette=list(kit.palette))
+                       hashtags=list(kit.hashtags), banned_words=list(kit.banned_words), palette=list(kit.palette),
+                       fonts=[f["name"] for f in kit.fonts or [] if f.get("name")])
 
 
 def campaign_out(db, campaign: Campaign, actor: Actor) -> CampaignOut:

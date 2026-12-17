@@ -217,11 +217,22 @@ def test_a_gradient_upload_becomes_the_posts_image_with_its_settings(client, aut
     assert image["content_type"] == "image/png"
 
 
+def test_an_image_saved_from_the_editor_is_kept_as_edited_with_its_settings(client, auth, refs):
+    """The editor's upload is stored as kind 'edited', becomes the post's image and keeps the spec it was made from."""
+    piece = a_draft(client, auth, refs)
+    spec = '{"source": "upload", "ratio": "4:5", "layers": [{"type": "text", "text": "Hello"}]}'
+    res = upload(client, auth, piece["id"], kind="edited", spec=spec)
+    assert res.status_code == 201, res.text
+    image = res.json()["image"]
+    assert image["kind"] == "edited" and image["spec"]["ratio"] == "4:5" and image["number"] == 1
+
+
 @pytest.mark.parametrize("data, kind, spec, status", [
     (b"<svg xmlns='http://www.w3.org/2000/svg'/>", "gradient", "{}", 415),  # never an SVG for a post
     (b"not an image at all", "gradient", "{}", 415),
     (PNG + b"\x00" * 5000, "gradient", "{}", 413),  # over MAX_IMAGE_BYTES (4096 in these tests)
     (PNG, "ai", "{}", 422),  # AI images only come from the AI endpoint
+    (PNG, "photo", "{}", 422),  # not a kind at all
     (PNG, "gradient", "not json", 422),
     (PNG, "gradient", "[1, 2]", 422),
 ])

@@ -30,7 +30,7 @@ PIECE_STATUSES = (
 # Posts the Creator can still change: drafts and posts sent back. Later ones, and dropped ones, are locked.
 EDITABLE_STATUSES = ("draft", "changes_requested")
 # How a post image was made: by an AI model, as a gradient, or as a template with text (both in the browser)
-IMAGE_KINDS = ("ai", "gradient", "template")
+IMAGE_KINDS = ("ai", "gradient", "template", "edited")  # edited: saved from the image editor, uploads included
 
 
 def _in(column: str, values: tuple[str, ...]) -> str:
