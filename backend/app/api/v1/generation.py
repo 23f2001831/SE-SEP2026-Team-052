@@ -31,6 +31,7 @@ from app.schemas.campaigns import CampaignOut, preview
 from app.schemas.generation import EditIn, ImageIn, RefineIn, RegenerateIn, SelectIn
 from app.schemas.review import PostOut
 from app.services import generation, image_gen, logo_store, notify
+from app.services.one_at_a_time import one_at_a_time
 from app.services.audit import record
 from app.services.llm import LLMRouter, get_llm
 
@@ -92,7 +93,8 @@ def _current_body(piece: ContentPiece) -> str:
     description="Needs a complete brief (422 lists what is missing). New channels, and channels whose post was "
                 "dropped, get a draft; drafts and posts sent back get new options and a new version; posts in "
                 "review or later are left alone. "
-                "Uses two of the workspace's generations (429 when they run out).",
+                "Uses two of the workspace's generations (429 when they run out). 409 while the campaign's "
+                "drafts are already being generated.",
 )
 def generate(campaign_id: DatabasePathId, actor: Member, db: DB, llm: LLM):
     campaign = _editable_campaign(db, actor, campaign_id)
@@ -115,23 +117,27 @@ def generate(campaign_id: DatabasePathId, actor: Member, db: DB, llm: LLM):
     if not targets:
         raise HTTPException(409, "Every channel's post is in review or later, so there is nothing to redraft")
 
-    campaign.core_message = generation.core_message(db, llm, campaign)
-    options = generation.channel_options(db, llm, campaign, list(targets), campaign.core_message)
-    for channel, piece in targets.items():
-        if piece is None:
-            piece = ContentPiece(channel=channel, status="draft")
-            campaign.pieces.append(piece)
-            note, verb = "option 1", "drafted"
-        else:
-            note, verb = "regenerated", "regenerated"
-        piece.options, piece.selected_option = options[channel], 0
-        version = _add_version(db, piece, options[channel][0], note, actor)
-        record(db, actor.user, verb, workspace_id=actor.workspace_id, target=preview(version.body), piece=piece,
-               version=version, to_status=piece.status)
-    db.commit()
-    out = campaign_out(db, campaign, actor)
-    out.ai_notice = generation.notice(db)
-    return out
+    # A second click while this runs would add a second set of posts, so it gets 409 instead.
+    with one_at_a_time(f"campaign:{campaign.id}", "Drafts for this campaign are already being generated"):
+        campaign.core_message = generation.core_message(db, llm, campaign)
+        options = generation.channel_options(db, llm, campaign, list(targets), campaign.core_message)
+        for channel, piece in targets.items():
+            if piece is None:
+                piece = ContentPiece(channel=channel, status="draft")
+                campaign.pieces.append(piece)
+                note, verb = "option 1", "drafted"
+            elif piece.current_version and piece.current_version.note == generation.TEMPLATE_NOTE:
+                note, verb = "option 1", "drafted"  # the AI's first draft replaces the template
+            else:
+                note, verb = "regenerated", "regenerated"
+            piece.options, piece.selected_option = options[channel], 0
+            version = _add_version(db, piece, options[channel][0], note, actor)
+            record(db, actor.user, verb, workspace_id=actor.workspace_id, target=preview(version.body), piece=piece,
+                   version=version, to_status=piece.status)
+        db.commit()
+        out = campaign_out(db, campaign, actor)
+        out.ai_notice = generation.notice(db)
+        return out
 
 
 # ---------- changing one post ----------

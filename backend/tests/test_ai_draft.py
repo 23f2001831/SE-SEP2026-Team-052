@@ -14,6 +14,7 @@ from app.main import app
 from app.models import AgentStep, Campaign, Workspace
 from app.services.agents import critic, writer
 from app.services.llm import LLMRouter, OpenAICompatibleProvider, get_llm
+from app.services.one_at_a_time import one_at_a_time
 from tests.test_generation import generate, new_campaign, use_model
 
 PIECES = "/api/v1/pieces"
@@ -231,3 +232,14 @@ def test_the_code_checks_flag_word_counts_and_banned_words(db, refs):
     assert critic.code_checks(GOOD, "linkedin", campaign) == []
     kinds = [f["kind"] for f in critic.code_checks("We leverage synergy.", "linkedin", campaign)]
     assert kinds == ["banned_word", "banned_word", "length"]
+
+
+def test_a_second_ai_draft_on_the_same_post_while_one_runs_is_409(client, auth, refs):
+    """While the AI works on a post, another "write with AI" on it is 409 and adds no version."""
+    post = linkedin_post(client, auth, refs)
+    with one_at_a_time(f"piece:{post['id']}", "busy"):  # stands in for a run still in progress
+        res = ai_draft(client, auth, post["id"])
+    assert res.status_code == 409 and "already working on this post" in res.json()["detail"]
+    after = client.get(f"/api/v1/campaigns/{post['campaign_id']}", headers=auth("creator")).json()["pieces"][0]
+    assert len(after["versions"]) == len(post["versions"])
+

@@ -32,6 +32,7 @@ ENDPOINTS = {
     "openrouter": "https://openrouter.ai/api/v1/chat/completions",
     "groq": "https://api.groq.com/openai/v1/chat/completions",
     "gemini": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+    "groq_critic": "https://api.groq.com/openai/v1/chat/completions",  # Groq again, with the critic's model
 }
 
 
@@ -85,6 +86,8 @@ class OpenAICompatibleProvider:
             payload["reasoning"] = {"effort": "low", "exclude": True}  # OpenRouter's own field; ignored by others
         elif "gpt-oss" in self.model:
             payload["reasoning_effort"] = "low"
+        elif "qwen3" in self.model:
+            payload["reasoning_effort"] = "none"  # Qwen 3 on Groq: answer straight away, no thinking
         try:
             res = self._client.post(self.url, json=payload, headers={"Authorization": f"Bearer {self._api_key}"})
         except httpx2.HTTPError as exc:
@@ -156,7 +159,9 @@ class LLMRouter:
     @classmethod
     def from_settings(cls) -> LLMRouter:
         providers: list[Provider] = []
-        for name in settings.llm_providers:
+        # The usual providers, then any the critic names that aren't among them (such as groq_critic).
+        names = [*settings.llm_providers, *(n for n in settings.critic_providers if n not in settings.llm_providers)]
+        for name in names:
             key = settings.provider_keys.get(name, "")
             if name in ENDPOINTS and key:
                 providers.append(OpenAICompatibleProvider(name, ENDPOINTS[name], key, settings.provider_models[name]))

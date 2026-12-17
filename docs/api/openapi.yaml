@@ -165,7 +165,7 @@ paths:
         for at most three rounds, stopping early when a draft passes (every score at least 4, no flags). The kept
         draft becomes a new version noted 'AI draft, round N'. With feedback, the writer revises the current text.
         Uses two generations a round (429 when fewer than two are left). `notice` is set when no model answered
-        and the offline writer stood in.
+        and the offline writer stood in. 409 while the AI is already working on this post.
       operationId: ai_draft_api_v1_pieces__piece_id__ai_draft_post
       security:
       - HTTPBearer: []
@@ -2245,8 +2245,10 @@ paths:
       - campaigns
       summary: Create a campaign from a brief and assign it to a Creator (Manager)
       description: Title, brief and at least one channel are required to save. creator_id picks who drafts the posts
-        (the Manager themselves when left out); constraints start as the campaign's pinned context. Generation also
-        needs the audience, offer and call to action; the response's brief_check lists anything still missing.
+        (the Manager themselves when left out); constraints start as the campaign's pinned context. Each channel
+        starts with a template draft built from the brief (no AI call), so the studio opens with something to edit;
+        generating replaces them with AI drafts. Generation also needs the audience, offer and call to action; the
+        response's brief_check lists anything still missing.
       operationId: create_campaign_api_v1_campaigns_post
       security:
       - HTTPBearer: []
@@ -3112,7 +3114,8 @@ paths:
       summary: Generate the core message, then three options for each channel
       description: Needs a complete brief (422 lists what is missing). New channels, and channels whose post was
         dropped, get a draft; drafts and posts sent back get new options and a new version; posts in review or later
-        are left alone. Uses two of the workspace's generations (429 when they run out).
+        are left alone. Uses two of the workspace's generations (429 when they run out). 409 while the campaign's
+        drafts are already being generated.
       operationId: generate_api_v1_campaigns__campaign_id__generate_post
       security:
       - HTTPBearer: []

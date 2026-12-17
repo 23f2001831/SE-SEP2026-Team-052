@@ -128,14 +128,17 @@ def test_docs_are_off_in_production_unless_enabled(monkeypatch, env, docs):
 
 
 def test_cors_allows_only_the_methods_and_headers_the_app_uses(client):
-    """A preflight for PATCH with Authorization passes; one for PUT, which no route uses, doesn't."""
+    """Preflights for PATCH with Authorization and for PUT (saving an integration) pass; TRACE, which no route
+    uses, doesn't."""
     origin = config.settings.cors_origins[0]
     ok = client.options(f"{API}/campaigns/1", headers={
         "Origin": origin, "Access-Control-Request-Method": "PATCH",
         "Access-Control-Request-Headers": "authorization,content-type,x-workspace-id"})
     assert ok.status_code == 200
     assert ok.headers["access-control-allow-origin"] == origin
-    refused = client.options(f"{API}/campaigns/1", headers={"Origin": origin, "Access-Control-Request-Method": "PUT"})
+    put = client.options(f"{API}/integrations/bluesky", headers={"Origin": origin, "Access-Control-Request-Method": "PUT"})
+    assert put.status_code == 200
+    refused = client.options(f"{API}/campaigns/1", headers={"Origin": origin, "Access-Control-Request-Method": "TRACE"})
     assert refused.status_code == 400
 
 

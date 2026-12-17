@@ -9,9 +9,10 @@ import pytest
 from sqlalchemy import select
 
 from app.main import app
-from app.models import LLMCall, Notification, ReviewComment, Workspace
+from app.models import ContentPiece, LLMCall, Notification, ReviewComment, Workspace
 from app.services.generation import fit, parse_json
 from app.services.llm import LLMRouter, OpenAICompatibleProvider, get_llm
+from app.services.one_at_a_time import one_at_a_time
 
 CAMPAIGNS = "/api/v1/campaigns"
 PIECES = "/api/v1/pieces"
@@ -60,7 +61,8 @@ def generate(client, auth, campaign_id, who="creator"):
 
 
 def test_generate_makes_a_core_message_and_three_options_per_channel(client, db, auth, refs):
-    """200: a core message, one draft per channel with 3 options, version 1 is option 1; 2 generations used."""
+    """200: a core message, one draft per channel with 3 options; the AI's option 1 replaces the template as
+    version 2; 2 generations used."""
     used = db.get(Workspace, refs.workspaces["vibe"]).generations_used
     campaign = new_campaign(client, auth, refs)
     res = generate(client, auth, campaign["id"])
@@ -70,7 +72,8 @@ def test_generate_makes_a_core_message_and_three_options_per_channel(client, db,
     assert [p["channel"] for p in body["pieces"]] == ["linkedin", "instagram"]
     for post in body["pieces"]:
         assert post["status"] == "draft" and len(post["options"]) == 3 and post["selected_option"] == 0
-        assert post["body"] == post["options"][0] and post["versions"][0]["note"] == "option 1"
+        assert post["body"] == post["options"][0]
+        assert [v["note"] for v in post["versions"]] == ["template", "option 1"]
     workspace = db.get(Workspace, refs.workspaces["vibe"])
     db.refresh(workspace)
     assert workspace.generations_used == used + 2
@@ -123,6 +126,16 @@ def test_a_channel_whose_post_was_dropped_gets_a_fresh_draft(client, auth, refs)
     on_linkedin = [(p["id"], p["status"]) for p in pieces if p["channel"] == "linkedin"]
     assert (linkedin["id"], "rejected") in on_linkedin and len(on_linkedin) == 2
     assert any(status == "draft" for _, status in on_linkedin)
+
+
+def test_a_second_generate_while_one_runs_is_409(client, db, auth, refs):
+    """While a campaign's drafts are being generated, another generate is 409 and adds no posts."""
+    campaign = new_campaign(client, auth, refs)
+    with one_at_a_time(f"campaign:{campaign['id']}", "busy"):  # stands in for a run still in progress
+        res = generate(client, auth, campaign["id"])
+    assert res.status_code == 409 and "already being generated" in res.json()["detail"]
+    assert len(db.scalars(select(ContentPiece).where(ContentPiece.campaign_id == campaign["id"])).all()) == 2
+    assert generate(client, auth, campaign["id"]).status_code == 200  # free again once the run ends
 
 
 def test_generate_needs_a_complete_brief(client, auth, refs):
@@ -183,13 +196,14 @@ def test_select_takes_a_number_not_true_or_false(client, auth, refs):
 
 
 def test_edit_makes_a_new_version_and_the_same_text_changes_nothing(client, auth, refs):
-    """An edit is version 2, "edited"; sending that text again keeps 2 versions."""
+    """After the template (v1) and the generated draft (v2), an edit is version 3, "edited"; sending that text
+    again keeps 3 versions."""
     post = first_post(client, auth, refs)
     url = f"{PIECES}/{post['id']}/edit"
     res = client.post(url, json={"body": "My own words. Shop the range"}, headers=auth("creator"))
-    assert res.json()["current_version"] == 2 and res.json()["versions"][-1]["note"] == "edited"
+    assert res.json()["current_version"] == 3 and res.json()["versions"][-1]["note"] == "edited"
     again = client.post(url, json={"body": "My own words. Shop the range"}, headers=auth("creator"))
-    assert len(again.json()["versions"]) == 2
+    assert len(again.json()["versions"]) == 3
 
 
 def test_refine_shorter(client, auth, refs):
@@ -246,7 +260,8 @@ def test_a_post_sent_back_must_change_before_review(client, auth, refs):
 
 
 def test_the_whole_flow_from_brief_to_approval(client, auth, refs):
-    """Generate, pick option 3, edit, submit; the Approver approves and the Manager signs off: approved on v3."""
+    """Template, generate, pick option 3, edit, submit; the Approver approves and the Manager signs off:
+    approved on v4."""
     post = first_post(client, auth, refs)
     client.post(f"{PIECES}/{post['id']}/select", json={"option": 2}, headers=auth("creator"))
     client.post(f"{PIECES}/{post['id']}/edit", json={"body": "Final words. Shop the range"}, headers=auth("creator"))
@@ -256,7 +271,7 @@ def test_the_whole_flow_from_brief_to_approval(client, auth, refs):
     assert res.json()["status"] == "awaiting_signoff"
     res = client.post(f"/api/v1/review/posts/{post['id']}/decision",
                       json={"action": "approve", "reason": "Signed off"}, headers=auth("manager"))
-    assert res.json()["status"] == "approved" and res.json()["history"][-1]["version"] == 3
+    assert res.json()["status"] == "approved" and res.json()["history"][-1]["version"] == 4
 
 
 # ---------- the small helpers ----------
