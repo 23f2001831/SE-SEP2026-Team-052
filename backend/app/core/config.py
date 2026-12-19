@@ -120,6 +120,13 @@ class Settings:
     # Vision models on OpenRouter that check AI images, asked in this order (free ones by default)
     image_critic_models: list[str] = field(default_factory=list)
     max_image_bytes: int = 5 * 1024 * 1024
+    # Real social networks: the API versions we call (both networks retire old versions, so these can be bumped)
+    linkedin_api_version: str = "202609"
+    facebook_graph_version: str = "v24.0"
+    social_timeout_seconds: int = 20
+    # Where the internet reaches this API (a deployed server, or a tunnel such as `ngrok http 8000`).
+    # Instagram fetches a post's image from here; without it, Instagram stays on the simulator.
+    public_base_url: str = ""
 
     @property
     def is_production(self) -> bool:
@@ -204,6 +211,10 @@ def load_settings() -> Settings:
         image_timeout_seconds=_int("IMAGE_TIMEOUT_SECONDS", 90),
         image_critic_models=_list("IMAGE_CRITIC_MODELS", "nvidia/nemotron-3.5-super-vl:free,google/gemma-4-31b-it:free"),
         max_image_bytes=_int("MAX_IMAGE_BYTES", 5 * 1024 * 1024),
+        linkedin_api_version=_str("LINKEDIN_API_VERSION", "202609"),
+        facebook_graph_version=_str("FACEBOOK_GRAPH_VERSION", "v24.0"),
+        social_timeout_seconds=_int("SOCIAL_TIMEOUT_SECONDS", 20),
+        public_base_url=_str("PUBLIC_BASE_URL", "").rstrip("/"),
     )
     if settings.is_production and settings.problems():
         raise RuntimeError("Refusing to start in production: " + "; ".join(settings.problems()))

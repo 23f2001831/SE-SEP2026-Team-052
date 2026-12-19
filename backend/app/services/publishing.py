@@ -1,7 +1,8 @@
 """Publishing posts to connected social integrations and running due scheduled posts.
 
-When a scheduled post's time comes, the scheduler publishes it to its target platforms
-(or records it via the built-in studio simulator if no external endpoint is configured).
+When a scheduled post's time comes, the scheduler publishes it to its target platforms: for real to
+Bluesky, Mastodon, LinkedIn and Facebook once their login is saved (app.services.social), over HTTP to a
+network with an endpoint URL (such as Instavibe), or else through the built-in simulator.
 Each post is claimed with a conditional update so two API processes never publish the same post twice.
 """
 
@@ -20,7 +21,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.api.v1.integrations import ensure_integrations
 from app.models import Campaign, ContentPiece, PublishAttempt, User, WorkspaceIntegration, utcnow
 from app.schemas.campaigns import preview
-from app.services import image_gen, notify
+from app.services import image_gen, images, notify, social
 from app.services.audit import record
 
 log = logging.getLogger("uvicorn.error")
@@ -43,8 +44,36 @@ class TargetResult:
     external_url: str | None = None
 
 
+def _picture(piece: ContentPiece) -> social.Picture | None:
+    """The image the post uses (picked on the post's image versions), or None for a text-only post."""
+    current = piece.current_image
+    if current is None:
+        return None
+    try:
+        data = images.path_for(current.storage_key).read_bytes()
+    except (OSError, ValueError):
+        return None
+    return social.Picture(data, current.content_type, alt=f"Image for {piece.campaign.title}")
+
+
+def _post_live(integration: WorkspaceIntegration, piece: ContentPiece, caption: str) -> TargetResult:
+    """Publish to the real network; a refusal fails this target only, with the network's reason."""
+    network = social.NAMES[integration.platform]
+    publisher = f"{integration.platform}:live"
+    if gap := social.missing(integration):
+        return TargetResult(integration.platform, False, publisher, f"{network}: {gap} on the Integrations page")
+    try:
+        posted = social.post(integration, caption, _picture(piece))
+    except social.SocialError as exc:
+        return TargetResult(integration.platform, False, publisher, str(exc))
+    note = f" ({posted.note})" if posted.note else ""
+    return TargetResult(integration.platform, True, publisher, f"Posted to {network}{note}", posted.url)
+
+
 def _piece_image_data_url(piece: ContentPiece) -> str:
-    """Return the piece's saved image as a data URL, or render a brand-palette PNG on demand."""
+    """Return the piece's image as a data URL, or render a brand-palette PNG on demand."""
+    if picture := _picture(piece):
+        return f"data:{picture.content_type};base64,{base64.b64encode(picture.data).decode('ascii')}"
     existing = image_gen.to_data_url(piece.image_key)
     if existing:
         return existing
@@ -150,7 +179,9 @@ def publish_piece(
                 publisher=platform,
                 message=f"{platform} integration is not connected in Integrations settings",
             )
-        elif integ.endpoint_url:
+        elif social.is_live(integ):
+            res = _post_live(integ, piece, caption)
+        elif integ.endpoint_url and platform not in social.LIVE:  # a real network's URL isn't a webhook
             res = _dispatch_to_endpoint(integ, piece, caption)
         else:
             res = TargetResult(
