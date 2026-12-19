@@ -164,9 +164,6 @@ class PostOut(BaseModel):
     author: str | None = Field(description="Who wrote the first version")
     body: str = Field(description="The current version's text")
     current_version: int | None
-    options: list[str] = Field(description="The generated options, the Creator's scratch paper: only sent to someone "
-                                           "who can edit the post while it is a draft or sent back, otherwise empty")
-    selected_option: int | None
     versions: list[VersionOut]
     comments: list[CommentOut]
     history: list[DecisionOut] = Field(description="Review decisions, oldest first, from the audit log")
@@ -180,6 +177,12 @@ class PostOut(BaseModel):
     image: ImageOut | None = Field(default=None, description="The image that goes out with the post, if any")
     images: list[ImageOut] = Field(default_factory=list, description="Every image made for the post, oldest first: "
                                                                      "only for someone who can still change it")
+    approvers: list[str] = Field(default_factory=list, description="The campaign's Approvers (main and helping); "
+                                                                   "empty means its posts go to the Managers")
+    can_decide: bool = Field(default=False, description="Whether you can approve, send back or drop it right now")
+    to_do: bool = Field(default=False, description="Whether it waits on you: for an Approver, posts to review; for a "
+                                                   "Manager, sign-offs and posts on campaigns with no other Approver; "
+                                                   "for a Creator, posts sent back on campaigns they're on")
     submitted_at: datetime | None
     scheduled_at: datetime | None
     created_at: datetime

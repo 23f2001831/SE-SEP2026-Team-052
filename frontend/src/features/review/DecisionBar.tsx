@@ -7,6 +7,7 @@ export type DecisionKind = "approve" | "request_changes" | "suggest" | "reject";
 
 interface Decidable {
   status: string;
+  can_decide?: boolean;
   author: string | null;
   versions?: { created_by: string | null }[];
 }
@@ -21,6 +22,7 @@ interface Viewer {
  */
 export function canDecide(post: Decidable, user: Viewer | null | undefined): boolean {
   if (!user || !REVIEWER_ROLES.includes(user.role)) return false;
+  if (typeof post.can_decide === "boolean") return post.can_decide; // the API's answer, when it sends one
   const wrote = post.author === user.email || (post.versions ?? []).some((v) => v.created_by === user.email);
   if (wrote) return false;
   return post.status === "in_review" || (post.status === "awaiting_signoff" && user.role === "manager");
