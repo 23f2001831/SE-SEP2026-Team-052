@@ -14,9 +14,11 @@ import { loadImage } from "../imageArt";
 import { usePieceAction } from "../usePieceAction";
 import { useImageUrl, useLogoUrl } from "../useImageUrl";
 import {
-  FONTS, LOOKS, NO_ADJUST, addFontFile, draw, loadFont, mainColours, pictureBox,
+  LOOKS, NO_ADJUST, addFontFile, draw, loadFont, loadFontFile, mainColours, pictureBox,
   type Adjust, type Assets, type Box, type EditorDoc, type Layer, type MaskMode, type PictureLayer, type ShapeLayer, type TextLayer,
 } from "./draw";
+import { FontMenu } from "./FontMenu";
+import { ColourPicker } from "../../../components/ColourPicker";
 import { RATIOS, closestRatio, type Ratio } from "./sizes";
 
 /** What the editor opens on: one of the post's images, a file from the computer, or a blank brand-colour canvas. */
@@ -108,8 +110,9 @@ export function ImageEditor({ piece, campaignId, look, start, onClose }: {
     return [...new Set([...(look.fonts ?? []), ...textFonts])];
   }, [look.fonts, doc.layers]);
   useEffect(() => {
+    look.fontFiles?.forEach((f) => loadFontFile(f.family, f.url)); // the brand's own files, before Google is asked
     fontNames.forEach((f) => loadFont(f).then(() => setFontsReady((n) => n + 1)));
-  }, [fontNames]);
+  }, [fontNames, look.fontFiles]);
 
   // Draw on every change.
   useEffect(() => {
@@ -397,6 +400,8 @@ export function ImageEditor({ piece, campaignId, look, start, onClose }: {
               t={layer}
               colours={colours}
               brandFonts={look.fonts ?? []}
+              headingFont={look.headingFont}
+              bodyFont={look.bodyFont}
               myFonts={myFonts}
               onChange={(change, key) => updateLayer(layer.id, (l) => ({ ...l, ...change }) as Layer, key)}
               onFont={(name) => pickFont(name, layer.id)}
@@ -574,17 +579,18 @@ function AdjustPanel({ adjust, disabled, onChange }: { adjust: Adjust; disabled:
   );
 }
 
-function TextPanel({ t, colours, brandFonts, myFonts, onChange, onFont, onFontFile }: {
+function TextPanel({ t, colours, brandFonts, headingFont, bodyFont, myFonts, onChange, onFont, onFontFile }: {
   t: TextLayer;
   colours: ColourGroup[];
   brandFonts: string[];
+  headingFont?: string;
+  bodyFont?: string;
   myFonts: string[];
   onChange: (change: Partial<TextLayer>, key?: string) => void;
   onFont: (name: string) => void;
   onFontFile: (file: File) => void;
 }) {
   const fontFile = useRef<HTMLInputElement>(null);
-  const others = FONTS.filter((f) => !brandFonts.includes(f) && !myFonts.includes(f));
   return (
     <div className="space-y-4">
       <textarea
@@ -597,28 +603,15 @@ function TextPanel({ t, colours, brandFonts, myFonts, onChange, onFont, onFontFi
       />
       <div>
         <p className="mb-1 text-xs font-semibold text-muted">Font</p>
-        <select
+        <FontMenu
           value={t.font}
-          aria-label="Font"
-          onChange={(e) => (e.target.value === "__upload" ? fontFile.current?.click() : onFont(e.target.value))}
-          className="w-full rounded-xl border-2 border-line bg-card px-2 py-1.5 text-sm outline-none focus:border-fg"
-          style={{ fontFamily: `"${t.font}", sans-serif` }}
-        >
-          {brandFonts.length > 0 && (
-            <optgroup label="Brand fonts">
-              {brandFonts.map((f) => <option key={f} value={f}>{f}</option>)}
-            </optgroup>
-          )}
-          {myFonts.length > 0 && (
-            <optgroup label="Your fonts">
-              {myFonts.map((f) => <option key={f} value={f}>{f}</option>)}
-            </optgroup>
-          )}
-          <optgroup label="More fonts">
-            {others.map((f) => <option key={f} value={f}>{f}</option>)}
-          </optgroup>
-          <option value="__upload">Upload a font file…</option>
-        </select>
+          brandFonts={brandFonts}
+          headingFont={headingFont}
+          bodyFont={bodyFont}
+          myFonts={myFonts}
+          onPick={onFont}
+          onUpload={() => fontFile.current?.click()}
+        />
         <input ref={fontFile} type="file" accept=".ttf,.otf,.woff,.woff2" hidden onChange={(e) => e.target.files?.[0] && onFontFile(e.target.files[0])} />
       </div>
       <Slider label="Size" value={t.size} min={12} max={260} shown={`${t.size}px`} onChange={(size) => onChange({ size }, `size-${t.id}`)} />
@@ -712,10 +705,10 @@ function Swatches({ groups, value, onPick, none }: {
           </div>
         </div>
       ))}
-      <label className="flex items-center gap-2 text-[10px] text-muted">
+      <div className="flex items-center gap-2 text-[10px] text-muted">
         <span className="w-20">Any colour</span>
-        <input type="color" value={value ?? "#000000"} onChange={(e) => pick(e.target.value)} className="h-6 w-10 cursor-pointer rounded border border-line bg-transparent" />
-      </label>
+        <ColourPicker value={value ?? "#000000"} onChange={pick} label="any colour" className="h-6 w-10 cursor-pointer rounded border-2 border-line" />
+      </div>
     </div>
   );
 }
@@ -829,7 +822,9 @@ const clamp = (v: number) => Math.max(0, Math.min(1, v));
 
 /** A new text layer in one of three starting styles, sized for the image's width. */
 function newText(text: string, kind: "headline" | "line" | "button", look: ImageLook, W: number): TextLayer {
-  const font = look.fonts?.[0] ?? "Plus Jakarta Sans";
+  // The kit's heading font for headlines and its body font for the rest, so new words start on-brand.
+  const heading = look.headingFont || look.fonts?.[0] || "Plus Jakarta Sans";
+  const font = kind === "headline" ? heading : look.bodyFont || heading;
   const base = { id: newId(), type: "text" as const, text, font, italic: false, upper: false, align: "center" as const, x: 0.5 };
   if (kind === "headline") return { ...base, y: 0.42, size: Math.round(W * 0.075), bold: true, color: "#FFFFFF", box: null, shadow: true };
   if (kind === "line") return { ...base, y: 0.56, size: Math.round(W * 0.038), bold: false, color: "#FFFFFF", box: null, shadow: true };

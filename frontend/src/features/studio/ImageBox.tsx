@@ -28,6 +28,9 @@ export interface ImageLook {
   sub: string;
   cta: string;
   fonts?: string[]; // the brand kit's fonts, offered first in the image editor
+  headingFont?: string; // the kit's font for headlines
+  bodyFont?: string; // the kit's font for other text
+  fontFiles?: { family: string; url: string }[]; // the brand's own font files, loaded before drawing
 }
 
 type Mode = "ai" | "gradient" | "template";

@@ -4,6 +4,8 @@
  * the layers (text, logos and pictures, shapes) in order.
  */
 
+import { imageBlob } from "../api";
+
 export interface Adjust {
   brightness: number; // 100 = unchanged
   contrast: number; // 100 = unchanged
@@ -311,10 +313,8 @@ export function mainColours(img: HTMLImageElement, count = 4): string[] {
 }
 
 /** Fonts offered in the editor after the brand's own: free Google Fonts that cover most looks. */
-export const FONTS = [
-  "Plus Jakarta Sans", "Space Grotesk", "Inter", "Poppins", "Montserrat", "Oswald", "Bebas Neue",
-  "Playfair Display", "Lora", "DM Serif Display", "Caveat", "Pacifico",
-];
+// The fonts the editor offers live in fontLibrary.ts, grouped by style.
+export { FONTS } from "./fontLibrary";
 
 const asked = new Map<string, Promise<void>>();
 /** Loads a Google Font by name (once), so the canvas can draw with it. A name Google doesn't have falls back. */
@@ -332,6 +332,22 @@ export function loadFont(name: string): Promise<void> {
       Promise.all([document.fonts.load(`400 48px "${name}"`), document.fonts.load(`700 48px "${name}"`)]).then(() => undefined, () => undefined)
     );
     asked.set(name, loading);
+  }
+  return loading;
+}
+
+/** Loads a brand kit's own font file from the API (once), under its family name. Call it before loadFont. */
+export function loadFontFile(family: string, url: string): Promise<void> {
+  let loading = asked.get(family);
+  if (!loading) {
+    loading = imageBlob(url)
+      .then(async (blob) => {
+        const face = new FontFace(family, await blob.arrayBuffer());
+        await face.load();
+        document.fonts.add(face);
+      })
+      .catch(() => undefined); // a missing file falls back to the next font, like an unknown Google name
+    asked.set(family, loading);
   }
   return loading;
 }
