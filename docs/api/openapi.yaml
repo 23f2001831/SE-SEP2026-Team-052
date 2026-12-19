@@ -163,9 +163,10 @@ paths:
       summary: Draft the post with the writer-critic loop
       description: A writer drafts the post, the brand checker and a second model critique it, and the writer revises,
         for at most three rounds, stopping early when a draft passes (every score at least 4, no flags). The kept
-        draft becomes a new version noted 'AI draft, round N'. With feedback, the writer revises the current text.
-        Uses two generations a round (429 when fewer than two are left). `notice` is set when no model answered
-        and the offline writer stood in. 409 while the AI is already working on this post.
+        draft becomes a new version labelled 'written by AI' (or 'rewritten by AI' with the instruction); a draft
+        no model wrote makes no version. With feedback, the writer revises the current text. Uses two generations
+        a round (429 when fewer than two are left). `notice` is set when no model answered and the offline writer
+        stood in. 409 while the AI is already working on this post.
       operationId: ai_draft_api_v1_pieces__piece_id__ai_draft_post
       security:
       - HTTPBearer: []
@@ -551,6 +552,38 @@ paths:
       - auth
       summary: The signed-in user, with their role and workspace
       operationId: me_api_v1_auth_me_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserOut'
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+      security:
+      - HTTPBearer: []
+      x-user-stories:
+      - US11
+  /api/v1/auth/me/guide-seen:
+    post:
+      tags:
+      - auth
+      summary: Note that you've taken or skipped the welcome guide
+      description: The app greets someone with the guide until this is called. Calling it again keeps the first
+        date. The guide can still be replayed from the Guide page at any time.
+      operationId: guide_seen_api_v1_auth_me_guide_seen_post
       responses:
         '200':
           description: Successful Response
@@ -1164,6 +1197,245 @@ paths:
           maximum: 9223372036854775807
           minimum: 1
           title: Logo Id
+      - name: x-workspace-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
+          - type: 'null'
+          description: Which workspace to act in, for people in more than one
+          title: X-Workspace-Id
+        description: Which workspace to act in, for people in more than one
+      responses:
+        '204':
+          description: Successful Response
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '404':
+          description: Not found, or not in your workspace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: The request failed input validation or a domain-level validation rule.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+      x-user-stories:
+      - US3
+      - US10
+  /api/v1/brand-kits/{kit_id}/fonts:
+    post:
+      tags:
+      - brand kits
+      summary: Upload a font file (Manager only)
+      description: For a brand font that isn't on Google Fonts. TTF, OTF, WOFF or WOFF2, up to MAX_LOGO_BYTES (2
+        MB by default); the type is checked from the file's content (415 otherwise). `family` is the name it's picked
+        by in the image editor. A kit holds at most 6 font files (409).
+      operationId: upload_font_api_v1_brand_kits__kit_id__fonts_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: kit_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          title: Kit Id
+      - name: x-workspace-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
+          - type: 'null'
+          description: Which workspace to act in, for people in more than one
+          title: X-Workspace-Id
+        description: Which workspace to act in, for people in more than one
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Body_upload_font_api_v1_brand_kits__kit_id__fonts_post'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FontFileOut'
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '404':
+          description: Not found, or not in your workspace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '409':
+          description: Conflicts with the current state, for example a duplicate or a post in the wrong status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '413':
+          description: The request or upload is larger than allowed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '415':
+          description: The upload's file type isn't allowed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: The request failed input validation or a domain-level validation rule.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+        '400':
+          description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+      x-user-stories:
+      - US3
+      - US10
+  /api/v1/brand-kits/{kit_id}/fonts/{font_id}:
+    get:
+      tags:
+      - brand kits
+      summary: Download a font file
+      description: Every member can, so the studio and the image editor can draw with the brand's own fonts.
+      operationId: download_font_api_v1_brand_kits__kit_id__fonts__font_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: kit_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          title: Kit Id
+      - name: font_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          title: Font Id
+      - name: x-workspace-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
+          - type: 'null'
+          description: Which workspace to act in, for people in more than one
+          title: X-Workspace-Id
+        description: Which workspace to act in, for people in more than one
+      responses:
+        '200':
+          description: Successful Response
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '404':
+          description: Not found, or not in your workspace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: The request failed input validation or a domain-level validation rule.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+      x-user-stories:
+      - US3
+      - US10
+    delete:
+      tags:
+      - brand kits
+      summary: Delete a font file (Manager only)
+      operationId: delete_font_api_v1_brand_kits__kit_id__fonts__font_id__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: kit_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          title: Kit Id
+      - name: font_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          title: Font Id
       - name: x-workspace-id
         in: header
         required: false
@@ -2162,7 +2434,8 @@ paths:
       tags:
       - campaigns
       summary: Campaigns in your workspace, newest first
-      description: The whole list, or a page with ?limit=; X-Next-Cursor then holds the cursor for `before`.
+      description: Everyone sees every campaign; `assigned` says whether you can open it. The whole list, or a page
+        with ?limit=; X-Next-Cursor then holds the cursor for `before`.
       operationId: list_campaigns_api_v1_campaigns_get
       security:
       - HTTPBearer: []
@@ -2243,12 +2516,13 @@ paths:
     post:
       tags:
       - campaigns
-      summary: Create a campaign from a brief and assign it to a Creator (Manager)
-      description: Title, brief and at least one channel are required to save. creator_id picks who drafts the posts
-        (the Manager themselves when left out); constraints start as the campaign's pinned context. Each channel
-        starts with a template draft built from the brief (no AI call), so the studio opens with something to edit;
-        generating replaces them with AI drafts. Generation also needs the audience, offer and call to action; the
-        response's brief_check lists anything still missing.
+      summary: Create a campaign from a brief and assign its Creator and Approver (Manager)
+      description: Title, brief, at least one channel and approver_id are required to save. creator_id picks who
+        drafts the posts (the Manager themselves when left out) and approver_id who reviews them; helping hands
+        are added later with PATCH. Constraints start as the campaign's pinned context. Each channel starts with
+        a template draft built from the brief (no AI call), so the studio opens with something to edit; generating
+        replaces them with AI drafts. Generation also needs the audience, offer and call to action; the response's
+        brief_check lists anything still missing.
       operationId: create_campaign_api_v1_campaigns_post
       security:
       - HTTPBearer: []
@@ -2318,6 +2592,7 @@ paths:
       tags:
       - campaigns
       summary: One campaign with its brief check and posts
+      description: 403 for a Creator or Approver who isn't assigned to it.
       operationId: get_campaign_api_v1_campaigns__campaign_id__get
       security:
       - HTTPBearer: []
@@ -2383,8 +2658,9 @@ paths:
       - campaigns
       summary: Edit a campaign's brief (Manager only)
       description: 'Send only the fields to change. The brief is the Manager''s: a Creator drafts the posts but
-        asks the Manager to change the brief (403). Changing the brand kit clears a logo from the old kit; reassigning
-        (creator_id) tells the new Creator.'
+        asks the Manager to change the brief (403). Changing the brand kit clears a logo from the old kit; anyone
+        newly assigned (creator_id, approver_id, helper_creator_ids, helper_approver_ids) is told. The helper lists
+        replace the current ones.'
       operationId: update_campaign_api_v1_campaigns__campaign_id__patch
       security:
       - HTTPBearer: []
@@ -2602,7 +2878,7 @@ paths:
     get:
       tags:
       - campaigns
-      summary: Posts in your workspace, optionally for one campaign or in one status
+      summary: Posts of the campaigns you're on, optionally for one campaign or in one status
       description: Oldest first. The whole list, or a page with ?limit=; X-Next-Cursor then holds the cursor for
         `before`.
       operationId: list_content_api_v1_content_get
@@ -3111,10 +3387,12 @@ paths:
     post:
       tags:
       - generation
-      summary: Generate the core message, then three options for each channel
-      description: Needs a complete brief (422 lists what is missing). New channels, and channels whose post was
-        dropped, get a draft; drafts and posts sent back get new options and a new version; posts in review or later
-        are left alone. Uses two of the workspace's generations (429 when they run out). 409 while the campaign's
+      summary: Write one AI post for each channel, from the campaign's core message
+      description: Needs a complete brief (422 lists what is missing). The core message is written once and reused
+        until the brief changes. Then each channel's draft (or post sent back) gets one AI post as a new version
+        labelled 'written by AI', one call per channel; a channel whose post was dropped gets a template first;
+        posts in review or later are left alone. A channel no model wrote for keeps its text, and `ai_notice` names
+        it. Uses one generation per call (429 when there aren't enough for every call). 409 while the campaign's
         drafts are already being generated.
       operationId: generate_api_v1_campaigns__campaign_id__generate_post
       security:
@@ -3194,95 +3472,6 @@ paths:
       - OpenRouter
       - Groq
       - Gemini
-  /api/v1/pieces/{piece_id}/select:
-    post:
-      tags:
-      - generation
-      summary: Use one of the post's generated options
-      operationId: select_option_api_v1_pieces__piece_id__select_post
-      security:
-      - HTTPBearer: []
-      parameters:
-      - name: piece_id
-        in: path
-        required: true
-        schema:
-          type: integer
-          maximum: 9223372036854775807
-          minimum: 1
-          title: Piece Id
-      - name: x-workspace-id
-        in: header
-        required: false
-        schema:
-          anyOf:
-          - type: integer
-            maximum: 9223372036854775807
-            minimum: 1
-          - type: 'null'
-          description: Which workspace to act in, for people in more than one
-          title: X-Workspace-Id
-        description: Which workspace to act in, for people in more than one
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/SelectIn'
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PostOut'
-        '401':
-          description: Not signed in, or the token is missing, invalid or expired.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorOut'
-        '403':
-          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
-            is suspended.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorOut'
-        '404':
-          description: Not found, or not in your workspace.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorOut'
-        '409':
-          description: Conflicts with the current state, for example a duplicate or a post in the wrong status.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorOut'
-        '422':
-          description: The request failed input validation or a domain-level validation rule.
-          content:
-            application/json:
-              schema:
-                oneOf:
-                - $ref: '#/components/schemas/HTTPValidationError'
-                - $ref: '#/components/schemas/ErrorOut'
-        '400':
-          description: The request can't be processed as sent.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorOut'
-        '413':
-          description: The request or upload is larger than allowed.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorOut'
-      x-user-stories:
-      - US2
   /api/v1/pieces/{piece_id}/edit:
     post:
       tags:
@@ -3558,8 +3747,10 @@ paths:
     post:
       tags:
       - generation
-      summary: New options for this post only, optionally following feedback
-      description: The other channels' posts don't change. The first new option becomes a new version.
+      summary: A new AI post for this channel only, optionally following feedback
+      description: The other channels' posts don't change. The new post becomes a new version, labelled 'rewritten
+        by AI' with the feedback, or 'written by AI'. When no model writes it the post keeps its text and `ai_notice`
+        says why.
       operationId: regenerate_api_v1_pieces__piece_id__regenerate_post
       security:
       - HTTPBearer: []
@@ -4601,6 +4792,52 @@ paths:
                 - $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US7
+  /api/v1/public/images/{key}:
+    get:
+      tags:
+      - images
+      summary: One image, for a network that downloads it (Instagram)
+      description: 'No sign-in: the link carries a signature that runs out after an hour. Anything else is a 404.'
+      operationId: public_image_api_v1_public_images__key__get
+      parameters:
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Key
+      - name: expires
+        in: query
+        required: true
+        schema:
+          type: integer
+          title: Expires
+      - name: sig
+        in: query
+        required: true
+        schema:
+          type: string
+          maxLength: 64
+          title: Sig
+      responses:
+        '200':
+          description: Successful Response
+        '404':
+          description: Not found, or not in your workspace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: The request failed input validation or a domain-level validation rule.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+      x-user-stories: []
+      x-supporting: true
   /api/v1/insights/overview:
     get:
       tags:
@@ -4735,6 +4972,8 @@ paths:
           - linkedin
           - instagram
           - facebook
+          - bluesky
+          - mastodon
           type: string
           title: Platform
       - name: x-workspace-id
@@ -4816,6 +5055,8 @@ paths:
           - linkedin
           - instagram
           - facebook
+          - bluesky
+          - mastodon
           type: string
           title: Platform
       - name: x-workspace-id
@@ -4885,6 +5126,8 @@ paths:
           - linkedin
           - instagram
           - facebook
+          - bluesky
+          - mastodon
           type: string
           title: Platform
       - name: x-workspace-id
@@ -5479,9 +5722,10 @@ paths:
       tags:
       - review
       summary: Posts on the review board, most recently submitted first
-      description: Posts that are in review, awaiting sign-off, sent back or approved. Dropped posts are listed
-        for Managers only (an Approver or Creator asking for ?status=rejected gets an empty list). Filter with ?status=.
-        The whole board, or a page with ?limit=; X-Next-Cursor then holds the cursor for `before`.
+      description: Posts that are in review, awaiting sign-off, sent back, approved or dropped, from the campaigns
+        you're assigned to (a Manager sees every campaign). Approvers don't see dropped posts (asking for ?status=rejected
+        gets an empty list). Each post says whether you can decide it (can_decide) and whether it waits on you (to_do).
+        Filter with ?status=. The whole board, or a page with ?limit=; X-Next-Cursor then holds the cursor for `before`.
       operationId: list_posts_api_v1_review_posts_get
       security:
       - HTTPBearer: []
@@ -5644,11 +5888,13 @@ paths:
       tags:
       - review
       summary: 'Decide a post: approve, send back with a note, or drop (Approver or Manager)'
-      description: A post in review is decided by an Approver or a Manager; an Approver's approval sends it to awaiting_signoff,
-        and a Manager's approval signs it off (approved). A post awaiting sign-off is decided by a Manager only.
-        request_changes sends it back to the Creator; reject drops it for good and only a Manager can do it (403
-        otherwise). Other posts can't be decided (409). A reason is required for every decision, and a request for
-        changes can carry a suggested edit. Nobody can decide a post they wrote any version of (403).
+      description: 'A post in review is decided by an Approver or a Manager; an Approver''s approval sends it to
+        awaiting_signoff, and a Manager''s approval signs it off (approved). A post awaiting sign-off is decided
+        by a Manager only. request_changes sends it back to the Creator; reject drops it for good and only a Manager
+        can do it (403 otherwise). Other posts can''t be decided (409). A reason is required for every decision,
+        and a request for changes can carry a suggested edit. Nobody can decide a post they wrote any version of
+        (403), except a workspace''s only Manager once no one else can: after an Approver passed it, or when the
+        campaign has no other Approver.'
       operationId: decide_api_v1_review_posts__post_id__decision_post
       security:
       - HTTPBearer: []
@@ -6678,6 +6924,31 @@ components:
       - from_status
       - to_status
       title: AuditRowOut
+    Body_upload_font_api_v1_brand_kits__kit_id__fonts_post:
+      properties:
+        file:
+          type: string
+          contentMediaType: application/octet-stream
+          title: File
+          description: The font file
+        family:
+          type: string
+          maxLength: 60
+          minLength: 1
+          pattern: '[^\t-\r\x1c-\x20\x85\xa0  -                 　]'
+          title: Family
+          description: The name to pick it by, e.g. "Vibe Display"
+        usage:
+          type: string
+          maxLength: 40
+          title: Usage
+          description: '"headings", "body", or empty'
+          default: ''
+      type: object
+      required:
+      - file
+      - family
+      title: Body_upload_font_api_v1_brand_kits__kit_id__fonts_post
     Body_upload_image_api_v1_pieces__piece_id__image_put:
       properties:
         file:
@@ -6802,6 +7073,20 @@ components:
       type: object
       title: BrandFields
       description: Every editable brand-kit field. All optional, so the same model serves create and update.
+    BrandFontFile:
+      properties:
+        family:
+          type: string
+          title: Family
+        url:
+          type: string
+          title: Url
+          description: Where to download it (needs the sign-in header)
+      type: object
+      required:
+      - family
+      - url
+      title: BrandFontFile
     BrandKitIn:
       properties:
         name:
@@ -6919,6 +7204,11 @@ components:
             $ref: '#/components/schemas/LogoOut'
           type: array
           title: Logos
+        font_files:
+          items:
+            $ref: '#/components/schemas/FontFileOut'
+          type: array
+          title: Font Files
         corrections:
           items:
             $ref: '#/components/schemas/CorrectionOut'
@@ -6941,6 +7231,7 @@ components:
       - palette
       - fonts
       - logos
+      - font_files
       - corrections
       - updated_at
       title: BrandKitOut
@@ -6984,12 +7275,45 @@ components:
           type: array
           title: Fonts
           default: []
+        heading_font:
+          type: string
+          title: Heading Font
+          default: ''
+        body_font:
+          type: string
+          title: Body Font
+          default: ''
+        font_files:
+          items:
+            $ref: '#/components/schemas/BrandFontFile'
+          type: array
+          title: Font Files
+          default: []
+        logos:
+          items:
+            $ref: '#/components/schemas/BrandLogoRef'
+          type: array
+          title: Logos
+          default: []
       type: object
       required:
       - id
       - name
       title: BrandKitRef
       description: The brand kit's guidelines, as the studio shows them next to the drafts.
+    BrandLogoRef:
+      properties:
+        id:
+          type: integer
+          title: Id
+        label:
+          type: string
+          title: Label
+      type: object
+      required:
+      - id
+      - label
+      title: BrandLogoRef
     BrandSettings:
       properties:
         name:
@@ -7109,6 +7433,11 @@ components:
           type: boolean
           title: Can Schedule
           description: Whether you can schedule, move or unschedule this post now
+        assigned:
+          type: boolean
+          title: Assigned
+          description: Whether you're on its campaign and can open the post; the calendar shows everyone's posts
+          default: true
       type: object
       required:
       - id
@@ -7179,7 +7508,39 @@ components:
             minimum: 1.0
           - type: 'null'
           title: Creator Id
-          description: 'Who drafts the posts: a Creator or Manager in the workspace (Managers only)'
+          description: 'The main Creator, who drafts the posts: a Creator or Manager in the workspace (Managers
+            only)'
+        approver_id:
+          anyOf:
+          - type: integer
+            maximum: 9223372036854775807
+            minimum: 1.0
+          - type: 'null'
+          title: Approver Id
+          description: 'The main Approver, who reviews the posts: an Approver or Manager in the workspace (Managers
+            only; required on a new campaign)'
+        helper_creator_ids:
+          anyOf:
+          - items:
+              type: integer
+              maximum: 9223372036854775807
+              minimum: 1.0
+            type: array
+            maxItems: 10
+          - type: 'null'
+          title: Helper Creator Ids
+          description: Helping Creators who can also work on the posts; replaces the list (Managers only)
+        helper_approver_ids:
+          anyOf:
+          - items:
+              type: integer
+              maximum: 9223372036854775807
+              minimum: 1.0
+            type: array
+            maxItems: 10
+          - type: 'null'
+          title: Helper Approver Ids
+          description: Helping Approvers who can also review the posts; replaces the list (Managers only)
         channels:
           items:
             type: string
@@ -7265,7 +7626,36 @@ components:
             minimum: 1.0
           - type: 'null'
           title: Creator Id
-          description: 'Who drafts the posts: a Creator or Manager in the workspace (Managers only)'
+          description: 'The main Creator, who drafts the posts: a Creator or Manager in the workspace (Managers
+            only)'
+        approver_id:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1.0
+          title: Approver Id
+          description: 'The main Approver, who reviews the posts: an Approver or Manager in the workspace'
+        helper_creator_ids:
+          anyOf:
+          - items:
+              type: integer
+              maximum: 9223372036854775807
+              minimum: 1.0
+            type: array
+            maxItems: 10
+          - type: 'null'
+          title: Helper Creator Ids
+          description: Helping Creators who can also work on the posts; replaces the list (Managers only)
+        helper_approver_ids:
+          anyOf:
+          - items:
+              type: integer
+              maximum: 9223372036854775807
+              minimum: 1.0
+            type: array
+            maxItems: 10
+          - type: 'null'
+          title: Helper Approver Ids
+          description: Helping Approvers who can also review the posts; replaces the list (Managers only)
         channels:
           items:
             type: string
@@ -7305,6 +7695,7 @@ components:
       required:
       - title
       - brief
+      - approver_id
       - channels
       title: CampaignIn
     CampaignOut:
@@ -7320,10 +7711,30 @@ components:
           - type: integer
           - type: 'null'
           title: Owner Id
-          description: The Creator who drafts the campaign's posts
+          description: The main Creator, who drafts the campaign's posts
         owner_email:
           type: string
           title: Owner Email
+        approver_id:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Approver Id
+          description: The main Approver; none on older campaigns, whose posts go to the Managers
+        approver_email:
+          type: string
+          title: Approver Email
+        helpers:
+          items:
+            $ref: '#/components/schemas/HelperOut'
+          type: array
+          title: Helpers
+          description: Helping Creators and Approvers, added by a Manager
+        assigned:
+          type: boolean
+          title: Assigned
+          description: 'Whether you can open and work on it: you''re a Manager, or one of its Creators or Approvers.
+            Others see it in the list but can''t open it.'
         brand_kit_id:
           anyOf:
           - type: integer
@@ -7414,6 +7825,10 @@ components:
       - workspace_id
       - owner_id
       - owner_email
+      - approver_id
+      - approver_email
+      - helpers
+      - assigned
       - brand_kit_id
       - title
       - brief
@@ -7447,10 +7862,30 @@ components:
           - type: integer
           - type: 'null'
           title: Owner Id
-          description: The Creator who drafts the campaign's posts
+          description: The main Creator, who drafts the campaign's posts
         owner_email:
           type: string
           title: Owner Email
+        approver_id:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Approver Id
+          description: The main Approver; none on older campaigns, whose posts go to the Managers
+        approver_email:
+          type: string
+          title: Approver Email
+        helpers:
+          items:
+            $ref: '#/components/schemas/HelperOut'
+          type: array
+          title: Helpers
+          description: Helping Creators and Approvers, added by a Manager
+        assigned:
+          type: boolean
+          title: Assigned
+          description: 'Whether you can open and work on it: you''re a Manager, or one of its Creators or Approvers.
+            Others see it in the list but can''t open it.'
         brand_kit_id:
           anyOf:
           - type: integer
@@ -7497,6 +7932,10 @@ components:
       - workspace_id
       - owner_id
       - owner_email
+      - approver_id
+      - approver_email
+      - helpers
+      - assigned
       - brand_kit_id
       - title
       - brief
@@ -8033,6 +8472,40 @@ components:
       required:
       - name
       title: Font
+    FontFileOut:
+      properties:
+        id:
+          type: integer
+          title: Id
+        family:
+          type: string
+          title: Family
+        usage:
+          type: string
+          title: Usage
+        filename:
+          type: string
+          title: Filename
+        content_type:
+          type: string
+          title: Content Type
+        size_bytes:
+          type: integer
+          title: Size Bytes
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - id
+      - family
+      - usage
+      - filename
+      - content_type
+      - size_bytes
+      - created_at
+      title: FontFileOut
     HTTPValidationError:
       properties:
         detail:
@@ -8063,6 +8536,26 @@ components:
       - scheduler
       - publisher
       title: HealthOut
+    HelperOut:
+      properties:
+        id:
+          type: integer
+          title: Id
+        email:
+          type: string
+          title: Email
+        role:
+          type: string
+          enum:
+          - creator
+          - approver
+          title: Role
+      type: object
+      required:
+      - id
+      - email
+      - role
+      title: HelperOut
     ImageIn:
       properties:
         style:
@@ -8217,7 +8710,14 @@ components:
             maxLength: 500
           - type: 'null'
           title: Endpoint Url
-          description: Base URL of the external app or webhook
+          description: Server URL (Mastodon, Bluesky) or base URL of an external app
+        account_id:
+          anyOf:
+          - type: string
+            maxLength: 120
+          - type: 'null'
+          title: Account Id
+          description: LinkedIn organization id or Facebook Page id to post as
         api_key:
           anyOf:
           - type: string
@@ -8249,6 +8749,8 @@ components:
           - linkedin
           - instagram
           - facebook
+          - bluesky
+          - mastodon
           title: Platform
         name:
           type: string
@@ -8259,6 +8761,9 @@ components:
         endpoint_url:
           type: string
           title: Endpoint Url
+        account_id:
+          type: string
+          title: Account Id
         has_api_key:
           type: boolean
           title: Has Api Key
@@ -8268,6 +8773,19 @@ components:
         connected:
           type: boolean
           title: Connected
+        mode:
+          type: string
+          enum:
+          - live
+          - app
+          - simulator
+          title: Mode
+          description: 'live: posts to the real network; app: posts to the endpoint URL; simulator: recorded as
+            published without sending'
+        setup_needed:
+          type: string
+          title: Setup Needed
+          description: What to fill in before this network can post for real, or empty
         last_tested_at:
           anyOf:
           - type: string
@@ -8284,9 +8802,12 @@ components:
       - name
       - handle
       - endpoint_url
+      - account_id
       - has_api_key
       - api_key_hint
       - connected
+      - mode
+      - setup_needed
       - last_tested_at
       - last_error
       title: IntegrationOut
@@ -8303,6 +8824,8 @@ components:
           - linkedin
           - instagram
           - facebook
+          - bluesky
+          - mastodon
           title: Platform
         status_code:
           anyOf:
@@ -8791,18 +9314,6 @@ components:
           - type: integer
           - type: 'null'
           title: Current Version
-        options:
-          items:
-            type: string
-          type: array
-          title: Options
-          description: 'The generated options, the Creator''s scratch paper: only sent to someone who can edit the
-            post while it is a draft or sent back, otherwise empty'
-        selected_option:
-          anyOf:
-          - type: integer
-          - type: 'null'
-          title: Selected Option
         versions:
           items:
             $ref: '#/components/schemas/VersionOut'
@@ -8861,6 +9372,23 @@ components:
           type: array
           title: Images
           description: 'Every image made for the post, oldest first: only for someone who can still change it'
+        approvers:
+          items:
+            type: string
+          type: array
+          title: Approvers
+          description: The campaign's Approvers (main and helping); empty means its posts go to the Managers
+        can_decide:
+          type: boolean
+          title: Can Decide
+          description: Whether you can approve, send back or drop it right now
+          default: false
+        to_do:
+          type: boolean
+          title: To Do
+          description: 'Whether it waits on you: for an Approver, posts to review; for a Manager, sign-offs and
+            posts on campaigns with no other Approver; for a Creator, posts sent back on campaigns they''re on'
+          default: false
         submitted_at:
           anyOf:
           - type: string
@@ -8887,8 +9415,6 @@ components:
       - author
       - body
       - current_version
-      - options
-      - selected_option
       - versions
       - comments
       - history
@@ -8950,6 +9476,8 @@ components:
               - linkedin
               - instagram
               - facebook
+              - bluesky
+              - mastodon
             type: array
           - type: 'null'
           title: Platforms
@@ -9233,6 +9761,8 @@ components:
               - linkedin
               - instagram
               - facebook
+              - bluesky
+              - mastodon
             type: array
           - type: 'null'
           title: Platforms
@@ -9323,18 +9853,6 @@ components:
       - flags
       title: ScorecardOut
       description: 'The writer-critic loop''s verdict on one draft: the critic''s scores and the code checks.'
-    SelectIn:
-      properties:
-        option:
-          type: integer
-          maximum: 2.0
-          minimum: 0.0
-          title: Option
-          description: Which of the post's three options to use, counting from 0
-      type: object
-      required:
-      - option
-      title: SelectIn
     SettingsOut:
       properties:
         workspace:
@@ -9436,6 +9954,8 @@ components:
           - linkedin
           - instagram
           - facebook
+          - bluesky
+          - mastodon
           title: Platform
         message:
           type: string
@@ -9526,6 +10046,11 @@ components:
           - active
           - suspended
           title: Status
+        guide_seen:
+          type: boolean
+          title: Guide Seen
+          description: Whether they've taken or skipped the welcome guide; false on a first sign-in, so the app
+            greets them with it
         created_at:
           type: string
           format: date-time
@@ -9541,6 +10066,7 @@ components:
       - is_platform_admin
       - is_active
       - status
+      - guide_seen
       - created_at
       title: UserOut
     ValidationError:
@@ -9823,8 +10349,8 @@ tags:
   description: 'Post images: made by an AI image service, or drawn in the browser as a gradient or a template with
     your text, then kept per post (US7). Calls the image APIs in x-integrated-apis.'
 - name: generation
-  description: 'Writing posts: the core message, three options per channel, then select, edit, refine, regenerate,
-    apply a reviewer''s suggested edit, and send for review (US2, US4 to US8). Calls the GenAI APIs in x-integrated-apis.'
+  description: 'Writing posts: the core message, then one post per channel; then edit, refine, regenerate, apply
+    a reviewer''s suggested edit, and send for review (US2, US4 to US8). Calls the GenAI APIs in x-integrated-apis.'
 - name: calendar
   description: Scheduled and published posts; scheduling, moving and unscheduling approved ones; and the workspace's
     own dates (holidays, festivals, drops, team days).
@@ -9865,7 +10391,6 @@ x-user-stories:
     operations:
     - POST /api/v1/pieces/{piece_id}/ai-draft
     - POST /api/v1/campaigns/{campaign_id}/generate
-    - POST /api/v1/pieces/{piece_id}/select
   US3:
     story: As a Marketing Executive, I want the system to follow my brand guidelines, so that generated content
       remains consistent with the brand.
@@ -9881,6 +10406,9 @@ x-user-stories:
     - POST /api/v1/brand-kits/{kit_id}/logos
     - GET /api/v1/brand-kits/{kit_id}/logos/{logo_id}
     - DELETE /api/v1/brand-kits/{kit_id}/logos/{logo_id}
+    - POST /api/v1/brand-kits/{kit_id}/fonts
+    - GET /api/v1/brand-kits/{kit_id}/fonts/{font_id}
+    - DELETE /api/v1/brand-kits/{kit_id}/fonts/{font_id}
     - POST /api/v1/brand-kits/{kit_id}/check
     - GET /api/v1/campaigns/{campaign_id}/context
   US4:
@@ -9983,6 +10511,9 @@ x-user-stories:
     - POST /api/v1/brand-kits/{kit_id}/logos
     - GET /api/v1/brand-kits/{kit_id}/logos/{logo_id}
     - DELETE /api/v1/brand-kits/{kit_id}/logos/{logo_id}
+    - POST /api/v1/brand-kits/{kit_id}/fonts
+    - GET /api/v1/brand-kits/{kit_id}/fonts/{font_id}
+    - DELETE /api/v1/brand-kits/{kit_id}/fonts/{font_id}
     - POST /api/v1/brand-kits/{kit_id}/corrections
     - DELETE /api/v1/brand-kits/{kit_id}/corrections/{correction_id}
     - GET /api/v1/integrations
@@ -10006,6 +10537,7 @@ x-user-stories:
     - POST /api/v1/auth/refresh
     - POST /api/v1/auth/logout
     - GET /api/v1/auth/me
+    - POST /api/v1/auth/me/guide-seen
     - GET /api/v1/workspace
     - GET /api/v1/platform/overview
     - GET /api/v1/platform/users

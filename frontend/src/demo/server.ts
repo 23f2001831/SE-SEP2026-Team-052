@@ -6,10 +6,12 @@
  */
 import {
   type AuditEntry,
+  type BrandKit,
   type Campaign,
   type Channel,
   type DUser,
   type CalEvent,
+  type KitFile,
   type Piece,
   type PieceStatus,
   campaignOf,
@@ -104,17 +106,26 @@ const wsPieces = (u: DUser) => {
   const ids = new Set(wsCampaigns(u).map((c) => c.id));
   return db.pieces.filter((p) => ids.has(p.campaign_id));
 };
+/* Who is on a campaign, like core/deps.py: its main and helping Creators, its main and helping Approvers, and
+   every Manager. Everyone sees the list; only they open it (403 for anyone else). */
+const NOT_ASSIGNED = "You aren't assigned to this campaign; ask a Manager to add you";
+const creatorIds = (c: Campaign) => new Set([c.owner_id, ...c.helpers.filter((h) => h.role === "creator").map((h) => h.id)]);
+const approverIds = (c: Campaign) => new Set([...(c.approver_id ? [c.approver_id] : []), ...c.helpers.filter((h) => h.role === "approver").map((h) => h.id)]);
+const isAssigned = (u: DUser, c: Campaign) =>
+  u.role === "manager" || (u.role === "creator" ? creatorIds(c) : approverIds(c)).has(u.id);
 function findCampaign(u: DUser, id: string): Campaign {
   const c = db.campaigns.find((x) => x.id === id && x.workspace_id === u.workspace_id);
   if (!c) throw new HttpError(404, "Campaign not found");
+  if (!isAssigned(u, c)) throw new HttpError(403, NOT_ASSIGNED);
   return c;
 }
 function findPiece(u: DUser, id: string): Piece {
   const p = wsPieces(u).find((x) => x.id === id);
   if (!p) throw new HttpError(404, "Post not found");
+  if (!isAssigned(u, campaignOf(p))) throw new HttpError(403, NOT_ASSIGNED);
   return p;
 }
-const canEdit = (u: DUser, c: Campaign) => u.role === "manager" || (u.role === "creator" && c.owner_id === u.id);
+const canEdit = (u: DUser, c: Campaign) => u.role === "manager" || (u.role === "creator" && creatorIds(c).has(u.id));
 const EDITABLE: PieceStatus[] = ["draft", "changes_requested"]; // a dropped (rejected) post is final
 function editable(u: DUser, p: Piece) {
   if (!canEdit(u, campaignOf(p))) throw new HttpError(403, "Only the campaign's creator or a Manager can edit this post");
@@ -126,8 +137,11 @@ const postName = (p: Piece) => `${p.channel[0].toUpperCase()}${p.channel.slice(1
 const postLink = (p: Piece) => `/campaigns/${p.campaign_id}?post=${p.id}`;
 const authorIds = (p: Piece) => [userByEmail(author(p))?.id].filter((x): x is string => !!x);
 const inWorkspace = (wsId: string, role: string) => db.users.filter((x) => x.workspace_id === wsId && x.role === role && x.status === "active").map((x) => x.id);
-/** Who reviews posts: the Approvers, or the Managers when there are none (like services/notify.reviewers). */
-const reviewers = (wsId: string) => (inWorkspace(wsId, "approver").length ? inWorkspace(wsId, "approver") : inWorkspace(wsId, "manager"));
+/** Who reviews a campaign's posts: its active Approvers, or the Managers when it has none (like notify.reviewers). */
+function reviewers(c: Campaign) {
+  const mine = inWorkspace(c.workspace_id, "approver").filter((id) => approverIds(c).has(id));
+  return mine.length ? mine : inWorkspace(c.workspace_id, "manager");
+}
 const kitOf = (c: Campaign) => db.brandKits.find((k) => k.id === c.brand_kit_id);
 
 /* ---------- side effects ---------- */
@@ -155,9 +169,21 @@ function notify(userIds: string[], text: string, link: string, skip?: string) {
     db.notifications.unshift({ id: nextId("n"), user_id: id, text, link, read: false, at: iso(Date.now()) });
   }
 }
+/** A new version, like the API: only when the text really changed. Returns whether one was added. */
 function addVersion(u: DUser, p: Piece, body: string, note: string) {
+  if (body === current(p).body) return false;
   p.versions.push({ number: current(p).number + 1, body, note, created_by: u.email, created_at: iso(Date.now()) });
+  return true;
 }
+/** The stand-in writer's next wording for a post, so each AI run reads differently, as a real model's would. */
+const nextWording = (c: Campaign, p: Piece) => options(c, p.channel, kitOf(c), 1)[p.versions.length % 3];
+// Version labels, as in generation.py
+const AI_NOTE = "written by AI";
+const rewrittenNote = (instruction: string) =>
+  instruction ? `rewritten by AI: “${instruction.length > 50 ? instruction.slice(0, 49) + "…" : instruction}”` : AI_NOTE;
+const wasRegenerated = (p: Piece) =>
+  p.versions.filter((v) => v.note === AI_NOTE || v.note.startsWith("rewritten by AI")).length > 1 ||
+  p.versions.some((v) => v.note.startsWith("regenerated"));
 function useGeneration(u: DUser) {
   const w = ws(u);
   if (w.status === "suspended") throw new HttpError(403, "This workspace is suspended");
@@ -176,12 +202,29 @@ export const userOut = (u: DUser) => ({
   is_platform_admin: u.is_platform_admin,
   is_active: u.status === "active",
   status: u.status,
+  guide_seen: !!u.guide_seen_at,
   created_at: u.created_at,
 });
 const historyOut = (p: Piece) => p.history.map(({ action, status, reason, by, at, version }) => ({ action, status, reason, by, at, version }));
+// The review rules, as in review.py: who can decide a post, and whether it waits on you.
+const soleManager = (u: DUser) => u.role === "manager" && inWorkspace(u.workspace_id ?? "", "manager").join() === u.id;
+const otherApprovers = (c: Campaign, u: DUser) => [...approverIds(c)].filter((id) => id !== u.id).length;
+/** A team's only Manager may decide their own post once no one else can: after an Approver passed it, or with no other Approver. */
+const ownPostAllowed = (p: Piece, u: DUser) => soleManager(u) && (p.status === "awaiting_signoff" || !otherApprovers(campaignOf(p), u));
+const wrote = (p: Piece, u: DUser) => p.versions.some((v) => v.created_by.toLowerCase() === u.email.toLowerCase());
+function mayDecide(p: Piece, u: DUser) {
+  if (!["approver", "manager"].includes(u.role)) return false;
+  if (p.status !== "in_review" && !(p.status === "awaiting_signoff" && u.role === "manager")) return false;
+  return !wrote(p, u) || ownPostAllowed(p, u);
+}
+function onToDo(p: Piece, u: DUser) {
+  if (u.role === "creator") return p.status === "changes_requested" && creatorIds(campaignOf(p)).has(u.id);
+  if (!mayDecide(p, u)) return false;
+  return u.role === "approver" || p.status === "awaiting_signoff" || !otherApprovers(campaignOf(p), u);
+}
 const pieceOut = (p: Piece, u?: DUser) => {
   const c = campaignOf(p);
-  // The options are the Creator's scratch paper; the scorecard is the critic's verdict on the current version.
+  // The scorecard is the critic's verdict on the current version.
   const showOptions = !u || (canEdit(u, c) && EDITABLE.includes(p.status));
   const kept = p.ai_runs?.find((r) => r.version === current(p).number);
   return {
@@ -193,8 +236,6 @@ const pieceOut = (p: Piece, u?: DUser) => {
     author: author(p),
     body: current(p).body,
     current_version: current(p).number,
-    options: showOptions ? p.options : [],
-    selected_option: p.selected_option,
     versions: p.versions,
     comments: p.comments,
     history: historyOut(p),
@@ -204,6 +245,9 @@ const pieceOut = (p: Piece, u?: DUser) => {
     publish_targets: p.publish_targets ?? null,
     image: imageOut(p, (p.images ?? []).find((i) => i.id === p.current_image_id)),
     images: showOptions ? (p.images ?? []).map((i) => imageOut(p, i)) : [],
+    approvers: [...approverIds(c)].map((id) => db.users.find((x) => x.id === id)?.email).filter(Boolean).sort(),
+    can_decide: u ? mayDecide(p, u) : false,
+    to_do: u ? onToDo(p, u) : false,
     submitted_at: p.submitted_at ?? p.created_at,
     scheduled_at: p.scheduled_at,
     created_at: p.created_at,
@@ -237,11 +281,20 @@ const calendarOut = (u: DUser) => (p: Piece) => ({
   scheduled_at: p.scheduled_at,
   publish_targets: p.publish_targets ?? null,
   can_schedule: MOVABLE.includes(p.status) && u.role === "manager",
+  assigned: isAssigned(u, campaignOf(p)),
 });
-const campaignOut = (c: Campaign, u: DUser) => ({
+/** The list's view of a campaign: who is on it, and whether you are. */
+const summaryOfCampaign = (c: Campaign, u: DUser) => ({
   ...c,
   owner_email: userById(c.owner_id)?.email ?? "",
-  brand_kit: kitOf(c) ? { fonts: [], ...kitOf(c)! } : null,
+  approver_email: (c.approver_id && userById(c.approver_id)?.email) || "",
+  helpers: c.helpers.map((h) => ({ id: h.id, email: userById(h.id)?.email ?? "", role: h.role })),
+  assigned: isAssigned(u, c),
+});
+const campaignOut = (c: Campaign, u: DUser) => ({
+  ...summaryOfCampaign(c, u),
+  brand_kit: kitOf(c) ? kitRef(kitOf(c)!) : null,
+  logo_id: c.logo_id ?? null,
   can_edit: canEdit(u, c),
   pieces: db.pieces.filter((p) => p.campaign_id === c.id).map((p) => pieceOut(p, u)),
 });
@@ -261,25 +314,182 @@ route("POST", "/auth/register", ({ body }) => {
   db.workspaces.push(w);
   const u: DUser = { id: nextId("u"), email, name: email.split("@")[0], role: "manager", workspace_id: w.id, is_platform_admin: false, is_active: true, status: "active", created_at: iso(Date.now()) };
   db.users.push(u);
-  db.brandKits.push({ id: nextId("bk"), workspace_id: w.id, name: w.name, tone: "friendly and clear", hashtags: [], banned_words: [], palette: ["#16122B", "#C8F23A"], cta_style: "One clear imperative" });
+  db.brandKits.push({ id: nextId("bk"), workspace_id: w.id, name: w.name, tone: "friendly and clear", hashtags: [], banned_words: [], palette: ["#16122B", "#C8F23A"], cta_style: "One clear imperative",
+    glossary: [], fonts: [], logos: [], font_files: [], corrections: [], updated_at: iso(Date.now()) });
   return { access_token: `demo:${u.id}`, refresh_token: `demo:${u.id}`, token_type: "bearer", user: userOut(u) };
 });
 route("GET", "/auth/me", (ctx) => userOut(authed(ctx)));
+// Taking or skipping the welcome guide; the first date stays, like POST /auth/me/guide-seen.
+route("POST", "/auth/me/guide-seen", (ctx) => {
+  const u = authed(ctx);
+  u.guide_seen_at ??= iso(Date.now());
+  return userOut(u);
+});
 
 /* ================= campaigns & studio ================= */
 route("GET", "/campaigns", (ctx) => {
   const u = member(ctx);
-  return wsCampaigns(u).map((c) => ({ ...c, owner_email: userById(c.owner_id)?.email ?? "" }));
+  return wsCampaigns(u).map((c) => summaryOfCampaign(c, u));
 });
 route("GET", "/content", (ctx) => {
   const u = member(ctx);
   return wsPieces(u)
+    .filter((p) => isAssigned(u, campaignOf(p)))
     .filter((p) => (!ctx.query.campaign_id || p.campaign_id === ctx.query.campaign_id) && (!ctx.query.status || p.status === ctx.query.status))
     .map(summaryOut);
 });
+/* ---------- brand kits (like api/v1/brand_kits.py) ---------- */
+const fileOut = (f: KitFile) => ({ id: f.id, filename: f.filename, size_bytes: f.blob.size, created_at: f.created_at });
+const kitOut = (k: BrandKit) => ({
+  id: k.id, workspace_id: k.workspace_id, name: k.name, tone: k.tone, cta_style: k.cta_style, glossary: k.glossary,
+  banned_words: k.banned_words, hashtags: k.hashtags, palette: k.palette, fonts: k.fonts, corrections: k.corrections,
+  updated_at: k.updated_at,
+  logos: k.logos.map((l) => ({ ...fileOut(l), label: l.label, content_type: l.blob.type })),
+  font_files: k.font_files.map((f) => ({ ...fileOut(f), family: f.label, usage: "", content_type: f.blob.type })),
+});
+/** The kit as a campaign carries it (schemas/campaigns.BrandKitRef). */
+/** The kit's heading and body fonts: the ones marked for that use, else the first and second named (as the API). */
+function fontRoles(k: BrandKit) {
+  const names = k.fonts.length ? k.fonts.map((f) => f.name) : k.font_files.map((f) => f.label);
+  const heading = k.fonts.find((f) => f.usage === "headings")?.name || names[0] || "";
+  const body = k.fonts.find((f) => f.usage === "body")?.name || names[1] || heading;
+  return { heading_font: heading, body_font: body };
+}
+function kitRef(k: BrandKit) {
+  return {
+    id: k.id, name: k.name, tone: k.tone, cta_style: k.cta_style, hashtags: k.hashtags, banned_words: k.banned_words, palette: k.palette,
+    ...fontRoles(k),
+    fonts: [...new Set([...k.fonts.map((f) => f.name), ...k.font_files.map((f) => f.label)])],
+    font_files: k.font_files.map((f) => ({ family: f.label, url: `/brand-kits/${k.id}/fonts/${f.id}` })),
+    logos: k.logos.map((l) => ({ id: l.id, label: l.label })),
+  };
+}
+function findKit(u: DUser, id: string): BrandKit {
+  const k = db.brandKits.find((x) => x.id === id && x.workspace_id === u.workspace_id);
+  if (!k) throw new HttpError(404, "Brand kit not found");
+  return k;
+}
+function kitFields(k: BrandKit, b: Record<string, unknown>) {
+  if (b.name !== undefined && !String(b.name).trim()) throw new HttpError(422, "name: can't be blank");
+  const palette = b.palette as string[] | undefined;
+  if (palette && (palette.length > 8 || palette.some((c) => !/^#[0-9A-Fa-f]{6}$/.test(c)))) throw new HttpError(422, "palette: up to 8 colours as #RRGGBB");
+  const words = (v: unknown) => [...new Map((v as string[]).map((w) => [w.trim().toLowerCase(), w.trim()])).values()].filter(Boolean);
+  if (b.name !== undefined) k.name = String(b.name).trim();
+  for (const f of ["tone", "cta_style"] as const) if (b[f] !== undefined) k[f] = String(b[f]);
+  for (const f of ["glossary", "banned_words"] as const) if (b[f] !== undefined) k[f] = words(b[f]);
+  if (b.hashtags !== undefined) k.hashtags = words((b.hashtags as string[]).map((t) => "#" + t.trim().replace(/^#/, ""))).filter((t) => t.length > 1);
+  if (palette) k.palette = palette;
+  if (b.fonts !== undefined) k.fonts = b.fonts as BrandKit["fonts"];
+  k.updated_at = new Date().toISOString();
+}
+/** A logo or font upload: the file from the form, checked like the API (type from its first bytes, 2 MB). */
+async function kitUpload(ctx: Ctx, kinds: Record<string, string[]>, what: string) {
+  const form = ctx.body as FormData;
+  const file = form.get?.("file");
+  if (!(file instanceof Blob)) throw new HttpError(422, "file: send a file");
+  if (file.size > 2 * 1024 * 1024) throw new HttpError(413, `${what} can be at most 2048 KB`);
+  const text = String.fromCharCode(...new Uint8Array(await file.slice(0, 1024).arrayBuffer())); // one character per byte
+  const type = Object.entries(kinds).find(([, sigs]) => sigs.some((s) => (s === "<svg" ? text.toLowerCase().includes(s) : text.startsWith(s))))?.[0];
+  if (!type) throw new HttpError(415, `Upload a ${Object.keys(kinds).map((k) => k.split("/")[1].replace("+xml", "").toUpperCase()).join(", ")} file`);
+  return { form, blob: new Blob([file], { type }), name: file instanceof File ? file.name : "file" };
+}
+const LOGO_TYPES = { "image/png": ["\x89PNG"], "image/jpeg": ["\xff\xd8\xff"], "image/webp": ["RIFF"], "image/svg+xml": ["<svg"] };
+const FONT_TYPES = { "font/ttf": ["\x00\x01\x00\x00", "true"], "font/otf": ["OTTO"], "font/woff": ["wOFF"], "font/woff2": ["wOF2"] };
+
 route("GET", "/brand-kits", (ctx) => {
   const u = member(ctx);
-  return db.brandKits.filter((k) => k.workspace_id === u.workspace_id);
+  return db.brandKits.filter((k) => k.workspace_id === u.workspace_id).map(kitOut);
+});
+route("POST", "/brand-kits", (ctx) => {
+  const u = roles(ctx, "manager");
+  const k: BrandKit = {
+    id: nextId("bk"), workspace_id: u.workspace_id!, name: "", tone: "", cta_style: "", glossary: [], banned_words: [], hashtags: [],
+    palette: [], fonts: [], logos: [], font_files: [], corrections: [], updated_at: new Date().toISOString(),
+  };
+  if (!String(ctx.body.name ?? "").trim()) throw new HttpError(422, "name: can't be blank");
+  kitFields(k, ctx.body);
+  db.brandKits.push(k);
+  audit(u, "created brand kit", null, { target: k.name });
+  return kitOut(k);
+});
+route("GET", "/brand-kits/:id", (ctx) => kitOut(findKit(member(ctx), ctx.params.id)));
+route("PATCH", "/brand-kits/:id", (ctx) => {
+  const u = roles(ctx, "manager");
+  const k = findKit(u, ctx.params.id);
+  kitFields(k, ctx.body);
+  audit(u, "updated brand kit", null, { target: k.name });
+  return kitOut(k);
+});
+route("DELETE", "/brand-kits/:id", (ctx) => {
+  const u = roles(ctx, "manager");
+  const k = findKit(u, ctx.params.id);
+  if (db.brandKits.filter((x) => x.workspace_id === u.workspace_id).length === 1) throw new HttpError(409, "A workspace needs at least one brand kit");
+  db.brandKits = db.brandKits.filter((x) => x !== k);
+  for (const c of db.campaigns) if (c.brand_kit_id === k.id) Object.assign(c, { brand_kit_id: null, logo_id: null });
+  audit(u, "deleted brand kit", null, { target: k.name });
+  return null;
+});
+route("POST", "/brand-kits/:id/logos", async (ctx) => {
+  const u = roles(ctx, "manager");
+  const k = findKit(u, ctx.params.id);
+  if (k.logos.length >= 10) throw new HttpError(409, "A brand kit holds at most 10 logos; delete one first");
+  const { form, blob, name } = await kitUpload(ctx, LOGO_TYPES, "Logos");
+  const label = String(form.get("label") ?? "Primary").trim();
+  if (!label) throw new HttpError(422, "Give the logo a label");
+  const logo: KitFile = { id: nextId("lg"), label, filename: name, blob, created_at: new Date().toISOString() };
+  k.logos.push(logo);
+  audit(u, "uploaded logo", null, { target: `${k.name}: ${label}` });
+  return kitOut(k).logos[k.logos.length - 1];
+});
+route("GET", "/brand-kits/:id/logos/:lid", (ctx) => {
+  const l = findKit(member(ctx), ctx.params.id).logos.find((x) => x.id === ctx.params.lid);
+  if (!l) throw new HttpError(404, "Logo not found");
+  return l.blob;
+});
+route("DELETE", "/brand-kits/:id/logos/:lid", (ctx) => {
+  const u = roles(ctx, "manager");
+  const k = findKit(u, ctx.params.id);
+  if (!k.logos.some((x) => x.id === ctx.params.lid)) throw new HttpError(404, "Logo not found");
+  k.logos = k.logos.filter((x) => x.id !== ctx.params.lid);
+  for (const c of db.campaigns) if (c.logo_id === ctx.params.lid) c.logo_id = null;
+  return null;
+});
+route("POST", "/brand-kits/:id/fonts", async (ctx) => {
+  const u = roles(ctx, "manager");
+  const k = findKit(u, ctx.params.id);
+  const family = String((ctx.body as FormData).get?.("family") ?? "").replace(/\s+/g, " ").trim();
+  if (!family) throw new HttpError(422, "Give the font a name");
+  if (k.font_files.length >= 6) throw new HttpError(409, "A brand kit holds at most 6 font files; delete one first");
+  const { blob, name } = await kitUpload(ctx, FONT_TYPES, "Font files");
+  k.font_files.push({ id: nextId("ff"), label: family, filename: name, blob, created_at: new Date().toISOString() });
+  audit(u, "uploaded font", null, { target: `${k.name}: ${family}` });
+  return kitOut(k).font_files[k.font_files.length - 1];
+});
+route("GET", "/brand-kits/:id/fonts/:fid", (ctx) => {
+  const f = findKit(member(ctx), ctx.params.id).font_files.find((x) => x.id === ctx.params.fid);
+  if (!f) throw new HttpError(404, "Font not found");
+  return f.blob;
+});
+route("DELETE", "/brand-kits/:id/fonts/:fid", (ctx) => {
+  const k = findKit(roles(ctx, "manager"), ctx.params.id);
+  if (!k.font_files.some((x) => x.id === ctx.params.fid)) throw new HttpError(404, "Font not found");
+  k.font_files = k.font_files.filter((x) => x.id !== ctx.params.fid);
+  return null;
+});
+route("POST", "/brand-kits/:id/corrections", (ctx) => {
+  const u = roles(ctx, "manager");
+  const k = findKit(u, ctx.params.id);
+  const text = String(ctx.body.text ?? "").replace(/\s+/g, " ").trim();
+  if (text.length < 3) throw new HttpError(422, "text: at least 3 characters");
+  if (k.corrections.some((c) => c.text.toLowerCase() === text.toLowerCase())) throw new HttpError(409, "That correction is already saved");
+  k.corrections.push({ id: nextId("bc"), text, created_by: u.email, created_at: new Date().toISOString() });
+  return kitOut(k);
+});
+route("DELETE", "/brand-kits/:id/corrections/:cid", (ctx) => {
+  const k = findKit(roles(ctx, "manager"), ctx.params.id);
+  if (!k.corrections.some((c) => c.id === ctx.params.cid)) throw new HttpError(404, "Correction not found");
+  k.corrections = k.corrections.filter((c) => c.id !== ctx.params.cid);
+  return kitOut(k);
 });
 /** A campaign is drafted by a Creator or Manager of the workspace (creator_id). */
 function checkDrafter(u: DUser, id: string) {
@@ -293,15 +503,12 @@ function addTemplateDrafts(u: DUser, c: Campaign) {
   const by = userById(c.owner_id)?.email ?? u.email;
   for (const ch of c.channels) {
     if (db.pieces.some((p) => p.campaign_id === c.id && p.channel === ch && p.status !== "rejected")) continue;
-    const opts = options(c, ch, kitOf(c), 0);
     db.pieces.push({
       id: nextId("p"),
       campaign_id: c.id,
       channel: ch,
       status: "draft",
-      options: opts,
-      selected_option: 0,
-      versions: [{ number: 1, body: opts[0], note: "template", created_by: by, created_at: iso(Date.now()) }],
+      versions: [{ number: 1, body: options(c, ch, kitOf(c), 0)[0], note: "template", created_by: by, created_at: iso(Date.now()) }],
       comments: [],
       history: [],
       submitted_at: null,
@@ -310,14 +517,31 @@ function addTemplateDrafts(u: DUser, c: Campaign) {
     });
   }
 }
-function tellCreator(u: DUser, c: Campaign) {
-  if (c.owner_id !== u.id) notify([c.owner_id], `${u.email} assigned you the campaign ${c.title}`, `/campaigns/${c.id}`);
+/** The main Approver: an Approver or Manager of the workspace (approver_id). */
+function checkApprover(u: DUser, id: unknown) {
+  const a = id ? userById(String(id)) : undefined;
+  if (!a || a.workspace_id !== u.workspace_id || !["approver", "manager"].includes(a.role))
+    throw new HttpError(422, "approver_id: pick an Approver or Manager in your workspace");
+}
+/** Replace the helping Creators or Approvers, after checking each holds that role here. */
+function setHelpers(u: DUser, c: Campaign, role: "creator" | "approver", ids: unknown) {
+  const wanted = [...new Set((ids as unknown[]).map(String))];
+  if (wanted.some((id) => { const x = userById(id); return !x || x.workspace_id !== u.workspace_id || x.role !== role; }))
+    throw new HttpError(422, `helper_${role}_ids: pick ${role === "creator" ? "Creators" : "Approvers"} in your workspace`);
+  c.helpers = [...c.helpers.filter((h) => h.role !== role), ...wanted.map((id) => ({ id, role }))];
+}
+/** Tell everyone newly assigned: Creators that they work on it, Approvers that they review it. */
+function tellAssigned(u: DUser, c: Campaign, before: [Set<string>, Set<string>] = [new Set(), new Set()]) {
+  const link = `/campaigns/${c.id}`;
+  notify([...creatorIds(c)].filter((id) => !before[0].has(id)), `${u.email} assigned you the campaign ${c.title}`, link, u.id);
+  notify([...approverIds(c)].filter((id) => !before[1].has(id)), `${u.email} made you an Approver on the campaign ${c.title}`, link, u.id);
 }
 route("POST", "/campaigns", (ctx) => {
   const u = roles(ctx, "manager");
   const b = ctx.body;
   const ownerId = b.creator_id ? String(b.creator_id) : u.id;
   checkDrafter(u, ownerId);
+  checkApprover(u, b.approver_id);
   const title = String(b.title || "").trim();
   const channels = (Array.isArray(b.channels) ? b.channels : []) as Channel[];
   if (title.length < 3) throw new HttpError(422, "Give the campaign a title (at least 3 characters)");
@@ -327,6 +551,8 @@ route("POST", "/campaigns", (ctx) => {
     id: nextId("c"),
     workspace_id: u.workspace_id!,
     owner_id: ownerId,
+    approver_id: String(b.approver_id),
+    helpers: [],
     brand_kit_id: b.brand_kit_id || null,
     title,
     brief: String(b.brief).trim(),
@@ -344,7 +570,7 @@ route("POST", "/campaigns", (ctx) => {
   db.campaigns.unshift(c);
   addTemplateDrafts(u, c);
   audit(u, "created campaign", null, { campaign_id: c.id, target: c.title });
-  tellCreator(u, c);
+  tellAssigned(u, c);
   return campaignOut(c, u);
 });
 route("GET", "/campaigns/:id", (ctx) => {
@@ -359,18 +585,29 @@ route("PATCH", "/campaigns/:id", (ctx) => {
   const b = ctx.body;
   if (b.title !== undefined && String(b.title).trim().length < 3) throw new HttpError(422, "Give the campaign a title of at least 3 characters");
   if (b.channels !== undefined && !b.channels.length) throw new HttpError(422, "Pick at least one channel");
-  if ((b.notes !== undefined || b.creator_id !== undefined) && u.role !== "manager")
-    throw new HttpError(403, "Only a Manager can change the notes or who drafts the campaign");
   if (b.creator_id !== undefined) checkDrafter(u, String(b.creator_id));
-  for (const k of ["title", "brief", "objectives", "audience", "offer", "cta", "notes"] as const) if (b[k] !== undefined) c[k] = String(b[k] ?? "").trim();
+  if (b.approver_id !== undefined) checkApprover(u, b.approver_id);
+  const before: [Set<string>, Set<string>] = [creatorIds(c), approverIds(c)];
+  for (const k of ["title", "brief", "objectives", "audience", "offer", "cta", "notes"] as const) {
+    if (b[k] === undefined) continue;
+    const value = String(b[k] ?? "").trim();
+    if (value !== c[k]) c.core_message = null; // the brief changed, so the next generate writes a new core message
+    c[k] = value;
+  }
+  if (b.logo_id !== undefined) {
+    if (b.logo_id !== null && !kitOf(c)?.logos.some((l) => l.id === String(b.logo_id))) throw new HttpError(422, "logo_id: pick a logo from the campaign's brand kit");
+    c.logo_id = b.logo_id === null ? null : String(b.logo_id);
+  }
   if (b.channels !== undefined) {
     c.channels = b.channels as Channel[];
     addTemplateDrafts(u, c); // a channel just added gets its template draft
   }
-  if (b.creator_id !== undefined && String(b.creator_id) !== c.owner_id) {
-    c.owner_id = String(b.creator_id);
-    tellCreator(u, c);
-  }
+  if (b.creator_id !== undefined) c.owner_id = String(b.creator_id);
+  if (b.approver_id !== undefined) c.approver_id = String(b.approver_id);
+  if (b.helper_creator_ids !== undefined) setHelpers(u, c, "creator", b.helper_creator_ids);
+  if (b.helper_approver_ids !== undefined) setHelpers(u, c, "approver", b.helper_approver_ids);
+  c.helpers = c.helpers.filter((h) => h.id !== c.owner_id && h.id !== c.approver_id); // the main two aren't helpers too
+  tellAssigned(u, c, before);
   audit(u, "edited campaign", null, { campaign_id: c.id, target: c.title });
   return campaignOut(c, u);
 });
@@ -391,25 +628,28 @@ route("POST", "/campaigns/:id/generate", (ctx) => {
   const u = member(ctx);
   const c = findCampaign(u, ctx.params.id);
   if (!canEdit(u, c)) throw new HttpError(403, "Only the campaign's creator or a Manager can generate drafts");
-  useGeneration(u);
-  c.core_message = coreMessage(c);
+  // Like the API: the core message once (until the brief changes), then one post per channel, one call each.
+  if (!c.core_message) {
+    useGeneration(u);
+    c.core_message = coreMessage(c);
+  }
   for (const ch of c.channels) {
     const existing = db.pieces.find((p) => p.campaign_id === c.id && p.channel === ch && EDITABLE.includes(p.status));
-    const opts = options(c, ch, kitOf(c), existing ? 1 : 0);
     if (existing) {
-      existing.options = opts;
-      existing.selected_option = 0;
-      addVersion(u, existing, opts[0], current(existing).note === "template" ? "option 1" : "regenerated");
+      useGeneration(u);
+      addVersion(u, existing, nextWording(c, existing), AI_NOTE);
     } else if (!db.pieces.some((p) => p.campaign_id === c.id && p.channel === ch && p.status !== "rejected")) {
-      // A new post for a new channel, or for one whose post was dropped (like the API).
+      // A new post for a new channel, or for one whose post was dropped: a template, then the AI's post.
+      useGeneration(u);
       const p: Piece = {
         id: nextId("p"),
         campaign_id: c.id,
         channel: ch,
         status: "draft",
-        options: opts,
-        selected_option: 0,
-        versions: [{ number: 1, body: opts[0], note: "option 1", created_by: u.email, created_at: iso(Date.now()) }],
+        versions: [
+          { number: 1, body: options(c, ch, kitOf(c), 0)[2], note: "template", created_by: u.email, created_at: iso(Date.now()) },
+          { number: 2, body: options(c, ch, kitOf(c), 1)[0], note: AI_NOTE, created_by: u.email, created_at: iso(Date.now()) },
+        ],
         comments: [],
         history: [],
         submitted_at: null,
@@ -441,6 +681,7 @@ route("POST", "/campaigns/:id/pins", (ctx) => {
   if (text.length < 3) throw new HttpError(422, "A pinned fact needs at least 3 characters");
   if (c.pinned.includes(text)) throw new HttpError(409, "That fact is already pinned");
   c.pinned.push(text);
+  c.core_message = null;
   return { pinned: c.pinned };
 });
 route("DELETE", "/campaigns/:id/pins/:position", (ctx) => {
@@ -453,16 +694,6 @@ route("DELETE", "/campaigns/:id/pins/:position", (ctx) => {
   return { pinned: c.pinned };
 });
 
-route("POST", "/pieces/:id/select", (ctx) => {
-  const u = member(ctx);
-  const p = findPiece(u, ctx.params.id);
-  editable(u, p);
-  const i = Number(ctx.body.option);
-  if (!(i >= 0 && i < p.options.length)) throw new HttpError(422, "Unknown option");
-  p.selected_option = i;
-  addVersion(u, p, p.options[i], `option ${i + 1}`);
-  return pieceOut(p, u);
-});
 route("POST", "/pieces/:id/edit", (ctx) => {
   const u = member(ctx);
   const p = findPiece(u, ctx.params.id);
@@ -479,7 +710,7 @@ route("POST", "/pieces/:id/refine", (ctx) => {
   editable(u, p);
   useGeneration(u);
   const kind = ctx.body.kind as Refinement;
-  addVersion(u, p, refine(current(p).body, kind), kind === "formal" ? "more formal" : kind === "stat" ? "added a stat" : kind);
+  addVersion(u, p, refine(current(p).body, kind), `refined: ${kind === "formal" ? "more formal" : kind === "stat" ? "added a stat" : kind}`);
   return pieceOut(p, u);
 });
 route("POST", "/pieces/:id/regenerate", (ctx) => {
@@ -490,9 +721,7 @@ route("POST", "/pieces/:id/regenerate", (ctx) => {
   const c = campaignOf(p);
   const feedback = String(ctx.body.feedback || "").trim();
   if (feedback && !c.pinned.includes(feedback)) c.pinned.push(feedback);
-  p.options = options(c, p.channel, kitOf(c), p.versions.length);
-  p.selected_option = 0;
-  addVersion(u, p, p.options[0], feedback ? "regenerated with feedback" : "regenerated");
+  addVersion(u, p, (feedback ? `${feedback.replace(/[.!]*$/, ".")}\n\n` : "") + nextWording(c, p), rewrittenNote(feedback));
   return pieceOut(p, u);
 });
 // Draft with AI: the writer-critic loop (like POST /pieces/{id}/ai-draft), scripted in demo mode.
@@ -504,12 +733,12 @@ route("POST", "/pieces/:id/ai-draft", (ctx) => {
   const feedback = String(ctx.body.feedback || "").trim();
   const number = (p.ai_runs?.[0]?.run ?? 0) + 1;
   const rounds = aiRounds(c, p.channel, kitOf(c), feedback, number);
-  rounds.forEach(() => {
+  rounds.forEach((r) => {
     useGeneration(u); // the writer
-    useGeneration(u); // the critic
+    if (r.critic.scores) useGeneration(u); // the critic, only when the code checks passed (like the API)
   });
   const kept = rounds.find((r) => r.critic.passed) ?? rounds[rounds.length - 1];
-  addVersion(u, p, kept.writer.text, `AI draft, round ${kept.round}${kept.critic.passed ? ", passed" : ""}`);
+  addVersion(u, p, kept.writer.text, rewrittenNote(feedback));
   const run = {
     run: number,
     feedback,
@@ -645,7 +874,7 @@ route("POST", "/pieces/:id/submit", (ctx) => {
   audit(u, "sent for review", p, { from_status: from });
   const ws = campaignOf(p).workspace_id;
   if (toManager) notify(inWorkspace(ws, "manager"), `${u.email} revised the ${postName(p)} you sent back. It's ready for your sign-off`, `/review?post=${p.id}`, u.id);
-  else notify(reviewers(ws), `${u.email} sent the ${postName(p)} for review`, `/review?post=${p.id}`, u.id);
+  else notify(reviewers(campaignOf(p)), `${u.email} sent the ${postName(p)} for review`, `/review?post=${p.id}`, u.id);
   return pieceOut(p, u);
 });
 
@@ -668,7 +897,7 @@ route("POST", "/pieces/:id/suggestions/:cid/apply", (ctx) => {
 /* ================= review ================= */
 // Like the API: a dropped post (rejected) is on a Manager's board only.
 const REVIEWABLE = ["in_review", "awaiting_signoff", "changes_requested", "approved", "rejected"];
-const boardFor = (role: string) => (role === "manager" ? REVIEWABLE : REVIEWABLE.filter((s) => s !== "rejected"));
+const boardFor = (role: string) => (role === "approver" ? REVIEWABLE.filter((s) => s !== "rejected") : REVIEWABLE);
 const SUGGESTABLE: PieceStatus[] = ["draft", "in_review", "awaiting_signoff", "changes_requested"];
 function checkSuggestion(p: Piece, suggestion: string) {
   if (!SUGGESTABLE.includes(p.status)) throw new HttpError(409, `This post is ${p.status.replace("_", " ")}, so edits can't be suggested`);
@@ -677,6 +906,7 @@ function checkSuggestion(p: Piece, suggestion: string) {
 route("GET", "/review/posts", (ctx) => {
   const u = member(ctx);
   return wsPieces(u)
+    .filter((p) => isAssigned(u, campaignOf(p)))
     .filter((p) => boardFor(u.role).includes(p.status) && (!ctx.query.status || p.status === ctx.query.status))
     .sort((a, b) => (b.submitted_at ?? "").localeCompare(a.submitted_at ?? ""))
     .map((p) => pieceOut(p, u));
@@ -699,7 +929,7 @@ route("POST", "/review/posts/:id/decision", (ctx) => {
   if (p.status === "awaiting_signoff" && u.role !== "manager") throw new HttpError(403, "This post is approved and waiting for a Manager's sign-off");
   if (p.status !== "in_review" && p.status !== "awaiting_signoff")
     throw new HttpError(409, `Only posts in review or awaiting sign-off can be decided (status=${p.status})`);
-  if (p.versions.some((v) => v.created_by.toLowerCase() === u.email.toLowerCase())) throw new HttpError(403, "You cannot review a post you wrote");
+  if (wrote(p, u) && !ownPostAllowed(p, u)) throw new HttpError(403, "You cannot review a post you wrote");
   const signsOff = action === "approve" && u.role === "manager";
   const status = action === "approve" ? (signsOff ? "approved" : "awaiting_signoff") : VERDICT[action];
   const verb = action === "approve" ? (signsOff ? "signed off" : "approved") : action === "reject" ? "rejected" : "requested changes on";
@@ -925,40 +1155,85 @@ route("POST", "/pieces/:id/image/background", () => {
   throw new HttpError(503, "AI backgrounds require the live API with Cloudflare Workers AI.");
 });
 
-const demoIntegrations: Record<string, { id: number; platform: IntegrationPlatform; name: string; handle: string; endpoint_url: string; has_api_key: boolean; api_key_hint: string; connected: boolean; last_tested_at: string | null; last_error: string }> = {
-  instavibe: { id: 1, platform: "instavibe", name: "Instavibe", handle: "@alex.mercer", endpoint_url: "http://localhost:3000", has_api_key: true, api_key_hint: "••••-key", connected: true, last_tested_at: null, last_error: "" },
-  instagram: { id: 2, platform: "instagram", name: "Instagram", handle: "@vibe.studio", endpoint_url: "", has_api_key: false, api_key_hint: "", connected: true, last_tested_at: null, last_error: "" },
-  linkedin: { id: 3, platform: "linkedin", name: "LinkedIn Page", handle: "@vibestudio", endpoint_url: "", has_api_key: false, api_key_hint: "", connected: true, last_tested_at: null, last_error: "" },
-  facebook: { id: 4, platform: "facebook", name: "Facebook Page", handle: "Vibe Studio", endpoint_url: "", has_api_key: false, api_key_hint: "", connected: false, last_tested_at: null, last_error: "" },
-  blog: { id: 5, platform: "blog", name: "Company Blog", handle: "blog.vibestudio", endpoint_url: "", has_api_key: false, api_key_hint: "", connected: false, last_tested_at: null, last_error: "" },
+// Like the API (app.services.social): these five post for real once their login is saved. Demo mode never
+// calls a network, so it only checks that the login is complete.
+const LIVE_NETWORKS: Record<string, { name: string; needs: [keyof DemoIntegration, string][] }> = {
+  bluesky: { name: "Bluesky", needs: [["handle", "the account handle"], ["api_key", "an app password"]] },
+  mastodon: { name: "Mastodon", needs: [["endpoint_url", "the server URL"], ["api_key", "an access token"]] },
+  linkedin: { name: "LinkedIn", needs: [["account_id", "the organization id"], ["api_key", "an access token"]] },
+  facebook: { name: "Facebook", needs: [["account_id", "the Page id"], ["api_key", "a Page access token"]] },
+  instagram: { name: "Instagram", needs: [["account_id", "the Instagram account id"], ["api_key", "an access token"]] },
+};
+interface DemoIntegration {
+  id: number; platform: IntegrationPlatform; name: string; handle: string; endpoint_url: string; account_id: string;
+  api_key: string; connected: boolean; last_tested_at: string | null; last_error: string;
+}
+const demoIntegrations: Record<string, DemoIntegration> = {
+  instavibe: { id: 1, platform: "instavibe", name: "Instavibe", handle: "@alex.mercer", endpoint_url: "http://localhost:3000", account_id: "", api_key: "vibe-ig-dev-key", connected: true, last_tested_at: null, last_error: "" },
+  instagram: { id: 2, platform: "instagram", name: "Instagram", handle: "@vibe.studio", endpoint_url: "", account_id: "", api_key: "", connected: true, last_tested_at: null, last_error: "" },
+  linkedin: { id: 3, platform: "linkedin", name: "LinkedIn Page", handle: "@vibestudio", endpoint_url: "", account_id: "", api_key: "", connected: true, last_tested_at: null, last_error: "" },
+  facebook: { id: 4, platform: "facebook", name: "Facebook Page", handle: "Vibe Studio", endpoint_url: "", account_id: "", api_key: "", connected: false, last_tested_at: null, last_error: "" },
+  blog: { id: 5, platform: "blog", name: "Company Blog", handle: "blog.vibestudio", endpoint_url: "", account_id: "", api_key: "", connected: false, last_tested_at: null, last_error: "" },
+  bluesky: { id: 6, platform: "bluesky", name: "Bluesky", handle: "", endpoint_url: "", account_id: "", api_key: "", connected: false, last_tested_at: null, last_error: "" },
+  mastodon: { id: 7, platform: "mastodon", name: "Mastodon", handle: "", endpoint_url: "", account_id: "", api_key: "", connected: false, last_tested_at: null, last_error: "" },
+};
+const setupNeeded = (i: DemoIntegration) => {
+  const gaps = (LIVE_NETWORKS[i.platform]?.needs ?? []).filter(([field]) => !String(i[field]).trim()).map(([, label]) => label);
+  return gaps.length ? `Add ${gaps.join(" and ")}` : "";
+};
+const integrationOut = (i: DemoIntegration) => {
+  const { api_key, ...rest } = i;
+  const live = Boolean(LIVE_NETWORKS[i.platform]) && Boolean(api_key);
+  return {
+    ...rest,
+    has_api_key: Boolean(api_key),
+    api_key_hint: api_key ? `••••${api_key.slice(-4)}` : "",
+    mode: live ? "live" : i.endpoint_url && !LIVE_NETWORKS[i.platform] ? "app" : "simulator",
+    setup_needed: setupNeeded(i),
+  };
+};
+const integrationFor = (platform: string) => {
+  const item = demoIntegrations[platform];
+  if (!item) throw new HttpError(404, "Integration not found");
+  return item;
 };
 route("GET", "/integrations", (ctx) => {
   member(ctx);
-  return Object.values(demoIntegrations);
+  return Object.values(demoIntegrations).map(integrationOut);
 });
 route("PUT", "/integrations/:platform", (ctx) => {
   roles(ctx, "manager");
-  const item = demoIntegrations[ctx.params.platform];
-  if (!item) throw new HttpError(404, "Integration not found");
-  if (ctx.body.name !== undefined) item.name = String(ctx.body.name);
-  if (ctx.body.handle !== undefined) item.handle = String(ctx.body.handle);
-  if (ctx.body.endpoint_url !== undefined) item.endpoint_url = String(ctx.body.endpoint_url);
+  const item = integrationFor(ctx.params.platform);
+  for (const field of ["name", "handle", "endpoint_url", "account_id"] as const)
+    if (ctx.body[field] !== undefined) item[field] = String(ctx.body[field]).trim();
+  if (ctx.body.clear_api_key) item.api_key = "";
+  else if (String(ctx.body.api_key ?? "").trim()) item.api_key = String(ctx.body.api_key).trim();
   if (ctx.body.connected !== undefined) item.connected = Boolean(ctx.body.connected);
-  return item;
+  item.last_error = "";
+  return integrationOut(item);
 });
 route("POST", "/integrations/:platform/test", (ctx) => {
   roles(ctx, "manager");
-  const item = demoIntegrations[ctx.params.platform];
-  if (!item) throw new HttpError(404, "Integration not found");
+  const item = integrationFor(ctx.params.platform);
   item.last_tested_at = iso(Date.now());
-  return { ok: true, platform: item.platform, status_code: 200, message: "Demo integration connection OK", integration: item };
+  const network = LIVE_NETWORKS[item.platform];
+  if (network) {
+    const gap = setupNeeded(item);
+    if (gap) {
+      item.last_error = `${gap}; until then ${network.name} posts go to the simulator.`;
+      return { ok: false, platform: item.platform, status_code: null, message: item.last_error, integration: integrationOut(item) };
+    }
+    item.connected = true;
+    const message = `Demo mode doesn't call ${network.name}; with the real API this signs in to check the login.`;
+    return { ok: true, platform: item.platform, status_code: null, message, integration: integrationOut(item) };
+  }
+  return { ok: true, platform: item.platform, status_code: 200, message: "Demo integration connection OK", integration: integrationOut(item) };
 });
 route("POST", "/integrations/:platform/test-post", (ctx) => {
   roles(ctx, "manager");
-  const item = demoIntegrations[ctx.params.platform];
-  if (!item) throw new HttpError(404, "Integration not found");
+  const item = integrationFor(ctx.params.platform);
   if (!item.connected) throw new HttpError(409, `Connect ${item.platform} before sending a test post`);
-  return { ok: true, platform: item.platform, message: `Demo test post sent to ${item.handle || item.name}`, url: null, post_id: "demo-1" };
+  return { ok: true, platform: item.platform, message: `Demo test post recorded for ${item.handle || item.name} (nothing is sent in demo mode)`, url: null, post_id: "demo-1" };
 });
 
 /** The scheduler: like the API's, it publishes each post whose time has come and tells its Creator. */
@@ -1016,7 +1291,7 @@ route("GET", "/insights/overview", (ctx) => {
       approval_rate: decisions.length ? approvals.length / decisions.length : 0,
       first_pass_rate: decided ? firstPass / decided : 0,
       avg_hours_to_approval: hours.length ? Math.round((hours.reduce((a, b) => a + b, 0) / hours.length) * 10) / 10 : 0,
-      regeneration_rate: scope.length ? scope.filter((p) => p.versions.some((v) => v.note.startsWith("regenerated"))).length / scope.length : 0,
+      regeneration_rate: scope.length ? scope.filter((p) => wasRegenerated(p)).length / scope.length : 0,
       published: daily.reduce((a, b) => a + b, 0),
     },
     by_status: count((p) => p.status),
@@ -1155,7 +1430,7 @@ route("GET", "/platform/overview", (ctx) => {
     users: { total: db.users.length, suspended: db.users.filter((u) => u.status === "suspended").length },
     content_by_channel: Object.entries(byChannel).map(([key, count]) => ({ key, count })),
     first_pass_approval_rate: decided.length ? decided.filter((p) => p.history[0].status === "approved").length / decided.length : 0,
-    regeneration_rate: all.filter((p) => p.versions.some((v) => v.note.startsWith("regenerated"))).length / Math.max(1, all.length),
+    regeneration_rate: all.filter((p) => wasRegenerated(p)).length / Math.max(1, all.length),
     brand_flag_rate: all.filter((p) => brandCheck(current(p).body, p.channel, kits(p)).length > 0).length / Math.max(1, all.length),
     llm: { calls_30d: db.workspaces.reduce((n, w) => n + w.generations_used, 0), tokens_30d: 412_880, avg_latency_ms: 1840, fallback_rate: 0.07 },
     publish_success_rate: published.length ? published.filter((p) => p.status === "published").length / published.length : 1,

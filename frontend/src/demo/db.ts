@@ -29,6 +29,7 @@ export interface DUser {
   is_platform_admin: boolean;
   is_active: boolean;
   status: "active" | "suspended";
+  guide_seen_at?: string | null; // when they took or skipped the welcome guide; unset on a first sign-in
   created_at: string;
 }
 export interface Workspace {
@@ -40,6 +41,14 @@ export interface Workspace {
   generations_used: number;
   created_at: string;
 }
+/** A brand kit's logo or font file, kept in memory as a blob. */
+export interface KitFile {
+  id: string;
+  label: string; // a logo's label, or a font file's family name
+  filename: string;
+  blob: Blob;
+  created_at: string;
+}
 export interface BrandKit {
   id: string;
   workspace_id: string;
@@ -49,7 +58,12 @@ export interface BrandKit {
   banned_words: string[];
   palette: string[];
   cta_style: string;
-  fonts?: string[]; // font names, as the API sends them with a campaign
+  glossary: string[];
+  fonts: { name: string; usage: string }[];
+  logos: KitFile[];
+  font_files: KitFile[];
+  corrections: { id: string; text: string; created_by: string; created_at: string }[];
+  updated_at: string;
 }
 export interface CoreMessage {
   headline: string;
@@ -72,8 +86,11 @@ export interface ChatMessage {
 export interface Campaign {
   id: string;
   workspace_id: string;
-  owner_id: string;
+  owner_id: string; // the main Creator
+  approver_id: string | null; // the main Approver; none on older campaigns, whose posts go to the Managers
+  helpers: { id: string; role: "creator" | "approver" }[]; // helping hands, added by a Manager
   brand_kit_id: string | null;
+  logo_id?: string | null; // which of the kit's logos it uses
   title: string;
   brief: string;
   objectives: string;
@@ -147,8 +164,6 @@ export interface Piece {
   campaign_id: string;
   channel: Channel;
   status: PieceStatus;
-  options: string[];
-  selected_option: number | null;
   versions: Version[];
   comments: Comment[];
   history: Decision[];
@@ -231,6 +246,13 @@ function dayIso(days: number) {
 }
 
 let seq = 1000;
+/** The demo brand's logo: a lime "v" on grape, with the name beside it. */
+const VIBE_LOGO = `<svg xmlns="http://www.w3.org/2000/svg" width="360" height="96" viewBox="0 0 360 96">
+<rect x="4" y="4" width="88" height="88" rx="24" fill="#6D4AFF"/>
+<path d="M28 30 L48 70 L68 30" fill="none" stroke="#C6FF3D" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="110" y="64" font-family="Arial, sans-serif" font-size="40" font-weight="700" fill="#FF4FA3">vibe.studio</text>
+</svg>`;
+
 export const nextId = (prefix: string) => `${prefix}_${++seq}`;
 
 /* ---------- seed ---------- */
@@ -253,6 +275,9 @@ function build() {
     is_platform_admin: role === "platform_admin",
     is_active: true,
     status: "active" as const,
+    // The demo accounts have seen the guide, so reloading demo mode doesn't greet you every time; a new sign-up
+    // or invited teammate hasn't, and gets the welcome card. The Guide page replays it any time.
+    guide_seen_at: ago(24 * (40 - i * 3)),
     created_at: ago(24 * (40 - i * 3)),
   }));
 
@@ -272,7 +297,12 @@ function build() {
       banned_words: ["synergy", "leverage"],
       palette: ["#6D4AFF", "#C6FF3D", "#FF4FA3", "#4FC3FF", "#FF8A3D"],
       cta_style: "One punchy imperative",
-      fonts: ["Space Grotesk", "Inter"],
+      glossary: ["drop: a product release, never a sale"],
+      fonts: [{ name: "Space Grotesk", usage: "headings" }, { name: "Inter", usage: "body" }],
+      logos: [{ id: "lg_1", label: "Primary", filename: "vibe-studio.svg", blob: new Blob([VIBE_LOGO], { type: "image/svg+xml" }), created_at: ago(24 * 40) }],
+      font_files: [],
+      corrections: [{ id: "bc_1", text: "Say 'drop', never 'sale'.", created_by: "manager@demo.dev", created_at: ago(24 * 9) }],
+      updated_at: ago(24 * 9),
     },
     {
       id: "bk_2",
@@ -283,6 +313,12 @@ function build() {
       banned_words: ["disrupt", "game-changer"],
       palette: ["#16122B", "#3EC5FF", "#F6F4FF"],
       cta_style: "Soft invitation",
+      glossary: [],
+      fonts: [],
+      logos: [],
+      font_files: [],
+      corrections: [],
+      updated_at: ago(24 * 30),
     },
   ];
 
@@ -291,6 +327,8 @@ function build() {
       id: "c_1",
       workspace_id: "w_1",
       owner_id: "u_1",
+      approver_id: "u_2",
+      helpers: [],
       brand_kit_id: "bk_1",
       title: "Spring launch",
       brief: "Announce the new spring collection across every channel.",
@@ -315,6 +353,8 @@ function build() {
       id: "c_2",
       workspace_id: "w_1",
       owner_id: "u_1",
+      approver_id: "u_2",
+      helpers: [],
       brand_kit_id: "bk_2",
       title: "Customer stories",
       brief: "Monthly spotlight on how teams use the studio.",
@@ -336,6 +376,8 @@ function build() {
       id: "c_3",
       workspace_id: "w_1",
       owner_id: "u_5",
+      approver_id: "u_2",
+      helpers: [{ id: "u_6", role: "approver" }],
       brand_kit_id: "bk_1",
       title: "Back-to-campus",
       brief: "Student discount week with a creator collab.",
@@ -352,6 +394,8 @@ function build() {
       id: "c_4",
       workspace_id: "w_2",
       owner_id: "u_8",
+      approver_id: null,
+      helpers: [],
       brand_kit_id: null,
       title: "Winter blend",
       brief: "Seasonal coffee blend launch.",
@@ -374,8 +418,6 @@ function build() {
     created_at: ago(hoursAgo),
   });
   const piece = (p: Partial<Piece> & Pick<Piece, "id" | "campaign_id" | "channel" | "status" | "versions">): Piece => ({
-    options: [],
-    selected_option: null,
     comments: [],
     history: [],
     submitted_at: null,
@@ -391,14 +433,8 @@ function build() {
       campaign_id: "c_1",
       channel: "blog",
       status: "draft",
-      options: [
-        "# The spring collection is here\n\nLighter fabrics, bolder colours, and every piece made in small batches. Here's what's new and why pre-orders ship first.",
-        "# Spring, but make it bold\n\nWe went brighter this year. Small-batch runs mean fewer pieces and more care. Pre-order now to get yours first.",
-        "# 6 things we changed for spring\n\nFrom fabric weight to dye process, a look at what's new. Spoiler: everything is still made in small batches.",
-      ],
-      selected_option: 0,
       versions: [
-        v(1, "# The spring collection is here\n\nLighter fabrics, bolder colours, and every piece made in small batches. Here's what's new and why pre-orders ship first.", "option 1", C, 26),
+        v(1, "# The spring collection is here\n\nLighter fabrics, bolder colours, and every piece made in small batches. Here's what's new and why pre-orders ship first.", "written by AI", C, 26),
       ],
     }),
     piece({
@@ -406,9 +442,8 @@ function build() {
       campaign_id: "c_1",
       channel: "linkedin",
       status: "in_review",
-      options: [],
       versions: [
-        v(1, "We're thrilled to unveil our spring line. Lighter fabrics, bolder colours, small batches. #vibestudio #shipit", "option 1", C, 28),
+        v(1, "We're thrilled to unveil our spring line. Lighter fabrics, bolder colours, small batches. #vibestudio #shipit", "written by AI", C, 28),
         v(2, "Our spring line is live. Lighter fabrics, bolder colours, and every piece made in small batches so nothing goes to waste.\n\nPre-order the spring drop: link in comments. #vibestudio #shipit", "edited", C, 6),
       ],
       submitted_at: ago(5),
@@ -420,7 +455,7 @@ function build() {
       channel: "instagram",
       status: "changes_requested",
       versions: [
-        v(1, "Spring drop incoming 🌸 Lighter fits, louder colours. Small batches only, so don't sleep on it. Link in bio. #vibestudio #genz #shipit #spring #fashion #newdrop", "option 2", C, 40),
+        v(1, "Spring drop incoming 🌸 Lighter fits, louder colours. Small batches only, so don't sleep on it. Link in bio. #vibestudio #genz #shipit #spring #fashion #newdrop", "written by AI", C, 40),
       ],
       submitted_at: ago(36),
       history: [{ action: "request_changes", status: "changes_requested", reason: "Too many hashtags for our brand rules; keep it to three.", by: "approver@demo.dev", at: ago(30), version: 1 }],
@@ -441,7 +476,7 @@ function build() {
       campaign_id: "c_1",
       channel: "facebook",
       status: "scheduled",
-      versions: [v(1, "Our spring collection drops this week. Lighter fabrics, bolder colours, made in small batches. Pre-order the spring drop today.", "option 1", C, 60)],
+      versions: [v(1, "Our spring collection drops this week. Lighter fabrics, bolder colours, made in small batches. Pre-order the spring drop today.", "written by AI", C, 60)],
       submitted_at: ago(55),
       history: [{ action: "approve", status: "approved", reason: "Clear and on-brand.", by: "manager@demo.dev", at: ago(50), version: 1 }],
       scheduled_at: onDay(3, 17),
@@ -451,7 +486,7 @@ function build() {
       campaign_id: "c_2",
       channel: "linkedin",
       status: "approved",
-      versions: [v(1, "How Acme ships content 3x faster: one brief, every channel, reviews in hours instead of days. Read the full story.", "option 3", C, 90)],
+      versions: [v(1, "How Acme ships content 3x faster: one brief, every channel, reviews in hours instead of days. Read the full story.", "written by AI", C, 90)],
       submitted_at: ago(80),
       history: [
         { action: "approve", status: "awaiting_signoff", reason: "Strong proof point, ship it.", by: "approver@demo.dev", at: ago(72), version: 1 },
@@ -463,7 +498,7 @@ function build() {
       campaign_id: "c_2",
       channel: "blog",
       status: "published",
-      versions: [v(1, "# How Acme ships content 3x faster\n\nAcme's four-person team used to spend a week per campaign. Here's how they cut that to two days.", "option 1", C, 200)],
+      versions: [v(1, "# How Acme ships content 3x faster\n\nAcme's four-person team used to spend a week per campaign. Here's how they cut that to two days.", "written by AI", C, 200)],
       submitted_at: ago(190),
       history: [{ action: "approve", status: "approved", reason: "Great story.", by: "approver@demo.dev", at: ago(180), version: 1 }],
       scheduled_at: onDay(-4, 9),
@@ -473,7 +508,7 @@ function build() {
       campaign_id: "c_2",
       channel: "linkedin",
       status: "published",
-      versions: [v(1, "Spotlight: how Nimbus plans a quarter of content in one afternoon.", "option 2", C, 150)],
+      versions: [v(1, "Spotlight: how Nimbus plans a quarter of content in one afternoon.", "written by AI", C, 150)],
       submitted_at: ago(140),
       history: [{ action: "approve", status: "approved", reason: "On brand.", by: "manager@demo.dev", at: ago(130), version: 1 }],
       scheduled_at: onDay(-2, 11),
@@ -483,7 +518,7 @@ function build() {
       campaign_id: "c_3",
       channel: "instagram",
       status: "in_review",
-      versions: [v(1, "Students, this one's for you: 20% off all week with your student code. Collab drop with @campusclub. #vibestudio #shipit", "option 1", "maya@demo.dev", 9)],
+      versions: [v(1, "Students, this one's for you: 20% off all week with your student code. Collab drop with @campusclub. #vibestudio #shipit", "written by AI", "maya@demo.dev", 9)],
       submitted_at: ago(8),
     }),
     piece({
@@ -491,7 +526,7 @@ function build() {
       campaign_id: "c_3",
       channel: "facebook",
       status: "rejected",
-      versions: [v(1, "Leverage our synergy with campus clubs for maximum student engagement.", "option 3", "maya@demo.dev", 30)],
+      versions: [v(1, "Leverage our synergy with campus clubs for maximum student engagement.", "written by AI", "maya@demo.dev", 30)],
       submitted_at: ago(29),
       history: [{ action: "reject", status: "rejected", reason: "Uses two banned words and reads like a press release.", by: "manager@demo.dev", at: ago(26), version: 1 }],
     }),
@@ -500,7 +535,7 @@ function build() {
       campaign_id: "c_1",
       channel: "linkedin",
       status: "scheduled",
-      versions: [v(1, "Launch day is close. Here's a first look at the spring palette.", "option 2", C, 80)],
+      versions: [v(1, "Launch day is close. Here's a first look at the spring palette.", "written by AI", C, 80)],
       submitted_at: ago(75),
       history: [{ action: "approve", status: "approved", reason: "Nice teaser.", by: "approver@demo.dev", at: ago(70), version: 1 }],
       scheduled_at: onDay(6, 10, 30),
@@ -510,7 +545,7 @@ function build() {
       campaign_id: "c_3",
       channel: "linkedin",
       status: "awaiting_signoff",
-      versions: [v(1, "Back to campus with Vibe Studio: 20% off for students all week, plus a collab drop with campus clubs. Show your student code at checkout.", "option 1", "maya@demo.dev", 14)],
+      versions: [v(1, "Back to campus with Vibe Studio: 20% off for students all week, plus a collab drop with campus clubs. Show your student code at checkout.", "written by AI", "maya@demo.dev", 14)],
       submitted_at: ago(12),
       history: [{ action: "approve", status: "awaiting_signoff", reason: "Clear offer and on-brand. Over to a Manager.", by: "approver@demo.dev", at: ago(4), version: 1 }],
     }),

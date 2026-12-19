@@ -73,6 +73,7 @@ export interface User {
   is_platform_admin?: boolean;
   workspace_name?: string | null;
   is_active?: boolean;
+  guide_seen?: boolean; // false until they take or skip the welcome guide
   created_at: string;
 }
 export interface TokenPair {
@@ -81,12 +82,23 @@ export interface TokenPair {
   token_type: string;
   user: User;
 }
+/** A helping hand on a campaign, added by a Manager. */
+export interface Helper {
+  id: string;
+  email: string;
+  role: "creator" | "approver";
+}
 export interface Campaign {
   id: string;
   title: string;
   brief?: string | null;
   channels: string[];
-  owner_id: string;
+  owner_id: string; // the main Creator
+  owner_email?: string;
+  approver_id?: string | null; // the main Approver; none on older campaigns
+  approver_email?: string;
+  helpers?: Helper[];
+  assigned?: boolean; // whether you can open it; everyone sees the list
   created_at: string;
 }
 export interface Piece {
@@ -118,6 +130,11 @@ export async function acceptInvite(payload: { token: string; password: string; n
 }
 export async function me() {
   const { data } = await api.get<User>("/auth/me");
+  return data;
+}
+/** Note that the welcome guide was taken or skipped, so it doesn't greet them again. */
+export async function markGuideSeen() {
+  const { data } = await api.post<User>("/auth/me/guide-seen");
   return data;
 }
 export function logout() {
