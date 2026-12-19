@@ -52,6 +52,8 @@ class UserOut(BaseModel):
     is_platform_admin: bool
     is_active: bool
     status: Literal["active", "suspended"]
+    guide_seen: bool = Field(description="Whether they've taken or skipped the welcome guide; false on a first "
+                                         "sign-in, so the app greets them with it")
     created_at: datetime
 
 
@@ -87,5 +89,6 @@ def user_out(user: User, membership: Membership | None = None) -> UserOut:
         is_platform_admin=user.is_platform_admin,
         is_active=user.status == "active",
         status=user.status,
+        guide_seen=user.guide_seen_at is not None,
         created_at=user.created_at,
     )

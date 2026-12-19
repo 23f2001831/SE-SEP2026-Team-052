@@ -35,7 +35,7 @@ export function Team() {
       <PageHeader title="Your team" icon={Users}>
         {canInvite.length > 0 && (
           <Magnetic>
-            <Button variant="lime" onClick={() => setOpen(true)} aria-label="Invite a teammate">
+            <Button variant="lime" onClick={() => setOpen(true)} aria-label="Invite a teammate" data-tour="team-invite">
               <UserPlus className="h-4 w-4" /> invite
             </Button>
           </Magnetic>

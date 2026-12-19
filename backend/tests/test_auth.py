@@ -218,3 +218,35 @@ def test_401_messages_say_what_went_wrong(client, refs):
     login = client.post("/api/v1/auth/login", json={"email": "creator@demo.dev", "password": "123456"}).json()
     res = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {login['refresh_token']}"})
     assert res.status_code == 401 and "isn't valid" in res.json()["detail"]
+
+
+# ---------- the welcome guide ----------
+
+GUIDE_SEEN = "/api/v1/auth/me/guide-seen"
+
+
+def test_a_first_sign_in_has_not_seen_the_guide(client, refs):
+    """Signing in for the first time returns guide_seen false, so the app greets them with the guide."""
+    assert login(client).json()["user"]["guide_seen"] is False
+
+
+def test_marking_the_guide_seen_sticks(client, db, auth, refs):
+    """200 with guide_seen true; /auth/me and the next sign-in say so too."""
+    res = client.post(GUIDE_SEEN, headers=auth("creator"))
+    assert res.status_code == 200 and res.json()["guide_seen"] is True
+    assert client.get("/api/v1/auth/me", headers=auth("creator")).json()["guide_seen"] is True
+    assert login(client).json()["user"]["guide_seen"] is True
+
+
+def test_marking_it_again_keeps_the_first_date(client, db, auth, refs):
+    """A second call changes nothing: the date the guide was first seen stays."""
+    client.post(GUIDE_SEEN, headers=auth("creator"))
+    first = db.get(User, refs.users["creator"]).guide_seen_at
+    client.post(GUIDE_SEEN, headers=auth("creator"))
+    db.expire_all()
+    assert db.get(User, refs.users["creator"]).guide_seen_at == first
+
+
+def test_marking_the_guide_seen_needs_a_token(client, refs):
+    """401 without signing in."""
+    assert client.post(GUIDE_SEEN).status_code == 401

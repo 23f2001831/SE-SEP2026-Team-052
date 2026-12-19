@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { Check, ChevronDown, Crown, Eye, PenTool, ShieldCheck, type LucideIcon } from "lucide-react";
 import { useAuth } from "../lib/auth-context";
 import { DEMO_ACCOUNTS } from "../demo/config";
+import { PRACTICE } from "../demo/practice";
 import { errMsg } from "../lib/api";
 
 const ICON: Record<string, { icon: LucideIcon; cls: string }> = {
@@ -79,7 +80,8 @@ export function RoleSwitcher() {
             className="absolute right-0 top-full z-50 mt-2 w-64 rounded-3xl border-2 border-fg bg-card p-2 shadow-pop"
           >
             <p className="px-2 pb-1 pt-1 text-[11px] text-muted">Demo mode: switch roles to see what each one can do.</p>
-            {DEMO_ACCOUNTS.map((a) => {
+            {/* Practice mode is about the workspace, so the platform console isn't offered there. */}
+            {DEMO_ACCOUNTS.filter((a) => !PRACTICE || a.role !== "platform_admin").map((a) => {
               const m = ICON[a.role];
               const I = m.icon;
               const active = a.role === user?.role && user?.email === a.email;

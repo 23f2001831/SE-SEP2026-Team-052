@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { motion } from "motion/react";
 import { Facebook, FileText, Instagram, Linkedin } from "lucide-react";
 import { Blobs } from "../../components/Blobs";
@@ -18,7 +19,9 @@ export function AuthShell({ title, subtitle, children }: { title: ReactNode; sub
       {/* The logo bar is part of the column, so a form taller than the window scrolls instead of sliding under it. */}
       <div className="relative flex flex-col px-6 py-6 md:px-16">
         <div className="flex items-center justify-between">
-          <Logo />
+          <Link to="/" aria-label="Vibe Studio home page" className="rounded-xl focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-grape/30">
+            <Logo />
+          </Link>
           <ThemeToggle />
         </div>
         <div className="flex flex-1 flex-col justify-center py-10">

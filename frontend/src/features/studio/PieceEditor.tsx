@@ -277,7 +277,7 @@ function PostWorkspace({ piece, campaignId, look, mode, onMode }: {
               </Button>
             )}
             {/* Always on: it opens the final look first, and saves an unsaved edit as part of sending. */}
-            <Button size="sm" disabled={busy} onClick={() => setConfirming(true)}>
+            <Button size="sm" disabled={busy} onClick={() => setConfirming(true)} data-tour="send-review">
               <Send className="h-3.5 w-3.5" /> {piece.status === "draft" ? "send for review" : "send back for review"}
             </Button>
           </div>
@@ -394,7 +394,7 @@ function ModeSwitch({ mode, onMode, hasImage }: { mode: WorkMode; onMode: (mode:
     { id: "image", label: "Image", icon: ImageIcon },
   ];
   return (
-    <div role="tablist" aria-label="Work on" className="inline-flex rounded-full border-2 border-fg bg-card p-0.5">
+    <div role="tablist" aria-label="Work on" data-tour="work-on" className="inline-flex rounded-full border-2 border-fg bg-card p-0.5">
       {modes.map(({ id, label, icon: Icon }) => (
         <button
           key={id}

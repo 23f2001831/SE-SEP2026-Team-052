@@ -6,7 +6,7 @@ import type { PieceDetail } from "./api";
 export function ChannelRail({ pieces, activeId, onPick }: { pieces: PieceDetail[]; activeId?: string; onPick: (id: string) => void }) {
   const ordered = [...pieces.filter((p) => p.status !== "rejected"), ...pieces.filter((p) => p.status === "rejected")];
   return (
-    <nav aria-label="Posts" className="glass rounded-3xl p-2">
+    <nav aria-label="Posts" data-tour="channels" className="glass rounded-3xl p-2">
       <p className="eyebrow px-2 pb-1.5 pt-1">Posts</p>
       <div role="tablist" aria-label="channel" aria-orientation="vertical" className="flex gap-1 overflow-x-auto lg:flex-col">
         {ordered.map((p) => {

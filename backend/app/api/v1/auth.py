@@ -148,6 +148,19 @@ def me(user: CurrentUser):
     return user_out(user)
 
 
+@router.post(
+    "/auth/me/guide-seen", response_model=UserOut, responses=errors(401, 403), openapi_extra=US11,
+    summary="Note that you've taken or skipped the welcome guide",
+    description="The app greets someone with the guide until this is called. Calling it again keeps the first "
+                "date. The guide can still be replayed from the Guide page at any time.",
+)
+def guide_seen(user: CurrentUser, db: DB):
+    if user.guide_seen_at is None:
+        user.guide_seen_at = utcnow()
+        db.commit()
+    return user_out(user)
+
+
 @router.get(
     "/workspace", response_model=WorkspaceOut, responses=errors(401, 403), openapi_extra=US11,
     summary="The caller's workspace and its generation quota",
