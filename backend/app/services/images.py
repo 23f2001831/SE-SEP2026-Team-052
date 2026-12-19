@@ -6,6 +6,9 @@ Three ways to make a post image; only the first needs a service:
   can change an existing image), then Pollinations (works with no key, adds a watermark).
 - "gradient" and "template": drawn in the browser from the brand colours and uploaded as a PNG.
 
+A service that refuses a description as unsafe stops the attempt: the next, possibly less strict, service
+is not asked, and the creator is told to describe something else.
+
 Words never come from the image model (they come out garbled), so every prompt asks for no text;
 headlines go on with a template. Every attempt is logged like a text call (purpose "image") and a
 made image uses one of the workspace's generations.
@@ -14,6 +17,8 @@ made image uses one of the workspace's generations.
 from __future__ import annotations
 
 import base64
+import hashlib
+import hmac
 import logging
 import time
 import uuid
@@ -48,6 +53,22 @@ RASTER = ("image/png", "image/jpeg", "image/webp")  # what a post image may be (
 
 class ImageError(Exception):
     """A service failed to make an image; the next one is tried."""
+
+
+class ContentRefused(ImageError):
+    """A service refused the description as unsafe content; no other service is tried."""
+
+
+# How services word a safety refusal, e.g. Cloudflare's "Input prompt contains NSFW content" (code 8007)
+UNSAFE_MARKERS = ("nsfw", "unsafe", "safety", "content policy", "moderation", "flagged")
+REFUSED_MESSAGE = ("The image service refused this description as unsafe content, so no image was made. "
+                   "Describe something else.")
+
+
+def refused(text: str) -> bool:
+    """Whether a service's error says it refused the content."""
+    lowered = text.lower()
+    return any(marker in lowered for marker in UNSAFE_MARKERS)
 
 
 @dataclass
@@ -89,7 +110,8 @@ class _Http:
         except httpx2.HTTPError as exc:
             raise ImageError(f"{self.name}: {type(exc).__name__}") from exc
         if res.status_code != 200:
-            raise ImageError(f"{self.name} answered {res.status_code}: {res.text[:160]}")
+            error = ContentRefused if res.status_code in (400, 403, 422) and refused(res.text) else ImageError
+            raise error(f"{self.name} answered {res.status_code}: {res.text[:160]}")
         return res
 
     def _json(self, res: httpx2.Response) -> dict:
@@ -216,6 +238,8 @@ class ImageRouter:
                 db.add(LLMCall(workspace_id=workspace.id, campaign_id=campaign_id, purpose="image",
                                provider=provider.name, model=provider.model, latency_ms=_ms(started),
                                fallback_used=len(failures) > 1, success=False, error=str(exc)[:500]))
+                if isinstance(exc, ContentRefused):  # stop: no other, possibly less strict, service is asked
+                    raise HTTPException(422, REFUSED_MESSAGE) from exc
                 continue
             db.add(LLMCall(workspace_id=workspace.id, campaign_id=campaign_id, purpose="image",
                            provider=provider.name, model=provider.model, latency_ms=_ms(started),
@@ -269,3 +293,23 @@ def path_for(key: str) -> Path:
 
 def delete(key: str) -> None:
     path_for(key).unlink(missing_ok=True)
+
+
+# ---------- a public link to one image (Instagram downloads the picture instead of receiving it) ----------
+
+PUBLIC_LINK_SECONDS = 3600
+
+
+def _signature(key: str, expires: int) -> str:
+    message = f"{key}:{expires}".encode()
+    return hmac.new(settings.secret_key.encode(), message, hashlib.sha256).hexdigest()
+
+
+def public_url(key: str) -> str:
+    """A link anyone can open for the next hour, and nothing else: signed with the server's secret."""
+    expires = int(time.time()) + PUBLIC_LINK_SECONDS
+    return f"{settings.public_base_url}/api/v1/public/images/{key}?expires={expires}&sig={_signature(key, expires)}"
+
+
+def link_is_valid(key: str, expires: int, sig: str) -> bool:
+    return expires >= time.time() and hmac.compare_digest(sig, _signature(key, expires))

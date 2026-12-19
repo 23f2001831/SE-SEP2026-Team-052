@@ -23,6 +23,7 @@ from app.core.deps import DB, Member
 from app.core.errors import errors
 from app.models import AuditLog, Campaign, ContentPiece, PublishAttempt, utcnow
 from app.schemas.campaigns import preview
+from app.services import generation
 
 router = APIRouter(prefix="/api/v1/insights", tags=["insights"])
 DAYS = {"7d": 7, "30d": 30}
@@ -87,7 +88,7 @@ def overview(actor: Member, db: DB, range_: Literal["7d", "30d"] = Query(default
     first: dict[int, str] = {}
     for d in decisions:
         first.setdefault(d.piece_id, d.verb)
-    regenerated = [p for p in pieces if any(v.note.startswith("regenerated") for v in p.versions)]
+    regenerated = [p for p in pieces if generation.was_regenerated([v.note for v in p.versions])]
 
     def published(columns):
         return (select(*columns).join(ContentPiece, PublishAttempt.piece_id == ContentPiece.id).join(Campaign)

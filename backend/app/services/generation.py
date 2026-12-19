@@ -3,20 +3,24 @@
 Two stages, as in the M2 design:
 
   Stage 1, core_message(): one call turns the brief into a core message
-  (a headline, three key points, the audience and the call to action).
-  Stage 2, channel_options(): one call writes three options for every channel,
-  all from that core message, so every channel says the same thing.
+  (a headline, three key points, the audience and the call to action). It is
+  kept on the campaign and reused until the brief changes.
+  Stage 2, channel_post(): one call per channel writes that channel's post from
+  the core message, so every channel says the same thing. One post per call
+  keeps the answer small enough for a free model to write in full.
 
 After that, refine() rewrites one post in one way (shorter, punchier, more
-formal, add a stat), and regenerating one post reuses stage 2 for its channel.
+formal, add a stat), and regenerating one post calls channel_post() again.
 
 Every prompt starts from campaign_context, so the brand kit, saved corrections
-and pinned facts reach the model (US3, US12). The model is asked for JSON. If
-the answer isn't usable, or only the offline model answered, the offline
-writer at the bottom builds the same shape from the brief, so the studio
-always gets drafts (M1 A7) and tests never need the network. That fallback
-is never silent: notice() tells the route, which tells the creator. Whatever
-writes the text, fit() keeps it within the channel's hashtag and length limits.
+and pinned facts reach the model (US3, US12). The model is asked for JSON. When
+no model writes a post (no key, an unreadable answer, or the model declined),
+the post keeps its text and notice() tells the route why, which tells the
+creator: nothing changes silently. Whatever writes the text, fit() keeps it
+within the channel's hashtag and length limits.
+
+A version is a real change to the text, labelled by what made it (see the
+NOTE constants): the template, the AI, a refinement, an edit or a suggestion.
 """
 
 from __future__ import annotations
@@ -31,8 +35,6 @@ from app.models import Campaign
 from app.services import campaign_context, formatting
 from app.services.brand_check import CHANNEL_LIMITS
 from app.services.llm import LLMRouter, Message
-
-OPTIONS_PER_CHANNEL = 3
 
 SYSTEM_PROMPT = """You write marketing posts for a brand's content team.
 - Follow the brand guidelines and the saved corrections exactly.
@@ -61,9 +63,29 @@ CHANNEL_RULES = {ch: rule.format(*CHANNEL_WORDS[ch]) for ch, rule in CHANNEL_RUL
 # Room for the answer, in tokens, for one post of each channel (a word is about 1.4 tokens).
 CHANNEL_TOKENS = {"blog": 1100, "linkedin": 500, "instagram": 300, "facebook": 300}
 
-OFFLINE_NOTICE = ("No AI model answered (no API key is set, or every provider failed), so the offline writer "
-                  "built this from the brief. Add a key in backend/.env for real AI drafts.")
-UNREADABLE_NOTICE = "The AI's answer couldn't be read, so the offline writer built this from the brief instead."
+OFFLINE_NOTICE = ("No AI model answered (no API key is set, or every provider failed), so the text wasn't "
+                  "rewritten. Add a key in backend/.env for real AI drafts.")
+UNREADABLE_NOTICE = "The AI's answer couldn't be read, so the text wasn't rewritten. Try again."
+DECLINED_NOTICE = ("The AI declined this: “{}” Reword the instruction or the brief and try again. "
+                   "Until then the text below is unchanged or built from the brief.")
+
+# What each version's label says made it
+TEMPLATE_NOTE = "template"  # built from the brief with no AI call, so the studio can say it isn't AI yet
+AI_NOTE = "written by AI"
+EDIT_NOTE = "edited"
+LEGACY_REGENERATED = "regenerated"  # versions saved before the labels above
+
+
+def rewritten_note(instruction: str) -> str:
+    """The label of an AI rewrite that followed the creator's instruction."""
+    return f"rewritten by AI: “{_clip(instruction, 50)}”" if instruction else AI_NOTE
+
+
+def was_regenerated(notes: list[str]) -> bool:
+    """Whether the AI rewrote a post after its first AI draft (the insights' regeneration rate)."""
+    return sum(n == AI_NOTE or n.startswith("rewritten by AI") for n in notes) > 1 or any(
+        n.startswith(LEGACY_REGENERATED) for n in notes)
+
 
 REFINEMENTS = {
     "shorter": ("about half as long", "shorter"),
@@ -77,55 +99,49 @@ REFINEMENTS = {
 # ---------- the three things the routes call ----------
 
 
-def core_message(db: Session, llm: LLMRouter, campaign: Campaign) -> dict:
-    """Stage 1: the campaign's core message, as {"headline", "key_points", "audience", "cta"}."""
+def core_message(db: Session, llm: LLMRouter, campaign: Campaign) -> dict | None:
+    """Stage 1: the campaign's core message, as {"headline", "key_points", "audience", "cta"}, or None when no
+    model wrote a usable one (the caller then works from offline_core for this request, without keeping it)."""
     ask = ('Write the core message for this campaign as JSON: {"headline": "...", "key_points": ["...", "...", '
            '"..."], "audience": "...", "cta": "..."}. The headline is under 12 words. Give exactly 3 key points, '
            "each under 15 words.")
     answer = _ask_json(db, llm, campaign, ask, purpose="core_message", max_tokens=400)
-    core = _clean_core(answer) if answer else None
-    if core is None:
-        note_offline(db, UNREADABLE_NOTICE)
-    return core or offline_core(campaign)
+    return _clean_core(answer) if answer else None
 
 
-def channel_options(db: Session, llm: LLMRouter, campaign: Campaign, channels: list[str], core: dict,
-                    feedback: str = "", attempt: int = 0) -> dict[str, list[str]]:
-    """Stage 2: three options for each channel, all from the core message, each within its channel's limits."""
-    rules = "\n".join(f"- {ch}: {CHANNEL_RULES[ch]}" for ch in channels)
-    shape = ", ".join(f'"{ch}": ["...", "...", "..."]' for ch in channels)
+def channel_post(db: Session, llm: LLMRouter, campaign: Campaign, channel: str, core: dict,
+                 feedback: str = "") -> str | None:
+    """Stage 2: one post for one channel from the core message, within the channel's limits, or None when no
+    model wrote it (the notice says why, and the post keeps its text)."""
     ask = (f"Core message: {json.dumps(core)}\n\n"
-           f"Write {OPTIONS_PER_CHANNEL} different options for each channel below. Each option keeps the core "
-           f"message and the pinned facts and ends with the call to action. Give each option a different angle.\n"
-           f"{rules}\n")
+           f"Write one {channel} post: {CHANNEL_RULES[channel]}. Keep the core message and the pinned facts, and "
+           "end with the call to action.\n")
     if feedback:
-        ask += f'\nThe creator\'s feedback on the last draft, which you must follow: "{feedback}"\n'
-    ask += f"\nReply as JSON: {{{shape}}}"
-    budget = 200 + sum(OPTIONS_PER_CHANNEL * CHANNEL_TOKENS[ch] for ch in channels)
-    answer = _ask_json(db, llm, campaign, ask, purpose="variants", max_tokens=budget) or {}
-
-    result = {}
-    for channel in channels:
-        written = answer.get(channel)
-        if isinstance(written, list) and len([t for t in written if isinstance(t, str) and t.strip()]) >= 2:
-            options = [t.strip() for t in written if isinstance(t, str) and t.strip()][:OPTIONS_PER_CHANNEL]
-        else:
-            options = offline_options(campaign, channel, core, attempt)
+        ask += f'\nThe creator\'s instruction, which you must follow: "{feedback}"\n'
+    ask += '\nReply as JSON: {"text": "..."}'
+    answer = _ask_json(db, llm, campaign, ask, purpose="draft", max_tokens=CHANNEL_TOKENS[channel] + 200)
+    text = answer.get("text") if answer else None
+    if not isinstance(text, str) or not text.strip():
+        if answer is not None:
             note_offline(db, UNREADABLE_NOTICE)
-        result[channel] = [fit(text, channel) for text in options]
-    return result
+        return None
+    return fit(text.strip(), channel)
 
 
-def refine(db: Session, llm: LLMRouter, campaign: Campaign, channel: str, body: str, kind: str) -> tuple[str, str]:
-    """One post rewritten in one way. Returns the new text and the version note, e.g. "shorter"."""
-    instruction, note = REFINEMENTS[kind]
+def refine(db: Session, llm: LLMRouter, campaign: Campaign, channel: str, body: str,
+           kind: str) -> tuple[str, str] | None:
+    """One post rewritten in one way: the new text and the version's label (e.g. "refined: shorter"), or None
+    when no model rewrote it (the notice says why, and the post keeps its text)."""
+    instruction, how = REFINEMENTS[kind]
+    note = f"refined: {how}"
     ask = (f'Rewrite this {channel} post to be {instruction}. Keep its facts, the pinned facts and the call to '
            f'action. Reply as JSON: {{"text": "..."}}\n\nPost:\n{body}')
     answer = _ask_json(db, llm, campaign, ask, purpose="refine", max_tokens=900)
     text = answer.get("text") if answer else None
     if not isinstance(text, str) or not text.strip():
-        text = offline_refine(body, kind)
-        note_offline(db, UNREADABLE_NOTICE)
+        if answer is not None:
+            note_offline(db, UNREADABLE_NOTICE)
+        return None
     return fit(text.strip(), channel), note
 
 
@@ -139,11 +155,31 @@ def _ask_json(db: Session, llm: LLMRouter, campaign: Campaign, ask: str, *, purp
     messages = [Message("system", SYSTEM_PROMPT.format(context=context)), Message("user", ask)]
     # Drafts are the writer's job, so ask the writer's providers first (a slow one last), like "write with AI".
     reply = llm.complete(db, campaign.workspace, messages, purpose=purpose, campaign_id=campaign.id,
-                         max_tokens=max_tokens, prefer=settings.writer_providers)
+                         max_tokens=max_tokens, prefer=settings.writer_providers, json_mode=True)
     if reply.provider == "fake":
         note_offline(db, OFFLINE_NOTICE)
         return None  # the offline model chats; it doesn't write JSON, so the offline writer takes over
-    return parse_json(reply.text)
+    return read_answer(db, reply.text)
+
+
+def read_answer(db: Session, text: str) -> dict | None:
+    """The JSON in a model's answer, or None. When the model declined (a refusal instead of the asked-for
+    JSON), the creator is told in the model's own words rather than "couldn't be read"."""
+    answer = parse_json(text)
+    why = declined(text, answer)
+    if why:
+        note_offline(db, DECLINED_NOTICE.format(why))
+        return None
+    return answer
+
+
+def declined(text: str, answer: dict | None) -> str | None:
+    """The model's refusal, if its answer is one: {"error": "I can't…"} or a short line with no JSON."""
+    if answer is not None:
+        said = answer.get("error") or answer.get("refusal")
+        return _clip(str(said), 200) if isinstance(said, str) and said.strip() and len(answer) == 1 else None
+    plain = text.strip()
+    return _clip(plain, 200) if plain and len(plain) <= 300 else None
 
 
 # ---------- saying when the offline writer stepped in ----------
@@ -210,15 +246,12 @@ def fit(text: str, channel: str) -> str:
 
 # ---------- template drafts: what a new campaign opens with ----------
 
-TEMPLATE_NOTE = "template"  # the note on a template draft's version, so the studio can say it isn't AI yet
+def template_post(campaign: Campaign, channel: str) -> str:
+    """A channel's draft built from the brief with no AI call, within the channel's limits.
 
-
-def template_options(campaign: Campaign, channel: str) -> list[str]:
-    """Three drafts for a channel, built from the brief with no AI call, each within the channel's limits.
-
-    A new campaign opens with these at once; "generate drafts" replaces them with AI drafts as new versions.
+    A new campaign opens with these at once; "write drafts with AI" replaces them with AI posts as new versions.
     """
-    return [fit(text, channel) for text in offline_options(campaign, channel, offline_core(campaign))]
+    return fit(offline_post(campaign, channel, offline_core(campaign)), channel)
 
 
 # ---------- the offline writer: same shapes, built from the brief ----------
@@ -233,42 +266,16 @@ def offline_core(campaign: Campaign) -> dict:
             "cta": campaign.cta or "Find out more"}
 
 
-def offline_options(campaign: Campaign, channel: str, core: dict, attempt: int = 0) -> list[str]:
-    """Three simple drafts for a channel. `attempt` rotates their order, so regenerating gives a new first option."""
-    head, cta, audience = core["headline"], core["cta"], core["audience"]
+def offline_post(campaign: Campaign, channel: str, core: dict) -> str:
+    """A simple draft for a channel, built from the core message with no AI call."""
+    head, cta = core["headline"], core["cta"]
     points = core["key_points"]
     kit = campaign.brand_kit
     tags = " ".join(t if t.startswith("#") else f"#{t}" for t in (kit.hashtags if kit else []))
     if channel == "blog":
-        body = "\n\n".join(points)
-        drafts = [f"# {head}\n\n{body}\n\n{cta}.",
-                  f"# What's new for {audience}\n\n{head}.\n\n{body}\n\n{cta}.",
-                  f"# {len(points)} things to know\n\n" + "\n".join(f"{i}. {p}" for i, p in enumerate(points, 1))
-                  + f"\n\n{cta}."]
-    else:
-        lines = "\n".join(f"• {p}" for p in points)
-        drafts = [f"{head}\n\n{lines}\n\n{cta} {tags}",
-                  f"For {audience}: {head.rstrip('.')}.\n\n{points[0]}\n\n{cta} {tags}",
-                  f"{points[0]}\n\n{head}. {cta}. {tags}"]
-    shift = attempt % len(drafts)
-    return [d.strip() for d in drafts[shift:] + drafts[:shift]]
-
-
-def offline_refine(body: str, kind: str) -> str:
-    if kind == "shorter":
-        tags = " ".join(_HASHTAG.findall(body))
-        sentences = re.split(r"(?<=[.!?])\s+", _HASHTAG.sub("", body).strip())
-        return " ".join(sentences[: max(1, (len(sentences) + 1) // 2)]) + (f" {tags}" if tags else "")
-    if kind == "punchier":
-        return re.sub(r"(?<=[.!?]) +", "\n", body)  # one sentence per line
-    if kind == "formal":
-        for informal, formal in {"we're": "we are", "it's": "it is", "don't": "do not", "can't": "cannot",
-                                 "you're": "you are", "here's": "here is", "!": "."}.items():
-            # Keep a capital letter at the start of a sentence: "It's" becomes "It is".
-            body = re.sub(re.escape(informal), lambda m, f=formal: f[0].upper() + f[1:] if m.group(0)[0].isupper()
-                          else f, body, flags=re.IGNORECASE)
-        return body
-    return f"{body}\n\n[add a stat]"  # "stat": never invent a number
+        return f"# {head}\n\n" + "\n\n".join(points) + f"\n\n{cta}."
+    lines = "\n".join(f"• {p}" for p in points)
+    return f"{head}\n\n{lines}\n\n{cta} {tags}".strip()
 
 
 def _clip(text: str, limit: int) -> str:

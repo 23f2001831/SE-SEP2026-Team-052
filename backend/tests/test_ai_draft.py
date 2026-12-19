@@ -39,12 +39,16 @@ def roles(monkeypatch):
     app.dependency_overrides.pop(get_llm, None)
 
 
-def provider(name: str, answers: list[dict], seen: list[str]) -> OpenAICompatibleProvider:
+def provider(name: str, answers: list[dict], seen: list[str], temperatures: list | None = None
+             ) -> OpenAICompatibleProvider:
     """A provider called ``name`` that gives these JSON answers in turn and keeps the prompts it was sent."""
     replies = iter(answers)
 
     def handler(request):
-        seen.append(json.loads(request.content)["messages"][-1]["content"])
+        sent = json.loads(request.content)
+        seen.append(sent["messages"][-1]["content"])
+        if temperatures is not None:
+            temperatures.append(sent["temperature"])
         return httpx2.Response(200, json={"model": f"{name}-model",
                                           "choices": [{"message": {"content": json.dumps(next(replies))}}]})
 
@@ -71,28 +75,53 @@ def ai_draft(client, auth, piece_id, who="creator", **body):
 # ---------- the loop ----------
 
 
-def test_a_bad_draft_gets_notes_and_the_revision_passes(client, db, auth, refs):
-    """Round 1 is too short and misses the CTA; round 2 fixes both and passes, so the loop stops there."""
+def test_a_draft_that_fails_the_code_checks_skips_the_critic(client, db, auth, refs):
+    """Round 1 is too short: the code checks fail it, so no critic call is made and their note goes to the
+    writer; round 2 is scored by the critic, passes, and the loop stops there."""
     post = linkedin_post(client, auth, refs)
-    wrote, judged = use_writer_and_critic(
-        [{"text": "Jackets. Cheap."}, {"text": GOOD}],
-        [{"scores": FAIL, "fix": ["End with 'Shop the range'"]}, {"scores": PASS, "fix": []}])
+    wrote, judged = use_writer_and_critic([{"text": "Jackets. Cheap."}, {"text": GOOD}],
+                                          [{"scores": PASS, "fix": []}])
     res = ai_draft(client, auth, post["id"])
     assert res.status_code == 200
     run = res.json()["run"]
     assert [r["critic"]["passed"] for r in run["rounds"]] == [False, True]
     assert run["stopped"] == "passed" and run["kept_round"] == 2 and run["passed"] is True
     first = run["rounds"][0]
-    assert first["writer"]["provider"] == "gemini" and first["critic"]["provider"] == "groq"  # two different models
+    assert first["critic"]["scores"] is None and "wasn't sent to the critic" in first["critic"]["notes"]
     assert any(f.startswith("2 words; linkedin") for f in first["critic"]["fix"])  # the code check's note
-    # Round 2's writer saw its own last draft and every note from round 1.
-    assert "Jackets. Cheap." in wrote[1] and "End with 'Shop the range'" in wrote[1] and "2 words" in wrote[1]
-    assert "Jackets. Cheap." in judged[0] and len(judged) == 2
+    assert "Jackets. Cheap." in wrote[1] and "2 words" in wrote[1]  # round 2's writer saw the draft and the note
+    assert len(judged) == 1 and GOOD.strip()[:40] in judged[0]  # the critic only saw round 2
     body = res.json()["post"]
-    assert body["body"] == GOOD.strip() and body["versions"][-1]["note"] == "AI draft, round 2, passed"
+    assert body["body"] == GOOD.strip() and body["versions"][-1]["note"] == "written by AI"
     assert body["scorecard"]["score"] == 92 and res.json()["notice"] is None
     rows = db.scalars(select(AgentStep).where(AgentStep.piece_id == post["id"])).all()
     assert [(s.round, s.role) for s in rows] == [(1, "writer"), (1, "critic"), (2, "writer"), (2, "critic")]
+
+
+def test_the_critic_scores_at_a_low_temperature(client, auth, refs):
+    """The writer is sent temperature 0.7 for variety; the critic 0.2, so the same post gets steady scores."""
+    post = linkedin_post(client, auth, refs)
+    writer_t, critic_t = [], []
+    llm = LLMRouter(providers=[provider("gemini", [{"text": GOOD}], [], writer_t),
+                               provider("groq", [{"scores": PASS, "fix": []}], [], critic_t)])
+    app.dependency_overrides[get_llm] = lambda: llm
+    ai_draft(client, auth, post["id"])
+    assert writer_t == [0.7] and critic_t == [0.2]
+
+
+def test_the_critics_notes_reach_the_writer(client, auth, refs):
+    """Round 1 passes the code checks but the critic scores the CTA low; its note reaches round 2's writer, a
+    different provider from the critic, and round 2 passes."""
+    post = linkedin_post(client, auth, refs)
+    no_cta = "Warm layers for cold mornings, built for students. " * 20 + "#vibestudio"
+    wrote, judged = use_writer_and_critic([{"text": no_cta}, {"text": GOOD}],
+                                          [{"scores": FAIL, "fix": ["End with 'Shop the range'"]},
+                                           {"scores": PASS, "fix": []}])
+    run = ai_draft(client, auth, post["id"]).json()["run"]
+    first = run["rounds"][0]
+    assert first["writer"]["provider"] == "gemini" and first["critic"]["provider"] == "groq"  # two different models
+    assert first["critic"]["scores"] == FAIL and "End with 'Shop the range'" in wrote[1]
+    assert len(judged) == 2 and run["kept_round"] == 2 and run["passed"] is True
 
 
 def test_the_loop_stops_after_three_rounds_and_keeps_the_best_draft(client, auth, refs):
@@ -130,16 +159,16 @@ def test_a_draft_that_ignores_the_instruction_is_sent_back(client, auth, refs):
 
 
 def test_without_a_model_the_offline_writer_says_so(client, db, auth, refs):
-    """No provider answers: one round from the offline writer, checked by code only, and a notice saying why."""
+    """No provider answers: one round, checked by code only, no new version, and a notice saying why."""
     post = linkedin_post(client, auth, refs)
     res = ai_draft(client, auth, post["id"])
     assert res.status_code == 200
     run, notice = res.json()["run"], res.json()["notice"]
-    assert "offline writer" in notice and res.json()["post"]["ai_notice"] == notice
+    assert "wasn't rewritten" in notice and res.json()["post"]["ai_notice"] == notice
     assert len(run["rounds"]) == 1 and run["stopped"] == "offline"
     assert run["rounds"][0]["writer"]["provider"] == "fake" and run["rounds"][0]["critic"]["scores"] is None
     assert run["passed"] is False
-    assert res.json()["post"]["versions"][-1]["note"].endswith(", offline")
+    assert res.json()["post"]["versions"] == post["versions"]  # nothing new: no model wrote it
 
 
 def test_only_the_creator_or_a_manager_drafts_and_only_while_editable(client, auth, refs):
@@ -170,22 +199,15 @@ def test_a_workspace_without_two_generations_left_gets_429(client, db, auth, ref
 # ---------- what reviewers see ----------
 
 
-def test_reviewers_get_the_scorecard_but_not_the_options(client, auth, refs):
+def test_reviewers_get_the_scorecard(client, auth, refs):
+    """The Approver sees the post as written and the critic's scorecard on that version."""
     post = linkedin_post(client, auth, refs)
     use_writer_and_critic([{"text": GOOD}], [{"scores": PASS, "fix": []}])
-    drafted = ai_draft(client, auth, post["id"]).json()["post"]
-    assert len(drafted["options"]) == 3  # the creator's scratch paper, while it's a draft
+    ai_draft(client, auth, post["id"])
     client.post(f"{PIECES}/{post['id']}/submit", headers=auth("creator"))
-
     seen = client.get(f"{POSTS}/{post['id']}", headers=auth("approver")).json()
-    assert seen["options"] == [] and seen["body"] == GOOD.strip()
+    assert seen["body"] == GOOD.strip()
     assert seen["scorecard"]["passed"] is True and seen["scorecard"]["scores"] == PASS
-    board = client.get(POSTS, headers=auth("approver")).json()
-    assert all(p["options"] == [] for p in board)
-    campaign = client.get(f"/api/v1/campaigns/{post['campaign_id']}", headers=auth("approver")).json()
-    assert all(p["options"] == [] for p in campaign["pieces"])
-    # Even its creator stops seeing options once it's in review: they can't be used then.
-    assert client.get(f"{POSTS}/{post['id']}", headers=auth("creator")).json()["options"] == []
 
 
 def test_the_steps_are_for_the_creator_and_managers(client, auth, refs):
@@ -205,13 +227,13 @@ def test_the_steps_are_for_the_creator_and_managers(client, auth, refs):
 
 def test_generate_tells_the_creator_when_the_offline_writer_wrote_the_drafts(client, auth, refs):
     campaign = new_campaign(client, auth, refs)
-    assert "offline writer" in generate(client, auth, campaign["id"]).json()["ai_notice"]
+    assert "wasn't rewritten" in generate(client, auth, campaign["id"]).json()["ai_notice"]
 
 
 def test_generate_with_a_working_model_has_no_notice(client, auth, refs):
     campaign = new_campaign(client, auth, refs)
     use_model([{"headline": "Stay warm", "key_points": ["a", "b", "c"], "audience": "students", "cta": "Shop"},
-               {"linkedin": ["L1", "L2", "L3"], "instagram": ["I1", "I2", "I3"]}])
+               {"text": "L1"}, {"text": "I1"}])
     assert generate(client, auth, campaign["id"]).json()["ai_notice"] is None
 
 

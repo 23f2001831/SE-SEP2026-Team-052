@@ -9,11 +9,11 @@ from app.core import config
 from app.core.ids import MAX_DATABASE_ID
 from app.core.openapi import INTEGRATED_APIS, METHODS, USER_STORIES
 from app.main import app
-from app.services.generation import OPTIONS_PER_CHANNEL
 
 YAML_FILE = Path(__file__).resolve().parents[2] / "docs" / "api" / "openapi.yaml"
 SIGNED_OUT = {"/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout",
-              "/api/v1/team/invites/accept", "/health"}
+              "/api/v1/team/invites/accept", "/health",
+              "/api/v1/public/images/{key}"}
 SPRINT_1 = ["US1", "US3", "US8", "US9", "US10", "US11", "US12"]
 
 
@@ -187,13 +187,6 @@ def test_number_limits_use_json_schema_keywords():
     assert found == []
     post_id = app.openapi()["components"]["schemas"]["ScheduleIn"]["properties"]["post_id"]
     assert post_id["maximum"] == MAX_DATABASE_ID
-
-
-def test_select_option_schema_matches_generated_options():
-    """option counts from 0 to one less than the options generated per post."""
-    schema = app.openapi()["components"]["schemas"]["SelectIn"]["properties"]["option"]
-    assert schema["minimum"] == 0
-    assert schema["maximum"] == OPTIONS_PER_CHANNEL - 1
 
 
 def test_decision_schema_documents_suggestion_condition():

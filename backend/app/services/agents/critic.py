@@ -11,7 +11,7 @@ from app.models import Campaign
 from app.services import brand_check
 from app.services.agents.base import ask_json
 from app.services.generation import CHANNEL_WORDS
-from app.services.llm import LLMRouter
+from app.services.llm import SCORING_TEMPERATURE, LLMRouter
 
 # What the critic scores, each from 1 (poor) to 5 (ready to publish)
 RUBRIC = {
@@ -93,7 +93,7 @@ def review(db: Session, llm: LLMRouter, campaign: Campaign, channel: str, text: 
     # Ask a different provider from the writer's first, so a model doesn't grade its own writing.
     prefer = [p for p in settings.critic_providers if p != writer_provider] + [writer_provider]
     answer, reply = ask_json(db, llm, campaign, "You are a strict editor reviewing another writer's post.", ask,
-                             purpose="ai_critic", max_tokens=900, prefer=prefer)
+                             purpose="ai_critic", max_tokens=900, prefer=prefer, temperature=SCORING_TEMPERATURE)
 
     scores = _scores(answer, points)
     fix = [str(f).strip() for f in (answer or {}).get("fix", []) if str(f).strip()][:3] if scores else []
@@ -106,6 +106,18 @@ def review(db: Session, llm: LLMRouter, campaign: Campaign, channel: str, text: 
                      "independent review.")
     return Verdict(scores=scores, passed=passes(scores, flags), fix=fix, flags=flags,
                    provider=reply.provider, model=reply.model, offline=scores is None, notes=notes)
+
+
+NOT_WRITTEN = "No model wrote this draft, so it wasn't sent to the critic; only the code checks ran."
+CHECKS_FAILED = "The code checks found problems, so the draft can't pass and wasn't sent to the critic."
+
+
+def checks_only(campaign: Campaign, channel: str, text: str, note: str = NOT_WRITTEN) -> Verdict:
+    """The code checks without a model, for a draft where a critic's scores would change nothing: no model wrote
+    it (offline, or the model declined), or the checks already failed it. Their findings go back to the writer."""
+    flags = code_checks(text, channel, campaign)
+    return Verdict(scores=None, passed=False, fix=[flag["message"] for flag in flags], flags=flags,
+                   provider="fake", model="offline", offline=True, notes=[note])
 
 
 def _scores(answer: dict | None, points: dict[str, str]) -> dict[str, int] | None:

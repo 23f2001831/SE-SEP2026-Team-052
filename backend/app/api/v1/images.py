@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 
 from app.api.v1.generation import _editable_piece, _post
@@ -169,3 +169,20 @@ def download_image(piece_id: DatabasePathId, image_id: DatabasePathId, actor: Me
         raise HTTPException(404, "The image file is missing")
     return FileResponse(path, media_type=image.content_type,
                         headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})
+
+
+@router.get(
+    "/public/images/{key}", response_class=FileResponse, responses=errors(404),
+    openapi_extra={"x-user-stories": [], "x-supporting": True},
+    summary="One image, for a network that downloads it (Instagram)",
+    description="No sign-in: the link carries a signature that runs out after an hour. Anything else is a 404.",
+)
+def public_image(key: str, expires: Annotated[int, Query()], sig: Annotated[str, Query(max_length=64)]):
+    try:
+        path = images.path_for(key)
+    except ValueError:
+        raise HTTPException(404, "Not found") from None
+    if not images.link_is_valid(key, expires, sig) or not path.exists():
+        raise HTTPException(404, "Not found")
+    media_type = next((kind for kind, (ext, _) in logo_store.FORMATS.items() if key.endswith(ext)), "image/jpeg")
+    return FileResponse(path, media_type=media_type, headers={"X-Content-Type-Options": "nosniff"})

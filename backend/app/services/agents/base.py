@@ -6,12 +6,13 @@ from sqlalchemy.orm import Session
 
 from app.models import Campaign
 from app.services import campaign_context
-from app.services.generation import parse_json
-from app.services.llm import Completion, LLMRouter, Message
+from app.services.generation import read_answer
+from app.services.llm import WRITING_TEMPERATURE, Completion, LLMRouter, Message
 
 
 def ask_json(db: Session, llm: LLMRouter, campaign: Campaign, role: str, ask: str, *, purpose: str,
-             max_tokens: int, prefer: list[str]) -> tuple[dict | None, Completion]:
+             max_tokens: int, prefer: list[str], temperature: float = WRITING_TEMPERATURE,
+             ) -> tuple[dict | None, Completion]:
     """One call as ``role`` (the system prompt's first line), with the campaign's context.
 
     Returns the JSON object in the answer (None when only the offline model answered or there
@@ -22,7 +23,8 @@ def ask_json(db: Session, llm: LLMRouter, campaign: Campaign, role: str, ask: st
               "- Use only facts from the context. Never invent prices, dates, numbers or claims.\n"
               f"- Reply with JSON only, no other text.\n\n{context}")
     reply = llm.complete(db, campaign.workspace, [Message("system", system), Message("user", ask)],
-                         purpose=purpose, campaign_id=campaign.id, max_tokens=max_tokens, prefer=prefer)
+                         purpose=purpose, campaign_id=campaign.id, max_tokens=max_tokens, prefer=prefer,
+                         json_mode=True, temperature=temperature)
     if reply.provider == "fake":
         return None, reply
-    return parse_json(reply.text), reply
+    return read_answer(db, reply.text), reply

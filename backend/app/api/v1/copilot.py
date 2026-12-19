@@ -26,7 +26,7 @@ from app.services.llm import LLMRouter, Message, get_llm
 
 router = APIRouter(prefix="/api/v1/campaigns", tags=["copilot"])
 US12 = {"x-user-stories": ["US12"]}
-HISTORY_TURNS = 10
+HISTORY_TURNS = 6  # the last 3 questions and answers: enough context, fewer tokens per call
 MAX_PINS = 20
 REPLY_TOKENS = 700  # room for models that think before answering, so replies aren't cut off mid-sentence
 
@@ -142,6 +142,7 @@ def add_pin(campaign_id: DatabasePathId, body: PinIn, actor: Member, db: DB):
     if len(campaign.pinned) >= MAX_PINS:
         raise HTTPException(409, f"A campaign can have at most {MAX_PINS} pins; remove one first")
     campaign.pinned = [*campaign.pinned, text]
+    campaign.core_message = None  # pinned facts feed the core message, so it is written again
     record(db, actor.user, "pinned a fact", workspace_id=actor.workspace_id, target=campaign.title,
            campaign=campaign, comment=text)
     db.commit()
@@ -158,6 +159,7 @@ def remove_pin(campaign_id: DatabasePathId, position: int, actor: Member, db: DB
         raise HTTPException(404, "No pinned fact at that position")
     removed = campaign.pinned[position]
     campaign.pinned = [p for i, p in enumerate(campaign.pinned) if i != position]
+    campaign.core_message = None
     record(db, actor.user, "unpinned a fact", workspace_id=actor.workspace_id, target=campaign.title,
            campaign=campaign, comment=removed)
     db.commit()

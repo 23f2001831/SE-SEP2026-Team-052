@@ -48,7 +48,14 @@ def run(db: Session, llm: LLMRouter, piece: ContentPiece, user_id: int | None, f
         db.add(AgentStep(piece_id=piece.id, run=number, round=n, role="writer", provider=draft.provider,
                          model=draft.model, output=draft.text, feedback=feedback if n == 1 else "",
                          created_by_id=user_id))
-        verdict = critic.review(db, llm, campaign, piece.channel, draft.text, draft.provider, feedback)
+        # A critic call only when its scores could matter: not for a draft no model wrote (offline, or the model
+        # declined), and not when the code checks already failed it (it can't pass whatever the critic says).
+        if draft.offline:
+            verdict = critic.checks_only(campaign, piece.channel, draft.text)
+        elif critic.code_checks(draft.text, piece.channel, campaign):
+            verdict = critic.checks_only(campaign, piece.channel, draft.text, critic.CHECKS_FAILED)
+        else:
+            verdict = critic.review(db, llm, campaign, piece.channel, draft.text, draft.provider, feedback)
         step = AgentStep(piece_id=piece.id, run=number, round=n, role="critic", provider=verdict.provider,
                          model=verdict.model, output=" ".join(verdict.notes), scores=verdict.scores,
                          passed=verdict.passed, fix=verdict.fix, flags=verdict.flags, created_by_id=user_id)

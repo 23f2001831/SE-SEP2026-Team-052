@@ -16,7 +16,7 @@ from app.models import LLMCall, Workspace
 from app.services import images
 from app.services import image_critic
 from app.services.image_critic import ImageCritic, Verdict, get_image_critic
-from app.services.images import (Cloudflare, ImageError, ImageRouter, MadeImage, OpenRouterImages, Pollinations,
+from app.services.images import (Cloudflare, ContentRefused, ImageError, ImageRouter, MadeImage, OpenRouterImages, Pollinations,
                                  get_images)
 from tests.test_generation import generate, new_campaign
 
@@ -471,3 +471,39 @@ def test_a_redraw_no_service_can_make_keeps_the_first_image_and_says_so(client, 
     res = make(client, auth, piece["id"])
     critique = res.json()["image"]["critique"]
     assert res.status_code == 200 and critique["kept_round"] == 1 and "no image service" in critique["notes"]
+
+
+# ---------- a description refused as unsafe ----------
+
+
+class RefusingService(FakeService):
+    """A service that refuses every description as unsafe content, like Cloudflare's NSFW filter."""
+
+    def make(self, prompt, width, height, base):
+        self.asked.append((prompt, (width, height), base))
+        raise ContentRefused(f"{self.name} answered 400: Input prompt contains NSFW content")
+
+
+def test_a_refused_description_stops_and_no_other_service_is_asked(client, auth, refs):
+    """422 saying why; the next, possibly less strict, service is never asked, and no image is saved."""
+    piece = a_draft(client, auth, refs)
+    backup = FakeService("pollinations")
+    use_services(RefusingService("cloudflare"), backup)
+    res = make(client, auth, piece["id"])
+    assert res.status_code == 422 and "unsafe content" in res.json()["detail"]
+    assert backup.asked == []
+    post = client.get(f"/api/v1/review/posts/{piece['id']}", headers=auth("creator")).json()
+    assert post["image"] is None
+
+
+@pytest.mark.parametrize("body, refusal", [
+    ({"errors": [{"message": "AiError: Input prompt contains NSFW content.", "code": 8007}]}, True),
+    ({"errors": [{"message": "Invalid input: steps must be at most 8"}]}, False),
+])
+def test_cloudflares_safety_refusal_is_told_apart_from_other_errors(body, refusal):
+    """A 400 for NSFW content raises ContentRefused; any other 400 is an ordinary failure, so the next is tried."""
+    service = Cloudflare("acct", "key", "@cf/black-forest-labs/flux-1-schnell",
+                         _client(lambda request: httpx2.Response(400, json=body)))
+    with pytest.raises(ImageError) as caught:
+        service.make("a cat", 1024, 1024, None)
+    assert isinstance(caught.value, ContentRefused) is refusal
