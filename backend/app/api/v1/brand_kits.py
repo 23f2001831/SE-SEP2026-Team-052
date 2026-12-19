@@ -1,4 +1,4 @@
-"""Brand kits: guidelines, logos, saved corrections and the brand check (US3, US10, US12).
+"""Brand kits: guidelines, logos, font files, saved corrections and the brand check (US3, US10, US12).
 
 Every member can read their workspace's brand kits, because every draft is
 written against them. Only Managers change them (US10). Changes apply to the
@@ -15,7 +15,7 @@ from app.core.config import settings
 from app.core.deps import DB, Actor, Member, require_roles
 from app.core.errors import errors
 from app.core.ids import DatabasePathId
-from app.models import BrandCorrection, BrandKit, BrandLogo
+from app.models import BrandCorrection, BrandFont, BrandKit, BrandLogo
 from app.schemas.brand import (
     BrandFields,
     BrandKitIn,
@@ -24,16 +24,18 @@ from app.schemas.brand import (
     CheckOut,
     CorrectionIn,
     CorrectionOut,
+    FontFileOut,
     LogoOut,
 )
 from app.schemas.text import NOT_BLANK, documented
-from app.services import brand_check, logo_store
+from app.services import brand_check, font_store, logo_store
 from app.services.audit import record
 
 router = APIRouter(prefix="/api/v1/brand-kits", tags=["brand kits"])
 Manager = require_roles("manager")
 US3_10 = {"x-user-stories": ["US3", "US10"]}
 MAX_LOGOS_PER_KIT = 10  # M1 mentions 3-4 logos per brand; this leaves room
+MAX_FONT_FILES_PER_KIT = 6  # a heading and a body family, in a few weights
 
 
 def kit_in_workspace(db, actor: Actor, kit_id: int) -> BrandKit:
@@ -48,6 +50,7 @@ def kit_out(kit: BrandKit) -> BrandKitOut:
         id=kit.id, workspace_id=kit.workspace_id, name=kit.name, tone=kit.tone, cta_style=kit.cta_style,
         glossary=kit.glossary, banned_words=kit.banned_words, hashtags=kit.hashtags, palette=kit.palette,
         fonts=kit.fonts, logos=[LogoOut.model_validate(logo) for logo in kit.logos],
+        font_files=[FontFileOut.model_validate(f) for f in kit.font_files],
         corrections=[
             CorrectionOut(id=c.id, text=c.text, created_by=c.created_by.email if c.created_by else "",
                           created_at=c.created_at)
@@ -126,11 +129,14 @@ def delete_kit(kit_id: DatabasePathId, db: DB, actor: Actor = Manager):
     if count == 1:
         raise HTTPException(409, "A workspace needs at least one brand kit")
     keys = [logo.storage_key for logo in kit.logos]
+    font_keys = [f.storage_key for f in kit.font_files]
     record(db, actor.user, "deleted brand kit", workspace_id=actor.workspace_id, target=kit.name)
     db.delete(kit)
     db.commit()
     for key in keys:
         logo_store.delete(key)
+    for key in font_keys:
+        font_store.delete(key)
     return Response(status_code=204)
 
 
@@ -219,6 +225,90 @@ def delete_logo(kit_id: DatabasePathId, logo_id: DatabasePathId, db: DB, actor: 
     db.delete(logo)
     db.commit()
     logo_store.delete(key)
+    return Response(status_code=204)
+
+
+# ---------- font files ----------
+
+
+@router.post(
+    "/{kit_id}/fonts", status_code=201, response_model=FontFileOut, responses=errors(401, 403, 404, 409, 413, 415, 422),
+    openapi_extra=US3_10,
+    summary="Upload a font file (Manager only)",
+    description="For a brand font that isn't on Google Fonts. TTF, OTF, WOFF or WOFF2, up to MAX_LOGO_BYTES (2 MB by "
+                "default); the type is checked from the file's content (415 otherwise). `family` is the name it's "
+                f"picked by in the image editor. A kit holds at most {MAX_FONT_FILES_PER_KIT} font files (409).",
+)
+async def upload_font(
+    kit_id: DatabasePathId,
+    db: DB,
+    actor: Actor = Manager,
+    file: UploadFile = File(description="The font file"),
+    family: str = Form(min_length=1, max_length=60, description='The name to pick it by, e.g. "Vibe Display"',
+                       json_schema_extra=documented(NOT_BLANK)),
+    usage: str = Form(default="", max_length=40, description='"headings", "body", or empty'),
+):
+    kit = kit_in_workspace(db, actor, kit_id)
+    family = " ".join(family.split())
+    if not family:
+        raise HTTPException(422, "Give the font a name")
+    if len(kit.font_files) >= MAX_FONT_FILES_PER_KIT:
+        raise HTTPException(409, f"A brand kit holds at most {MAX_FONT_FILES_PER_KIT} font files; delete one first")
+    data = await file.read(settings.max_logo_bytes + 1)
+    if len(data) > settings.max_logo_bytes:
+        raise HTTPException(413, f"Font files can be at most {settings.max_logo_bytes // 1024} KB")
+    content_type = font_store.detect(data)
+    if content_type is None:
+        raise HTTPException(415, "Upload a TTF, OTF, WOFF or WOFF2 font file")
+    key = font_store.save(data, content_type)
+    try:
+        font = BrandFont(brand_kit_id=kit.id, family=family, usage=usage.strip(), filename=(file.filename or "font")[:255],
+                         content_type=content_type, size_bytes=len(data), storage_key=key)
+        db.add(font)
+        record(db, actor.user, "uploaded font", workspace_id=actor.workspace_id, target=f"{kit.name}: {family}")
+        db.commit()
+    except Exception:
+        db.rollback()
+        font_store.delete(key)  # no database row, so no file either
+        raise
+    return font
+
+
+def _font(db, actor: Actor, kit_id: int, font_id: int) -> BrandFont:
+    kit = kit_in_workspace(db, actor, kit_id)
+    font = db.get(BrandFont, font_id)
+    if font is None or font.brand_kit_id != kit.id:
+        raise HTTPException(404, "Font not found")
+    return font
+
+
+@router.get(
+    "/{kit_id}/fonts/{font_id}", response_class=FileResponse, responses=errors(401, 403, 404),
+    openapi_extra=US3_10,
+    summary="Download a font file",
+    description="Every member can, so the studio and the image editor can draw with the brand's own fonts.",
+)
+def download_font(kit_id: DatabasePathId, font_id: DatabasePathId, actor: Member, db: DB):
+    font = _font(db, actor, kit_id, font_id)
+    path = font_store.path_for(font.storage_key)
+    if not path.is_file():
+        raise HTTPException(404, "Font file is missing")
+    return FileResponse(path, media_type=font.content_type, filename=font.filename,
+                        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=86400"})
+
+
+@router.delete(
+    "/{kit_id}/fonts/{font_id}", status_code=204, response_class=Response, responses=errors(401, 403, 404),
+    openapi_extra=US3_10,
+    summary="Delete a font file (Manager only)",
+)
+def delete_font(kit_id: DatabasePathId, font_id: DatabasePathId, db: DB, actor: Actor = Manager):
+    font = _font(db, actor, kit_id, font_id)
+    key = font.storage_key
+    record(db, actor.user, "deleted font", workspace_id=actor.workspace_id, target=font.family)
+    db.delete(font)
+    db.commit()
+    font_store.delete(key)
     return Response(status_code=204)
 
 

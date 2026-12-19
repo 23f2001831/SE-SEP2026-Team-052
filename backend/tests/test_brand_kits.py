@@ -9,10 +9,12 @@ from sqlalchemy import select
 
 from app.core import config
 from app.models import AuditLog, BrandKit, Campaign
-from app.services import logo_store
+from app.services import font_store, logo_store
 
 KITS = "/api/v1/brand-kits"
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+WOFF2 = b"wOF2" + b"\x00" * 60
+TTF = b"\x00\x01\x00\x00" + b"\x00" * 60
 SVG = b'<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"></svg>'
 
 
@@ -21,6 +23,7 @@ def uploads(tmp_path, monkeypatch):
     """Logo files go to a temporary folder, with a 1 KB limit so size checks are quick."""
     test_settings = replace(config.settings, upload_dir=tmp_path, max_logo_bytes=1024)
     monkeypatch.setattr(logo_store, "settings", test_settings)
+    monkeypatch.setattr(font_store, "settings", test_settings)
     monkeypatch.setattr("app.api.v1.brand_kits.settings", test_settings)
     return tmp_path
 
@@ -149,6 +152,108 @@ def test_logo_of_another_kit_is_404(client, auth, refs):
     logo_id = upload(client, auth("manager"), refs.brand_kits["vibe"]).json()["id"]
     res = client.get(f"{KITS}/{refs.brand_kits['partner']}/logos/{logo_id}", headers=auth("manager"))
     assert res.status_code == 404
+
+
+# ---------- font files ----------
+
+
+def upload_font(client, headers, kit_id, data=WOFF2, family="Vibe Display", usage="headings"):
+    return client.post(f"{KITS}/{kit_id}/fonts", files={"file": ("vibe.woff2", data, "application/octet-stream")},
+                       data={"family": family, "usage": usage}, headers=headers)
+
+
+def test_upload_and_download_a_font_file(client, auth, refs, uploads):
+    """201 with the font's details, listed on the kit; any member downloads the same bytes as font/woff2."""
+    kit_id = refs.brand_kits["vibe"]
+    res = upload_font(client, auth("manager"), kit_id)
+    assert res.status_code == 201, res.text
+    font = res.json()
+    assert font["family"] == "Vibe Display" and font["usage"] == "headings" and font["content_type"] == "font/woff2"
+    assert client.get(f"{KITS}/{kit_id}", headers=auth("creator")).json()["font_files"][0]["id"] == font["id"]
+    got = client.get(f"{KITS}/{kit_id}/fonts/{font['id']}", headers=auth("creator"))
+    assert got.status_code == 200 and got.content == WOFF2 and got.headers["content-type"] == "font/woff2"
+
+
+def test_a_ttf_is_recognised_from_its_bytes(client, auth, refs):
+    """A TrueType file is stored as font/ttf whatever its name or the browser's claim."""
+    res = upload_font(client, auth("manager"), refs.brand_kits["vibe"], data=TTF)
+    assert res.status_code == 201 and res.json()["content_type"] == "font/ttf"
+
+
+@pytest.mark.parametrize("data, family, status", [
+    (PNG, "Vibe", 415),  # an image is not a font
+    (b"hello", "Vibe", 415),
+    (WOFF2 + b"\x00" * 2048, "Vibe", 413),  # over the 1 KB test limit
+    (WOFF2, "   ", 422),  # no name to pick it by
+])
+def test_bad_font_uploads_are_refused(client, auth, refs, uploads, data, family, status):
+    """Only real font files under the size limit, with a name, are kept; nothing is written otherwise."""
+    assert upload_font(client, auth("manager"), refs.brand_kits["vibe"], data=data, family=family).status_code == status
+    assert not (uploads / "fonts").exists() or list((uploads / "fonts").iterdir()) == []
+
+
+def test_creators_cant_upload_fonts(client, auth, refs):
+    """A Creator's font upload is 403."""
+    assert upload_font(client, auth("creator"), refs.brand_kits["vibe"]).status_code == 403
+
+
+def test_a_kit_holds_at_most_six_font_files(client, auth, refs):
+    """The seventh font file is 409."""
+    kit_id = refs.brand_kits["vibe"]
+    for i in range(6):
+        assert upload_font(client, auth("manager"), kit_id, family=f"Font {i}").status_code == 201
+    assert upload_font(client, auth("manager"), kit_id, family="One too many").status_code == 409
+
+
+def test_delete_font_removes_the_file(client, auth, refs, uploads):
+    """Deleting a font is 204 and removes its file; downloading it afterwards is 404."""
+    kit_id = refs.brand_kits["vibe"]
+    font_id = upload_font(client, auth("manager"), kit_id).json()["id"]
+    assert client.delete(f"{KITS}/{kit_id}/fonts/{font_id}", headers=auth("manager")).status_code == 204
+    assert list((uploads / "fonts").iterdir()) == []
+    assert client.get(f"{KITS}/{kit_id}/fonts/{font_id}", headers=auth("manager")).status_code == 404
+
+
+def test_font_of_another_kit_is_404(client, auth, refs):
+    """Asking for a Vibe Studio font through the partner kit's URL is 404."""
+    font_id = upload_font(client, auth("manager"), refs.brand_kits["vibe"]).json()["id"]
+    assert client.get(f"{KITS}/{refs.brand_kits['partner']}/fonts/{font_id}", headers=auth("manager")).status_code == 404
+
+
+def test_a_campaign_carries_its_kits_font_files(client, auth, refs):
+    """The studio gets the uploaded families with the campaign, and where to fetch each file."""
+    kit_id = refs.brand_kits["vibe"]
+    font_id = upload_font(client, auth("manager"), kit_id).json()["id"]
+    body = client.post("/api/v1/campaigns", headers=auth("manager"), json={
+        "title": "Fonts", "brief": "A campaign to check the fonts come along.", "channels": ["instagram"],
+        "brand_kit_id": kit_id, "approver_id": refs.users["approver"]}).json()
+    assert "Vibe Display" in body["brand_kit"]["fonts"]
+    assert body["brand_kit"]["font_files"] == [{"family": "Vibe Display", "url": f"/brand-kits/{kit_id}/fonts/{font_id}"}]
+
+
+@pytest.mark.parametrize("fonts, heading, body", [
+    ([{"name": "Inter", "usage": "body"}, {"name": "Fraunces", "usage": "headings"}], "Fraunces", "Inter"),
+    ([{"name": "Sora"}, {"name": "Manrope"}], "Sora", "Manrope"),
+    ([{"name": "Sora"}], "Sora", "Sora"),
+    ([], "", ""),
+])
+def test_a_campaign_carries_its_kits_heading_and_body_fonts(client, auth, refs, fonts, heading, body):
+    """The fonts marked for headings and body win over list order; unmarked, the first two are used."""
+    kit_id = client.post(KITS, json={"name": "Type", "fonts": fonts}, headers=auth("manager")).json()["id"]
+    kit = client.post("/api/v1/campaigns", headers=auth("manager"), json={
+        "title": "Type", "brief": "A campaign to check the font roles come along.", "channels": ["instagram"],
+        "brand_kit_id": kit_id, "approver_id": refs.users["approver"]}).json()["brand_kit"]
+    assert (kit["heading_font"], kit["body_font"]) == (heading, body)
+
+
+def test_a_campaign_lists_its_kits_logos_to_choose_from(client, auth, refs):
+    """With the campaign come the kit's logos (id and label), so the brief can pick one."""
+    kit_id = refs.brand_kits["vibe"]
+    logo_id = upload(client, auth("manager"), kit_id, label="White").json()["id"]
+    body = client.post("/api/v1/campaigns", headers=auth("manager"), json={
+        "title": "Logos", "brief": "A campaign to check the logos come along.", "channels": ["instagram"],
+        "brand_kit_id": kit_id, "approver_id": refs.users["approver"]}).json()
+    assert body["brand_kit"]["logos"] == [{"id": logo_id, "label": "White"}]
 
 
 # ---------- saved corrections ----------

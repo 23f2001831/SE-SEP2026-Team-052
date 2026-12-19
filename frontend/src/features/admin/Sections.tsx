@@ -4,9 +4,8 @@ import { Badge } from "../../components/ui/badge";
 import { Input } from "../../components/ui/input";
 import { TiltCard } from "../../components/motion/TiltCard";
 import { fadeUp, spring, stagger } from "../../lib/motion";
-import { Chips } from "./Chips";
 import { Toggle } from "./Toggle";
-import type { ApprovalMode, BrandKit, Social, WorkspaceSettings } from "./api";
+import type { ApprovalMode, Social, WorkspaceSettings } from "./api";
 
 const REGIONS = ["eu-west", "us-east", "ap-south"];
 
@@ -71,46 +70,6 @@ export function WorkspaceSection({ value, onChange, readOnly }: { value: Workspa
             <Badge tone="approved">active</Badge>
           </span>
         </TiltCard>
-      </motion.div>
-    </motion.div>
-  );
-}
-
-export function BrandSection({ value, onChange, readOnly }: { value: BrandKit; onChange: (v: BrandKit) => void; readOnly: boolean }) {
-  return (
-    <motion.div variants={stagger} initial="hidden" animate="show" className="grid gap-5 md:grid-cols-2">
-      <Field label="brand name" id="brand-name">
-        <Input id="brand-name" value={value.name} disabled={readOnly} onChange={(e) => onChange({ ...value, name: e.target.value })} />
-      </Field>
-      <Field label="tone of voice" id="brand-tone">
-        <Input id="brand-tone" value={value.tone} disabled={readOnly} onChange={(e) => onChange({ ...value, tone: e.target.value })} />
-      </Field>
-      <motion.div variants={fadeUp}>
-        <Chips label="hashtags" values={value.hashtags} readOnly={readOnly} placeholder="#addone + enter" onChange={(hashtags) => onChange({ ...value, hashtags })} />
-      </motion.div>
-      <motion.div variants={fadeUp}>
-        <Chips label="banned words" tone="bubble" values={value.banned_words} readOnly={readOnly} placeholder="word + enter" onChange={(banned_words) => onChange({ ...value, banned_words })} />
-      </motion.div>
-      <motion.div variants={fadeUp} className="md:col-span-2">
-        <p className="mb-1.5 text-sm font-semibold">palette</p>
-        <div className="flex flex-wrap gap-3">
-          {value.palette.map((c, i) => (
-            <motion.label key={i} whileHover={{ y: -4, rotate: -4 }} transition={spring} className="flex flex-col items-center gap-1 text-[11px] font-mono text-muted">
-              <span className="relative h-12 w-12 overflow-hidden rounded-2xl border-2 border-fg shadow-pop-sm" style={{ background: c }}>
-                {!readOnly && (
-                  <input
-                    type="color"
-                    aria-label={`palette colour ${i + 1}`}
-                    value={c}
-                    onChange={(e) => onChange({ ...value, palette: value.palette.map((x, j) => (j === i ? e.target.value : x)) })}
-                    className="absolute inset-0 cursor-pointer opacity-0"
-                  />
-                )}
-              </span>
-              {c}
-            </motion.label>
-          ))}
-        </div>
       </motion.div>
     </motion.div>
   );

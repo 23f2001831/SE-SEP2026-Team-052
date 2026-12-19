@@ -95,6 +95,18 @@ class LogoOut(BaseModel):
     created_at: datetime
 
 
+class FontFileOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    family: str
+    usage: str
+    filename: str
+    content_type: str
+    size_bytes: int
+    created_at: datetime
+
+
 class CorrectionIn(BaseModel):
     text: str = Field(min_length=3, max_length=300, description="A rule every later draft for this brand should follow",
                       json_schema_extra=documented(AT_LEAST_3_AFTER_COLLAPSE))
@@ -127,6 +139,7 @@ class BrandKitOut(BaseModel):
     palette: list[str]
     fonts: list[Font]
     logos: list[LogoOut]
+    font_files: list[FontFileOut]
     corrections: list[CorrectionOut]
     updated_at: datetime
 

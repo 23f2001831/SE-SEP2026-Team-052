@@ -111,3 +111,40 @@ body {
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* A light grey checkerboard behind a logo, so its see-through parts (and a white logo) still show */
+.checker {
+  background-color: #fff;
+  background-image: conic-gradient(#e9e7f2 25%, transparent 0 50%, #e9e7f2 0 75%, transparent 0);
+  background-size: 14px 14px;
+}
+/* The same on dark, to check a light logo */
+.checker-dark {
+  background-color: #16122b;
+  background-image: conic-gradient(#221d3d 25%, transparent 0 50%, #221d3d 0 75%, transparent 0);
+  background-size: 14px 14px;
+}
+
+/* The colour picker's bars (hue, red, green, blue): a round white handle; each bar sets its own track colours */
+.colour-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 12px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.colour-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: #fff;
+  border: 2px solid #16122b;
+}
+.colour-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: #fff;
+  border: 2px solid #16122b;
+}
