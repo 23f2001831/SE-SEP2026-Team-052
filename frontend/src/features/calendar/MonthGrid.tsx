@@ -86,7 +86,8 @@ export function MonthGrid({
                       key={p.id}
                       initial={{ scale: 0 }}
                       animate={{ scale: 1 }}
-                      className="flex max-w-full items-center gap-1 truncate rounded-full bg-card/80 px-1.5 py-0.5 text-[10px] font-semibold"
+                      title={p.assigned === false ? `${p.campaign_title ?? "A campaign"} · not yours` : p.campaign_title}
+                      className={`flex max-w-full items-center gap-1 truncate rounded-full bg-card/80 px-1.5 py-0.5 text-[10px] font-semibold ${p.assigned === false ? "opacity-45 grayscale" : ""}`}
                     >
                       <span className={`h-2 w-2 shrink-0 rounded-full ${channelDot[p.channel] || "bg-muted"}`} />
                       <span className="hidden truncate md:inline">{p.channel}</span>

@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
-from app.core.deps import DB, Actor, Member, piece_in_workspace, require_roles
+from app.core.deps import DB, Actor, Member, is_assigned, piece_in_workspace, require_roles
 from app.core.errors import errors
 from app.api.v1.integrations import Platform as IntegrationPlatform
 from app.core.ids import DatabaseId, DatabasePathId, NotBool
@@ -45,6 +45,8 @@ class CalendarPostOut(BaseModel):
     scheduled_at: datetime | None
     publish_targets: list[str] | None = None
     can_schedule: bool = Field(description="Whether you can schedule, move or unschedule this post now")
+    assigned: bool = Field(default=True, description="Whether you're on its campaign and can open the post; the "
+                                                     "calendar shows everyone's posts")
 
 
 EventKind = Literal["holiday", "festival", "product_drop", "internal"]
@@ -152,13 +154,15 @@ def _out(piece: ContentPiece, actor: Actor | None = None) -> CalendarPostOut:
         scheduled_at=piece.scheduled_at,
         publish_targets=list(piece.publish_targets) if piece.publish_targets else None,
         can_schedule=bool(actor and actor.role == "manager" and piece.status in MOVABLE),
+        assigned=actor is None or is_assigned(actor, piece.campaign),
     )
 
 
 def _pieces(actor: Actor):
     # _out reads each post's campaign and current version: load them with the posts, not one query per post.
     return (select(ContentPiece).join(Campaign).where(Campaign.workspace_id == actor.workspace_id)
-            .options(selectinload(ContentPiece.campaign), selectinload(ContentPiece.current_version)))
+            .options(selectinload(ContentPiece.campaign).selectinload(Campaign.helpers),
+                     selectinload(ContentPiece.current_version)))
 
 
 @router.get(

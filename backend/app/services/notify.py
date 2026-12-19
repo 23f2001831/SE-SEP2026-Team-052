@@ -12,7 +12,7 @@ from collections.abc import Iterable
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import ContentPiece, Membership, Notification, User
+from app.models import Campaign, ContentPiece, Membership, Notification, User
 
 def send(db: Session, user_ids: Iterable[int | None], text: str, link: str = "", *, skip: int | None = None) -> None:
     """One notification for each person in user_ids, except `skip` (whoever did the action)."""
@@ -28,9 +28,12 @@ def members(db: Session, workspace_id: int, roles: Iterable[str]) -> list[int]:
     ))
 
 
-def reviewers(db: Session, workspace_id: int) -> list[int]:
-    """Who reviews a post sent for review: the Approvers, or the Managers when the workspace has no Approver."""
-    return members(db, workspace_id, ["approver"]) or members(db, workspace_id, ["manager"])
+def reviewers(db: Session, campaign: Campaign) -> list[int]:
+    """Who reviews a post sent for review: the campaign's Approvers (main and helping) who are still active
+    Approvers in the workspace, or the Managers when it has none."""
+    assigned = {campaign.approver_id} | {h.user_id for h in campaign.helpers if h.role == "approver"}
+    approvers = [i for i in members(db, campaign.workspace_id, ["approver"]) if i in assigned]
+    return approvers or members(db, campaign.workspace_id, ["manager"])
 
 
 def managers(db: Session, workspace_id: int) -> list[int]:

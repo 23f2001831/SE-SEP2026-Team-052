@@ -19,8 +19,13 @@ FULL_BRIEF = {
 }
 
 
-def create(client, headers, **overrides):
-    return client.post(CAMPAIGNS, json={**FULL_BRIEF, **overrides}, headers=headers)
+@pytest.fixture
+def create(client, refs):
+    """Post a full brief with the demo Approver as its main Approver; overrides change any field."""
+    def make(headers, **overrides):
+        body = {**FULL_BRIEF, "approver_id": refs.users["approver"], **overrides}
+        return client.post(CAMPAIGNS, json=body, headers=headers)
+    return make
 
 
 def test_list_is_this_workspace_newest_first(client, auth):
@@ -30,10 +35,10 @@ def test_list_is_this_workspace_newest_first(client, auth):
     assert campaigns[0]["owner_email"] == "maya@demo.dev"
 
 
-def test_manager_creates_a_campaign_for_a_creator(client, db, auth, refs):
+def test_manager_creates_a_campaign_for_a_creator(client, db, auth, refs, create):
     """201: assigned to the chosen Creator, constraints pinned, notes kept, duplicate channels removed, the brief
     check ready, a template draft per channel, the creation audited, and the Creator told."""
-    res = create(client, auth("manager"), brand_kit_id=refs.brand_kits["vibe"], creator_id=refs.users["maya"],
+    res = create(auth("manager"), brand_kit_id=refs.brand_kits["vibe"], creator_id=refs.users["maya"],
                  notes="  Keep it under 100 words.  ", constraints=["Mention free returns", " ", "Mention free returns"])
     assert res.status_code == 201
     body = res.json()
@@ -50,27 +55,27 @@ def test_manager_creates_a_campaign_for_a_creator(client, db, auth, refs):
     assert note.link == f"/campaigns/{body['id']}"
 
 
-def test_a_new_campaign_opens_with_template_drafts_and_no_ai_call(client, db, auth, refs):
-    """Each channel gets a draft at once: 3 options from the brief, version 1 noted "template", credited to the
+def test_a_new_campaign_opens_with_template_drafts_and_no_ai_call(client, db, auth, refs, create):
+    """Each channel gets a draft at once, built from the brief: version 1 noted "template", credited to the
     Creator (so the Manager can still review it), and no AI model is asked."""
-    body = create(client, auth("manager"), creator_id=refs.users["maya"]).json()
+    body = create(auth("manager"), creator_id=refs.users["maya"]).json()
     for post in body["pieces"]:
-        assert post["status"] == "draft" and len(post["options"]) == 3 and post["body"] == post["options"][0]
+        assert post["status"] == "draft" and "options" not in post
         assert post["versions"] == [{**post["versions"][0], "number": 1, "note": "template"}]
         assert post["author"] == "maya@demo.dev"
         assert "Free shipping for waitlist members" in post["body"]
     assert db.scalars(select(LLMCall).where(LLMCall.campaign_id == body["id"])).all() == []
 
 
-def test_the_campaign_carries_its_brand_fonts_for_the_image_editor(client, auth, refs):
+def test_the_campaign_carries_its_brand_fonts_for_the_image_editor(client, auth, refs, create):
     """The studio gets the brand kit's font names with the campaign, so the image editor can offer them first."""
-    body = create(client, auth("manager"), brand_kit_id=refs.brand_kits["vibe"], creator_id=refs.users["maya"]).json()
+    body = create(auth("manager"), brand_kit_id=refs.brand_kits["vibe"], creator_id=refs.users["maya"]).json()
     assert body["brand_kit"]["fonts"] and "Space Grotesk" in body["brand_kit"]["fonts"]
 
 
-def test_a_channel_added_later_gets_its_template_draft(client, auth, refs):
+def test_a_channel_added_later_gets_its_template_draft(client, auth, refs, create):
     """Adding Facebook to a campaign gives Facebook a template draft; the other channels keep theirs."""
-    body = create(client, auth("manager"), creator_id=refs.users["maya"]).json()
+    body = create(auth("manager"), creator_id=refs.users["maya"]).json()
     before = {p["channel"]: p["id"] for p in body["pieces"]}
     res = client.patch(f"{CAMPAIGNS}/{body['id']}", json={"channels": ["linkedin", "instagram", "facebook"]},
                        headers=auth("manager"))
@@ -79,29 +84,29 @@ def test_a_channel_added_later_gets_its_template_draft(client, auth, refs):
     assert after["linkedin"] == before["linkedin"] and after["instagram"] == before["instagram"]
 
 
-def test_without_a_creator_the_manager_drafts_it(client, auth):
+def test_without_a_creator_the_manager_drafts_it(client, auth, create):
     """creator_id left out: the Manager owns the campaign."""
-    assert create(client, auth("manager")).json()["owner_email"] == "manager@demo.dev"
+    assert create(auth("manager")).json()["owner_email"] == "manager@demo.dev"
 
 
 @pytest.mark.parametrize("who", ["approver", "platform"])
-def test_only_creators_or_managers_can_be_assigned(client, auth, refs, who):
+def test_only_creators_or_managers_can_be_assigned(client, auth, refs, who, create):
     """Assigning an Approver, or someone outside the workspace, is 422."""
-    assert create(client, auth("manager"), creator_id=refs.users[who]).status_code == 422
+    assert create(auth("manager"), creator_id=refs.users[who]).status_code == 422
 
 
-def test_constraints_need_3_to_300_characters(client, auth):
-    assert create(client, auth("manager"), constraints=["ok"]).status_code == 422
-    assert create(client, auth("manager"), constraints=["x" * 301]).status_code == 422
+def test_constraints_need_3_to_300_characters(client, auth, create):
+    assert create(auth("manager"), constraints=["ok"]).status_code == 422
+    assert create(auth("manager"), constraints=["x" * 301]).status_code == 422
 
 
 def test_reassigning_tells_the_new_creator(client, db, auth, refs):
-    """A Manager moves Spring launch to Maya: she can draft it and is told; the first Creator no longer can."""
+    """A Manager moves Spring launch to Maya: she can draft it and is told; the first Creator can't open it now."""
     url = f"{CAMPAIGNS}/{refs.campaigns['spring']}"
     res = client.patch(url, json={"creator_id": refs.users["maya"]}, headers=auth("manager"))
     assert res.status_code == 200 and res.json()["owner_email"] == "maya@demo.dev"
     assert client.get(url, headers=auth("maya")).json()["can_edit"] is True
-    assert client.get(url, headers=auth("creator")).json()["can_edit"] is False
+    assert client.get(url, headers=auth("creator")).status_code == 403
     note = db.scalar(select(Notification).where(Notification.user_id == refs.users["maya"])
                      .order_by(Notification.id.desc()))
     assert note.text == "manager@demo.dev assigned you the campaign Spring launch"
@@ -125,10 +130,10 @@ def test_creators_cant_change_the_brief(client, auth, refs, change):
     assert res.status_code == 403
 
 
-def test_brief_check_flags_what_generation_needs(client, auth):
+def test_brief_check_flags_what_generation_needs(client, auth, refs):
     """A brief saved with only a title, goal and channel is not ready: audience, offer and CTA are listed."""
-    res = client.post(CAMPAIGNS, json={"title": "Quick note", "brief": "Say hello", "channels": ["blog"]},
-                      headers=auth("manager"))
+    res = client.post(CAMPAIGNS, json={"title": "Quick note", "brief": "Say hello", "channels": ["blog"],
+                                       "approver_id": refs.users["approver"]}, headers=auth("manager"))
     check = res.json()["brief_check"]
     assert check["ready"] is False and check["missing"] == ["audience", "offer", "cta"]
     assert "Add who it's for." in check["messages"]
@@ -143,9 +148,9 @@ def test_brief_check_flags_what_generation_needs(client, auth):
     {"channels": []},
     {"channels": ["email"]},
 ])
-def test_invalid_briefs_are_422(client, auth, change):
+def test_invalid_briefs_are_422(client, auth, change, create):
     """A title under 3 characters, an empty or blank brief, no channels or an unknown channel is 422."""
-    assert create(client, auth("manager"), **change).status_code == 422
+    assert create(auth("manager"), **change).status_code == 422
 
 
 def test_editing_the_brief_to_blank_is_422(client, auth, refs):
@@ -155,14 +160,14 @@ def test_editing_the_brief_to_blank_is_422(client, auth, refs):
 
 
 @pytest.mark.parametrize("who", ["creator", "approver"])
-def test_only_managers_create(client, auth, who):
+def test_only_managers_create(auth, who, create):
     """Creating a campaign as a Creator or an Approver is 403: a Manager briefs and assigns campaigns."""
-    assert create(client, auth(who)).status_code == 403
+    assert create(auth(who)).status_code == 403
 
 
-def test_another_workspaces_brand_kit_is_422(client, auth, refs):
+def test_another_workspaces_brand_kit_is_422(client, auth, refs, create):
     """Linking Harbor Coffee's brand kit to a Vibe Studio campaign is 422."""
-    assert create(client, auth("manager"), brand_kit_id=refs.brand_kits["harbor"]).status_code == 422
+    assert create(auth("manager"), brand_kit_id=refs.brand_kits["harbor"]).status_code == 422
 
 
 def test_get_campaign_with_posts_and_permissions(client, auth, refs):
@@ -176,11 +181,11 @@ def test_get_campaign_with_posts_and_permissions(client, auth, refs):
 
 
 def test_campaign_has_what_the_studio_shows(client, auth, refs):
-    """Each post comes in full (text, options, versions, flags), with the chat and the brand kit's guidelines."""
+    """Each post comes in full (text, versions, flags), with the chat and the brand kit's guidelines."""
     body = client.get(f"{CAMPAIGNS}/{refs.campaigns['spring']}", headers=auth("creator")).json()
     post = body["pieces"][0]
     assert post["body"] and post["versions"] and post["current_version"] >= 1
-    assert {"options", "comments", "history", "flags"} <= set(post)
+    assert {"versions", "comments", "history", "flags"} <= set(post)
     assert [m["role"] for m in body["chat"]] == ["user", "assistant"]
     assert body["brand_kit"]["tone"] and body["brand_kit"]["banned_words"]
 
