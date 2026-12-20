@@ -98,8 +98,7 @@ def test_a_failed_save_leaves_no_file_behind(client, db, auth, refs, uploads, mo
         raise RuntimeError("database went away")
 
     monkeypatch.setattr("app.api.v1.brand_kits.record", boom)
-    with pytest.raises(RuntimeError):
-        upload(client, auth("manager"), refs.brand_kits["vibe"])
+    assert upload(client, auth("manager"), refs.brand_kits["vibe"]).status_code == 500
     assert stored(uploads) == []
     assert db.scalar(select(func.count(BrandLogo.id))) == 0
 

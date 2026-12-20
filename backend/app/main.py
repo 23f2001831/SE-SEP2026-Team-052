@@ -13,6 +13,7 @@ from sqlalchemy import inspect
 import app.api.v1 as api_v1
 from app.core import openapi
 from app.core.config import settings
+from app.core.crashes import ReadableErrors
 from app.core.hardening import BodySizeLimit, SecurityHeaders
 from app.db import SessionLocal, engine, get_db
 from app.services.publishing import run_scheduler
@@ -67,7 +68,8 @@ app = FastAPI(
 )
 
 # The last middleware added runs first: CORS wraps everything, so even a 413 from the size limit
-# reaches the browser with CORS headers it can read.
+# or a crash turned into a 500 reaches the browser with CORS headers it can read.
+app.add_middleware(ReadableErrors)
 app.add_middleware(BodySizeLimit)
 app.add_middleware(SecurityHeaders)
 app.add_middleware(
