@@ -208,6 +208,19 @@ def fit(text: str, channel: str) -> str:
     return text
 
 
+# ---------- template drafts: what a new campaign opens with ----------
+
+TEMPLATE_NOTE = "template"  # the note on a template draft's version, so the studio can say it isn't AI yet
+
+
+def template_options(campaign: Campaign, channel: str) -> list[str]:
+    """Three drafts for a channel, built from the brief with no AI call, each within the channel's limits.
+
+    A new campaign opens with these at once; "generate drafts" replaces them with AI drafts as new versions.
+    """
+    return [fit(text, channel) for text in offline_options(campaign, channel, offline_core(campaign))]
+
+
 # ---------- the offline writer: same shapes, built from the brief ----------
 
 

@@ -287,6 +287,29 @@ function checkDrafter(u: DUser, id: string) {
   if (!d || d.workspace_id !== u.workspace_id || !["creator", "manager"].includes(d.role))
     throw new HttpError(422, "creator_id: pick a Creator or Manager in your workspace");
 }
+// Like the API: each channel with no post yet starts with a template draft from the brief (no AI call),
+// credited to the campaign's Creator so a Manager can still review it.
+function addTemplateDrafts(u: DUser, c: Campaign) {
+  const by = userById(c.owner_id)?.email ?? u.email;
+  for (const ch of c.channels) {
+    if (db.pieces.some((p) => p.campaign_id === c.id && p.channel === ch && p.status !== "rejected")) continue;
+    const opts = options(c, ch, kitOf(c), 0);
+    db.pieces.push({
+      id: nextId("p"),
+      campaign_id: c.id,
+      channel: ch,
+      status: "draft",
+      options: opts,
+      selected_option: 0,
+      versions: [{ number: 1, body: opts[0], note: "template", created_by: by, created_at: iso(Date.now()) }],
+      comments: [],
+      history: [],
+      submitted_at: null,
+      scheduled_at: null,
+      created_at: iso(Date.now()),
+    });
+  }
+}
 function tellCreator(u: DUser, c: Campaign) {
   if (c.owner_id !== u.id) notify([c.owner_id], `${u.email} assigned you the campaign ${c.title}`, `/campaigns/${c.id}`);
 }
@@ -319,6 +342,7 @@ route("POST", "/campaigns", (ctx) => {
     created_at: iso(Date.now()),
   };
   db.campaigns.unshift(c);
+  addTemplateDrafts(u, c);
   audit(u, "created campaign", null, { campaign_id: c.id, target: c.title });
   tellCreator(u, c);
   return campaignOut(c, u);
@@ -339,7 +363,10 @@ route("PATCH", "/campaigns/:id", (ctx) => {
     throw new HttpError(403, "Only a Manager can change the notes or who drafts the campaign");
   if (b.creator_id !== undefined) checkDrafter(u, String(b.creator_id));
   for (const k of ["title", "brief", "objectives", "audience", "offer", "cta", "notes"] as const) if (b[k] !== undefined) c[k] = String(b[k] ?? "").trim();
-  if (b.channels !== undefined) c.channels = b.channels as Channel[];
+  if (b.channels !== undefined) {
+    c.channels = b.channels as Channel[];
+    addTemplateDrafts(u, c); // a channel just added gets its template draft
+  }
   if (b.creator_id !== undefined && String(b.creator_id) !== c.owner_id) {
     c.owner_id = String(b.creator_id);
     tellCreator(u, c);
@@ -372,7 +399,7 @@ route("POST", "/campaigns/:id/generate", (ctx) => {
     if (existing) {
       existing.options = opts;
       existing.selected_option = 0;
-      addVersion(u, existing, opts[0], "regenerated");
+      addVersion(u, existing, opts[0], current(existing).note === "template" ? "option 1" : "regenerated");
     } else if (!db.pieces.some((p) => p.campaign_id === c.id && p.channel === ch && p.status !== "rejected")) {
       // A new post for a new channel, or for one whose post was dropped (like the API).
       const p: Piece = {

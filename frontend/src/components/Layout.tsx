@@ -36,7 +36,8 @@ const roleColor: Record<string, string> = {
   platform_admin: "bg-ink text-white dark:bg-white dark:text-ink",
 };
 
-export function Layout({ children }: { children: React.ReactNode }) {
+/** The signed-in page frame. `tight` trims the top gap, for working screens like the studio that fill the window. */
+export function Layout({ children, tight = false }: { children: React.ReactNode; tight?: boolean }) {
   const { user, logout } = useAuth();
   const nav = useNavigate();
   useEffect(preloadPages, []);
@@ -109,7 +110,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-        className="mx-auto max-w-6xl px-4 py-8"
+        className={`mx-auto max-w-6xl px-4 ${tight ? "pb-4 pt-3" : "py-8"}`}
       >
         {children}
       </motion.main>

@@ -175,14 +175,18 @@ def load_settings() -> Settings:
             "openrouter": _str("OPENROUTER_API_KEY", ""),
             "groq": _str("GROQ_API_KEY", ""),
             "gemini": _str("GEMINI_API_KEY", ""),
+            # The critic's own Groq model: the same key, a different model family from the writer's, so it is fast
+            # and still doesn't grade its own writing.
+            "groq_critic": _str("GROQ_API_KEY", ""),
         },
         provider_models={
             "openrouter": _str("OPENROUTER_MODEL", "nvidia/nemotron-3-ultra-550b-a55b:free"),
             "groq": _str("GROQ_MODEL", "openai/gpt-oss-20b"),
             "gemini": _str("GEMINI_MODEL", "gemini-3.6-flash"),
+            "groq_critic": _str("GROQ_CRITIC_MODEL", "qwen/qwen3.8-27b"),
         },
         writer_providers=_list("WRITER_PROVIDERS", "gemini,groq,openrouter"),
-        critic_providers=_list("CRITIC_PROVIDERS", "groq,openrouter,gemini"),
+        critic_providers=_list("CRITIC_PROVIDERS", "groq_critic,openrouter,gemini"),
         image_providers=_list("IMAGE_PROVIDERS", "cloudflare,together,openrouter,pollinations"),
         image_keys={
             "cloudflare": _str("CLOUDFLARE_API_TOKEN", ""),
