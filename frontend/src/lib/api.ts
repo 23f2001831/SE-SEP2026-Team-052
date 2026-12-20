@@ -50,7 +50,7 @@ async function renewTokens(): Promise<string> {
 api.interceptors.response.use(undefined, async (error) => {
   const original = error.config;
   // A wrong password or a used-up refresh token is a real 401: don't try to renew those.
-  const isSignInCall = ["/auth/login", "/auth/register", "/auth/refresh", "/auth/logout"].includes(original?.url);
+  const isSignInCall = ["/auth/login", "/auth/google", "/auth/register", "/auth/refresh", "/auth/logout"].includes(original?.url);
   if (DEMO_MODE || error.response?.status !== 401 || isSignInCall || original._retried) throw error;
   original._retried = true;
   try {
@@ -119,6 +119,12 @@ export async function register(payload: { email: string; password: string; role?
 }
 export async function login(email: string, password: string) {
   const { data } = await api.post<TokenPair>("/auth/login", { email, password });
+  setTokens(data.access_token, data.refresh_token);
+  return data;
+}
+/** Sign in with the ID token Google's button gave us; works only for an existing account with that email. */
+export async function googleLogin(credential: string) {
+  const { data } = await api.post<TokenPair>("/auth/google", { credential });
   setTokens(data.access_token, data.refresh_token);
   return data;
 }

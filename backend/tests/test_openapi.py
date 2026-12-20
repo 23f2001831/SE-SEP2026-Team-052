@@ -13,7 +13,7 @@ from app.main import app
 YAML_FILE = Path(__file__).resolve().parents[2] / "docs" / "api" / "openapi.yaml"
 SIGNED_OUT = {"/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout",
               "/api/v1/team/invites/accept", "/health",
-              "/api/v1/public/images/{key}"}
+              "/api/v1/public/images/{key}", "/api/v1/auth/google"}
 SPRINT_1 = ["US1", "US3", "US8", "US9", "US10", "US11", "US12"]
 
 
