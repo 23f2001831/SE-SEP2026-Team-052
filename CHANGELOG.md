@@ -36,6 +36,7 @@ Updated at each submission, after the tag is pushed.
 
 | Commit | Branch | Author | Reviewers | PR | Message |
 |---|---|---|---|---|---|
+| `ae65ed2` | `docs/m5/revised-user-stories` | Raunak Dey | — | #51 | docs(m5): bring the README up to the M5 build |
 | `d9e2288` | `docs/m5/revised-user-stories` | Raunak Dey | — | #51 | docs(m5): describe the user stories as built |
 
 ### 2026-12-16
