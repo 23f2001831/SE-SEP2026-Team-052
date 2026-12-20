@@ -11,6 +11,8 @@ import pytest
 from sqlalchemy import select
 
 from app.core import config
+from app.core.crashes import CRASHED
+from app.services.file_store import FileStoreError
 from app.main import app
 from app.models import LLMCall, Workspace
 from app.services import images
@@ -507,3 +509,39 @@ def test_cloudflares_safety_refusal_is_told_apart_from_other_errors(body, refusa
     with pytest.raises(ImageError) as caught:
         service.make("a cat", 1024, 1024, None)
     assert isinstance(caught.value, ContentRefused) is refusal
+
+
+# ---------- errors the browser can read ----------
+
+
+def _crash(error: Exception):
+    def save(data, content_type):
+        raise error
+    return save
+
+
+def test_a_file_store_failure_is_503_with_cors_headers(client, auth, refs, monkeypatch):
+    """When R2 refuses to keep a new image, the browser gets a readable 503 naming R2, not a "Network Error"."""
+    use_services(FakeService("cloudflare"))
+    piece = a_draft(client, auth, refs)
+    monkeypatch.setattr(images, "save", _crash(FileStoreError("Cloudflare R2 refused PUT post-images/x.png (403)")))
+    origin = config.settings.cors_origins[0]
+    res = client.post(f"{PIECES}/{piece['id']}/images/ai", json={"description": "a marketer at a laptop"},
+                      headers={**auth("creator"), "Origin": origin})
+    assert res.status_code == 503
+    assert "Cloudflare R2 refused" in res.json()["detail"]
+    assert res.headers["access-control-allow-origin"] == origin
+
+
+def test_any_other_crash_is_a_readable_500_with_cors_headers(client, auth, refs, monkeypatch):
+    """An error no route expected becomes a JSON 500 the website can show, with CORS headers."""
+    use_services(FakeService("cloudflare"))
+    piece = a_draft(client, auth, refs)
+    monkeypatch.setattr(images, "save", _crash(RuntimeError("disk on fire")))
+    origin = config.settings.cors_origins[0]
+    res = client.post(f"{PIECES}/{piece['id']}/images/ai", json={"description": "a marketer at a laptop"},
+                      headers={**auth("creator"), "Origin": origin})
+    assert res.status_code == 500
+    assert res.json()["detail"] == CRASHED
+    assert "disk on fire" not in res.text  # the details stay in the server log
+    assert res.headers["access-control-allow-origin"] == origin
