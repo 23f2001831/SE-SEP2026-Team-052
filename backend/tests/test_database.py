@@ -69,9 +69,12 @@ def test_migrations_keep_existing_content_on_sqlite(tmp_path):
 
     def counts():
         with Session(engine) as db:
-            return (db.scalar(select(func.count(ContentVersion.id))),
-                    db.scalar(select(func.count(ReviewComment.id))),
-                    db.scalar(select(func.count(ContentPiece.id)).where(ContentPiece.current_version_id.is_not(None))))
+            # Bluesky posts are left out: going below 0014 deletes them on purpose (no Bluesky channel before it)
+            older = select(ContentPiece.id).where(ContentPiece.channel != "bluesky")
+            return (db.scalar(select(func.count(ContentVersion.id)).where(ContentVersion.piece_id.in_(older))),
+                    db.scalar(select(func.count(ReviewComment.id)).where(ReviewComment.piece_id.in_(older))),
+                    db.scalar(select(func.count(ContentPiece.id)).where(ContentPiece.current_version_id.is_not(None),
+                                                                         ContentPiece.id.in_(older))))
 
     before = counts()
     assert all(before)
@@ -129,12 +132,12 @@ def test_timestamps_come_back_in_utc(db, refs):
 
 
 def test_seed_builds_the_demo_world(db, refs):
-    """The seed makes 3 workspaces, 8 people, 3 brand kits, 4 campaigns and 11 posts, each with a current version."""
+    """The seed makes 3 workspaces, 8 people, 3 brand kits, 4 campaigns and 14 posts (3 on Bluesky), each with a current version."""
     assert len(refs.workspaces) == 3 and len(refs.users) == 8
     assert db.scalar(select(func.count(BrandKit.id))) == 3
     assert db.scalar(select(func.count(Campaign.id))) == 4
     pieces = db.scalars(select(ContentPiece)).all()
-    assert len(pieces) == 11
+    assert len(pieces) == 14 and sum(p.channel == "bluesky" for p in pieces) == 3
     assert all(p.current_version is not None and p.current_version == p.versions[-1] for p in pieces)
     platform = db.get(User, refs.users["platform"])
     assert platform.is_platform_admin and platform.memberships == []
@@ -153,7 +156,7 @@ def test_seed_decisions_point_at_the_decided_version(db, refs):
     """Every seeded review decision in the audit log records the exact version that was decided."""
     verbs = ["approved", "signed off", "rejected", "requested changes on"]
     decisions = db.scalars(select(AuditLog).where(AuditLog.verb.in_(verbs))).all()
-    assert len(decisions) == 11
+    assert len(decisions) == 13
     for row in decisions:
         version = db.get(ContentVersion, row.version_id)
         assert version.piece_id == row.piece_id and row.comment

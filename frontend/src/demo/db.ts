@@ -8,7 +8,7 @@
  */
 
 export type Role = "creator" | "approver" | "manager" | "platform_admin";
-export type Channel = "blog" | "linkedin" | "facebook" | "instagram";
+export type Channel = "blog" | "linkedin" | "facebook" | "instagram" | "bluesky";
 export type PieceStatus =
   | "draft"
   | "in_review"
@@ -335,7 +335,7 @@ function build() {
       objectives: "Drive pre-orders in launch week and grow the newsletter list.",
       audience: "Existing customers and 20–30 year-old first-time buyers",
       cta: "Pre-order the spring drop",
-      channels: ["blog", "linkedin", "instagram", "facebook"],
+      channels: ["blog", "linkedin", "instagram", "facebook", "bluesky"],
       core_message: {
         headline: "The spring collection is here",
         key_points: ["Lighter fabrics, bolder colours", "Made in small batches", "Pre-orders ship first"],
@@ -361,7 +361,7 @@ function build() {
       objectives: "Show real outcomes from customers to build trust with prospects.",
       audience: "Marketing leads at small and mid-size teams",
       cta: "Read the full story",
-      channels: ["linkedin", "blog"],
+      channels: ["linkedin", "blog", "bluesky"],
       core_message: {
         headline: "How Acme ships content 3x faster",
         key_points: ["One brief, every channel", "Reviews in hours, not days", "Brand rules checked automatically"],
@@ -384,7 +384,7 @@ function build() {
       objectives: "Sign up 500 students for the discount.",
       audience: "University students",
       cta: "Grab your student code",
-      channels: ["instagram", "facebook"],
+      channels: ["instagram", "facebook", "bluesky"],
       core_message: null,
       chat: [],
       pinned: [],
@@ -549,6 +549,38 @@ function build() {
       submitted_at: ago(12),
       history: [{ action: "approve", status: "awaiting_signoff", reason: "Clear offer and on-brand. Over to a Manager.", by: "approver@demo.dev", at: ago(4), version: 1 }],
     }),
+    // Bluesky: short like a post on X (300 characters, at most 2 hashtags), as in backend/app/seed.py
+    piece({
+      id: "p_12",
+      campaign_id: "c_1",
+      channel: "bluesky",
+      status: "in_review",
+      versions: [
+        v(1, "Spring is here. Lighter fabrics, bolder colours, all made in small batches. Pre-order now and yours ships first. #vibestudio #spring #newdrop #fashion", "written by AI", C, 20),
+        v(2, "Spring is here 🌸 Lighter fabrics, bolder colours, every piece made in small batches. Pre-orders ship first. #vibestudio #spring", "edited", C, 7),
+      ],
+      submitted_at: ago(6),
+    }),
+    piece({
+      id: "p_13",
+      campaign_id: "c_2",
+      channel: "bluesky",
+      status: "published",
+      versions: [v(1, "Acme's four-person team cut a week of campaign work to two days: one brief, every channel, reviews in hours. Read the full story. #vibestudio", "written by AI", C, 120)],
+      submitted_at: ago(110),
+      history: [
+        { action: "approve", status: "awaiting_signoff", reason: "Short and clear.", by: "approver@demo.dev", at: ago(100), version: 1 },
+        { action: "approve", status: "approved", reason: "Good to go.", by: "manager@demo.dev", at: ago(98), version: 1 },
+      ],
+      scheduled_at: onDay(-1, 12),
+    }),
+    piece({
+      id: "p_14",
+      campaign_id: "c_3",
+      channel: "bluesky",
+      status: "draft",
+      versions: [v(1, "Students: 20% off all week with your student code, plus a collab drop with @campusclub. Bring your student ID. #vibestudio", "written by AI", "maya@demo.dev", 10)],
+    }),
   ];
 
   const events: CalEvent[] = [
@@ -594,6 +626,7 @@ function build() {
         { id: "linkedin", handle: "@vibestudio", connected: true },
         { id: "instagram", handle: "@vibe.studio", connected: true },
         { id: "facebook", handle: "Vibe Studio", connected: false },
+        { id: "bluesky", handle: "", connected: false },
       ],
     },
   };

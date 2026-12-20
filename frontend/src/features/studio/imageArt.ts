@@ -11,6 +11,7 @@ export const POST_SIZES: Record<Channel, [number, number]> = {
   facebook: [1200, 630],
   instagram: [1080, 1080],
   blog: [1600, 900],
+  bluesky: [1200, 675],
 };
 
 export type GradientStyle = "linear" | "radial" | "mesh";

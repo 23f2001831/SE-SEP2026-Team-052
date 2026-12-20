@@ -1,8 +1,8 @@
 import { api } from "../../lib/api";
 import type { Channel } from "../studio/api";
 
-// Bluesky and Mastodon aren't channels: a post can also go out there when it's published.
-export type IntegrationPlatform = Channel | "instavibe" | "bluesky" | "mastodon";
+// Mastodon isn't a channel: any post can also go out there when it's published.
+export type IntegrationPlatform = Channel | "instavibe" | "mastodon";
 export const INTEGRATION_PLATFORMS: IntegrationPlatform[] = [
   "instavibe",
   "instagram",

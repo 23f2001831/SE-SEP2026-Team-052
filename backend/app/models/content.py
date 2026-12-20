@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from app.models.brand import BrandKit, BrandLogo
     from app.models.identity import User, Workspace
 
-CHANNELS = ("blog", "linkedin", "instagram", "facebook")
+CHANNELS = ("blog", "linkedin", "instagram", "facebook", "bluesky")
 PIECE_STATUSES = (
     "draft",
     "in_review",

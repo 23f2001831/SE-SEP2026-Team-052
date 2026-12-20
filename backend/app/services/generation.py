@@ -45,7 +45,8 @@ SYSTEM_PROMPT = """You write marketing posts for a brand's content team.
 {context}"""
 
 # How long each channel's post should be, in words. The prompts ask for it and the critic checks it in code.
-CHANNEL_WORDS = {"blog": (400, 700), "linkedin": (150, 300), "instagram": (60, 150), "facebook": (80, 150)}
+CHANNEL_WORDS = {"blog": (400, 700), "linkedin": (150, 300), "instagram": (60, 150), "facebook": (80, 150),
+                 "bluesky": (20, 40)}
 
 CHANNEL_RULES = {
     "blog": 'a title line starting with "# ", then {} to {} words: an opening that names the reader\'s problem, '
@@ -57,11 +58,13 @@ CHANNEL_RULES = {
                  "hashtags at the end",
     "facebook": "conversational, {} to {} words; ask the reader something, give the call to action, then up to 3 "
                 "hashtags at the end",
+    "bluesky": "short and punchy, like a post on X: {} to {} words and under 300 characters counting hashtags; one "
+               "idea, the call to action, then up to 2 hashtags at the end",
 }
 CHANNEL_RULES = {ch: rule.format(*CHANNEL_WORDS[ch]) for ch, rule in CHANNEL_RULES.items()}
 
 # Room for the answer, in tokens, for one post of each channel (a word is about 1.4 tokens).
-CHANNEL_TOKENS = {"blog": 1100, "linkedin": 500, "instagram": 300, "facebook": 300}
+CHANNEL_TOKENS = {"blog": 1100, "linkedin": 500, "instagram": 300, "facebook": 300, "bluesky": 150}
 
 OFFLINE_NOTICE = ("No AI model answered (no API key is set, or every provider failed), so the text wasn't "
                   "rewritten. Add a key in backend/.env for real AI drafts.")
@@ -274,6 +277,8 @@ def offline_post(campaign: Campaign, channel: str, core: dict) -> str:
     tags = " ".join(t if t.startswith("#") else f"#{t}" for t in (kit.hashtags if kit else []))
     if channel == "blog":
         return f"# {head}\n\n" + "\n\n".join(points) + f"\n\n{cta}."
+    if channel == "bluesky":  # 300 characters: one point only
+        return f"{head}\n\n{points[0]}\n\n{cta} {tags}".strip()
     lines = "\n".join(f"• {p}" for p in points)
     return f"{head}\n\n{lines}\n\n{cta} {tags}".strip()
 

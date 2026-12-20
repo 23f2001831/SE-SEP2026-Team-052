@@ -1,7 +1,7 @@
 import { api, wireId, type Helper } from "../../lib/api";
 
-export type Channel = "blog" | "linkedin" | "facebook" | "instagram";
-export const CHANNELS: Channel[] = ["blog", "linkedin", "facebook", "instagram"];
+export type Channel = "blog" | "linkedin" | "facebook" | "instagram" | "bluesky";
+export const CHANNELS: Channel[] = ["blog", "linkedin", "facebook", "instagram", "bluesky"];
 
 export interface BrandKit {
   id: string;
@@ -123,6 +123,10 @@ export interface PostImage {
   created_at: string;
 }
 export type ImageStyle = "photo" | "illustration" | "3d" | "minimal";
+export interface ImageIdea {
+  angle: "people" | "product" | "idea";
+  description: string;
+}
 export interface AiImageResult {
   post: PieceDetail;
   image: PostImage | null;
@@ -260,6 +264,8 @@ export const regeneratePiece = async (id: string, feedback: string) =>
 export const aiDraft = async (id: string, feedback: string) =>
   (await api.post<AiDraftResult>(`/pieces/${id}/ai-draft`, { feedback })).data;
 export const aiSteps = async (id: string) => (await api.get<AiRun[]>(`/pieces/${id}/ai-steps`)).data;
+export const suggestImageIdeas = async (id: string) =>
+  (await api.post<{ ideas: ImageIdea[]; notice: string | null }>(`/pieces/${id}/images/ideas`)).data;
 export const makeAiImage = async (id: string, body: { description?: string; style?: ImageStyle; change_of?: string; change?: string }) =>
   (await api.post<AiImageResult>(`/pieces/${id}/images/ai`, body)).data;
 /** Send a gradient or template drawn in the browser, with the settings it was drawn from. */

@@ -171,12 +171,12 @@ def test_another_workspaces_brand_kit_is_422(client, auth, refs, create):
 
 
 def test_get_campaign_with_posts_and_permissions(client, auth, refs):
-    """Spring launch returns its pinned fact and five posts; can_edit is false for an Approver."""
+    """Spring launch returns its pinned fact and six posts; can_edit is false for an Approver."""
     res = client.get(f"{CAMPAIGNS}/{refs.campaigns['spring']}", headers=auth("approver"))
     assert res.status_code == 200
     body = res.json()
     assert body["pinned"] == ["Every piece mentions small-batch production"]
-    assert len(body["pieces"]) == 5 and body["can_edit"] is False
+    assert len(body["pieces"]) == 6 and body["can_edit"] is False
     assert body["core_message"]["headline"] == "The spring collection is here"
 
 
@@ -260,9 +260,21 @@ def test_content_filters(client, auth, refs):
     """GET /content?campaign_id=…&status=in_review returns only that campaign's posts in review."""
     res = client.get("/api/v1/content", params={"campaign_id": refs.campaigns["spring"], "status": "in_review"},
                      headers=auth("creator"))
-    assert [(p["channel"], p["status"]) for p in res.json()] == [("linkedin", "in_review")]
+    assert sorted((p["channel"], p["status"]) for p in res.json()) == [("bluesky", "in_review"), ("linkedin", "in_review")]
 
 
 def test_content_unknown_status_is_422(client, auth):
     """GET /content?status=lost is 422."""
     assert client.get("/api/v1/content", params={"status": "lost"}, headers=auth("creator")).status_code == 422
+
+
+def test_a_bluesky_channel_opens_with_a_draft_that_fits_300_characters(client, db, auth, refs, create):
+    """Bluesky is a channel of its own: a new campaign gets a Bluesky draft within 300 characters and 2 hashtags."""
+    res = create(auth("manager"), brand_kit_id=refs.brand_kits["vibe"], creator_id=refs.users["maya"],
+                 channels=["bluesky"], brief="A long brief. " * 40)
+    assert res.status_code == 201
+    (post,) = res.json()["pieces"]
+    piece = db.get(ContentPiece, post["id"])
+    assert post["channel"] == "bluesky"
+    text = piece.current_version.body
+    assert len(text) <= 300 and text.count("#") <= 2

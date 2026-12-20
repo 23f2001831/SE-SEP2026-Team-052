@@ -27,7 +27,7 @@ from app.services.audit import record
 router = APIRouter(prefix="/api/v1/integrations", tags=["integrations"])
 US10 = {"x-user-stories": ["US10"]}
 # Bluesky and Mastodon are not channels (no drafts of their own): a post can also go out there when published
-INTEGRATION_PLATFORMS = ("instavibe", *CHANNELS, "bluesky", "mastodon")
+INTEGRATION_PLATFORMS = ("instavibe", *CHANNELS, "mastodon")  # Mastodon: an extra place to send any post
 Platform = Literal[INTEGRATION_PLATFORMS]  # type: ignore[valid-type]
 
 DEFAULTS = {

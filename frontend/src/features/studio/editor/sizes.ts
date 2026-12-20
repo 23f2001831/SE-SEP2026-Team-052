@@ -32,6 +32,11 @@ export const RATIOS: Record<Channel, Ratio[]> = {
     { id: "16:9", label: "Header", w: 1600, h: 900, note: "The blog's header image" },
     { id: "1.91:1", label: "Share card", w: 1200, h: 630, note: "What LinkedIn and Facebook show when the post is shared" },
   ],
+  bluesky: [
+    { id: "16:9", label: "Landscape", w: 1200, h: 675, note: "Bluesky shows a wide image whole in the feed" },
+    { id: "1:1", label: "Square", w: 1080, h: 1080, note: "Takes more room on phones" },
+    { id: "4:5", label: "Portrait", w: 1080, h: 1350, note: "The tallest that shows without much cropping" },
+  ],
 };
 
 /** The widest and the tallest shape (width ÷ height) each feed shows; anything beyond is cropped to it. */
@@ -40,6 +45,7 @@ const FEED_LIMITS: Record<Channel, [number, number]> = {
   linkedin: [0.8, 1.91],
   facebook: [0.8, 1.91],
   blog: [16 / 9, 16 / 9], // the blog page always shows its header at 16:9
+  bluesky: [0.75, 2],
 };
 
 /** The shape a feed shows an image of this size in: its own, kept between the network's limits. */

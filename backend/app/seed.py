@@ -95,6 +95,7 @@ def seed(db: Session, now: datetime | None = None) -> SeedRefs:
                 {"id": "linkedin", "handle": "@vibestudio", "connected": True},
                 {"id": "instagram", "handle": "@vibe.studio", "connected": True},
                 {"id": "facebook", "handle": "Vibe Studio", "connected": False},
+                {"id": "bluesky", "handle": "", "connected": False},
             ],
         ),
         "harbor": Workspace(name="Harbor Coffee", generations_used=61, created_at=ago(24 * 21), socials=_no_socials()),
@@ -121,6 +122,10 @@ def seed(db: Session, now: datetime | None = None) -> SeedRefs:
         WorkspaceIntegration(
             workspace=workspaces["vibe"], platform="facebook", name="Facebook Page",
             handle="Vibe Studio", endpoint_url="", api_key="", connected=False,
+        ),
+        WorkspaceIntegration(  # not connected: a Manager adds the account's handle and app password
+            workspace=workspaces["vibe"], platform="bluesky", name="Bluesky",
+            handle="", endpoint_url="", api_key="", connected=False,
         ),
         WorkspaceIntegration(
             workspace=workspaces["vibe"], platform="blog", name="Company Blog",
@@ -170,7 +175,7 @@ def seed(db: Session, now: datetime | None = None) -> SeedRefs:
             audience="Existing customers and 20–30 year-old first-time buyers",
             offer="Pre-orders ship first", cta="Pre-order the spring drop",
             notes="Keep it upbeat. Legal asked us not to promise delivery dates.",
-            channels=["blog", "linkedin", "instagram", "facebook"],
+            channels=["blog", "linkedin", "instagram", "facebook", "bluesky"],
             core_message={
                 "headline": "The spring collection is here",
                 "key_points": ["Lighter fabrics, bolder colours", "Made in small batches", "Pre-orders ship first"],
@@ -185,7 +190,7 @@ def seed(db: Session, now: datetime | None = None) -> SeedRefs:
             brief="Monthly spotlight on how teams use the studio.",
             objectives="Show real outcomes from customers to build trust with prospects.",
             audience="Marketing leads at small and mid-size teams", cta="Read the full story",
-            channels=["linkedin", "blog"],
+            channels=["linkedin", "blog", "bluesky"],
             core_message={
                 "headline": "How Acme ships content 3x faster",
                 "key_points": ["One brief, every channel", "Reviews in hours, not days", "Brand rules checked automatically"],
@@ -200,7 +205,7 @@ def seed(db: Session, now: datetime | None = None) -> SeedRefs:
             brief="Student discount week with a creator collab.", objectives="Sign up 500 students for the discount.",
             audience="University students", offer="20% off for students all week", cta="Grab your student code",
             notes="Campus Club approves the collab wording, so name them exactly as @campusclub.",
-            channels=["instagram", "facebook", "linkedin"], pinned=["Mention that a student ID is needed"],
+            channels=["instagram", "facebook", "linkedin", "bluesky"], pinned=["Mention that a student ID is needed"],
             created_at=ago(20),
         ),
         "winter": Campaign(
@@ -239,7 +244,7 @@ def seed(db: Session, now: datetime | None = None) -> SeedRefs:
 
 
 def _no_socials() -> list[dict]:
-    return [{"id": channel, "handle": "", "connected": False} for channel in ("linkedin", "instagram", "facebook")]
+    return [{"id": channel, "handle": "", "connected": False} for channel in ("linkedin", "instagram", "facebook", "bluesky")]
 
 
 def _seed_pieces(db: Session, ago, users: dict[str, User], campaigns: dict[str, Campaign]) -> dict[str, ContentPiece]:
@@ -292,6 +297,22 @@ def _seed_pieces(db: Session, ago, users: dict[str, User], campaigns: dict[str, 
             ("Launch day is close. Here's a first look at the spring palette.", "written by AI", creator, 80),
         ], 75, [("approve", "Nice teaser.", "approver", 70), ("signoff", "Go.", "manager", 68)],
             {"scheduled_in_hours": 150}),
+        # Bluesky: short like a post on X (300 characters, at most 2 hashtags)
+        "spring_bluesky_review": (spring, "bluesky", "in_review", [
+            ("Spring is here. Lighter fabrics, bolder colours, all made in small batches. Pre-order now and yours "
+             "ships first. #vibestudio #spring #newdrop #fashion", "written by AI", creator, 20),
+            ("Spring is here 🌸 Lighter fabrics, bolder colours, every piece made in small batches. "
+             "Pre-orders ship first. #vibestudio #spring", "edited", creator, 7),
+        ], 6, [], {}),
+        "stories_bluesky_published": (stories, "bluesky", "published", [
+            ("Acme's four-person team cut a week of campaign work to two days: one brief, every channel, reviews "
+             "in hours. Read the full story. #vibestudio", "written by AI", creator, 120),
+        ], 110, [("approve", "Short and clear.", "approver", 100), ("signoff", "Good to go.", "manager", 98)],
+            {"scheduled_in_hours": -24}),
+        "campus_bluesky_draft": (campus, "bluesky", "draft", [
+            ("Students: 20% off all week with your student code, plus a collab drop with @campusclub. "
+             "Bring your student ID. #vibestudio", "written by AI", maya, 10),
+        ], None, [], {}),
         "campus_linkedin_signoff": (campus, "linkedin", "awaiting_signoff", [
             ("Back-to-campus week: 20% off with your student code, plus a collab drop with @campusclub. "
              "Bring your student ID in store or use the code online. #vibestudio", "written by AI", maya, 14),
@@ -399,7 +420,7 @@ def _seed_activity(db: Session, ago, users: dict[str, User], workspaces: dict[st
     for ws, campaign_id, purpose, hours in calls:
         db.add(LLMCall(workspace_id=workspaces[ws].id, campaign_id=campaign_id, purpose=purpose, provider="fake",
                        model="offline", prompt_tokens=420, completion_tokens=95, latency_ms=3, created_at=ago(hours)))
-    for key in ("stories_blog_published", "stories_linkedin_published"):
+    for key in ("stories_blog_published", "stories_linkedin_published", "stories_bluesky_published"):
         piece = pieces[key]
         db.add(PublishAttempt(piece_id=piece.id, publisher=PUBLISHER, success=True, response=RECORDED,
                               attempted_at=piece.scheduled_at))

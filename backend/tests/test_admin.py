@@ -26,7 +26,7 @@ def test_any_member_can_read(client, auth):
     body = res.json()
     assert body["workspace"] == {"name": "Vibe Studio", "approval_mode": "single", "region": "eu-west", "plan": "pro"}
     assert body["brand"]["name"] == "Vibe Studio" and body["brand"]["banned_words"] == ["synergy", "leverage"]
-    assert [s["id"] for s in body["socials"]] == ["linkedin", "instagram", "facebook"]
+    assert [s["id"] for s in body["socials"]] == ["linkedin", "instagram", "facebook", "bluesky"]
 
 
 @pytest.mark.parametrize("who", ["creator", "approver", "platform"])

@@ -29,20 +29,21 @@ def test_posts_need_auth(client, refs):
 
 
 def test_board_lists_reviewable_posts_newest_first(client, auth, refs):
-    """An Approver sees the five posts in review, awaiting sign-off, sent back or approved, the most recently
+    """An Approver sees the six posts in review, awaiting sign-off, sent back or approved, the most recently
     submitted first; the dropped post isn't on their board."""
     posts = client.get(POSTS, headers=auth("approver")).json()
-    assert len(posts) == 5
+    assert len(posts) == 6
     assert {p["status"] for p in posts} == {"in_review", "awaiting_signoff", "changes_requested", "approved"}
     assert posts[0]["id"] == refs.pieces["linkedin_review"]
 
 
 def test_filter_by_status(client, auth, refs):
-    """?status=in_review returns only the two posts waiting; an unknown status is 422."""
+    """?status=in_review returns only the three posts waiting; an unknown status is 422."""
     h = auth("approver")
     waiting = client.get(POSTS, params={"status": "in_review"}, headers=h).json()
     assert sorted(p["id"] for p in waiting) == sorted([refs.pieces["linkedin_review"],
-                                                      refs.pieces["campus_instagram_review"]])
+                                                      refs.pieces["campus_instagram_review"],
+                                                      refs.pieces["spring_bluesky_review"]])
     assert client.get(POSTS, params={"status": "scheduled"}, headers=h).status_code == 422
     assert client.get(POSTS, params={"status": "rejected"}, headers=h).json() == []  # not on an Approver's board
 

@@ -398,3 +398,10 @@ def test_drafts_ask_the_writers_providers_first(client, db, auth, refs, monkeypa
     campaign = new_campaign(client, auth, refs)
     assert generate(client, auth, campaign["id"]).status_code == 200
     assert asked and set(asked) == {"groq"}
+
+
+def test_a_bluesky_post_is_cut_to_300_characters_and_2_hashtags():
+    """Bluesky refuses posts over 300 characters, so fit keeps 2 hashtags and cuts the text at a word."""
+    text = fit("Rain is coming " * 30 + "#a #b #c", "bluesky")
+    assert len(text) <= 300 and text.endswith("…") and "#" not in text  # the hashtags were past the cut
+    assert fit("Drops Friday #a #b #c", "bluesky") == "Drops Friday #a #b"

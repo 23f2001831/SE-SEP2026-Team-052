@@ -122,8 +122,8 @@ export function Integrations() {
         <p className="font-display font-bold">Where your posts go</p>
         <p className="mt-1 text-xs text-muted">
           Bluesky, Mastodon, LinkedIn, Facebook and Instagram post <b>for real</b> once you add their login. The blog
-          uses the <b>simulator</b> unless you give it a webhook: a post is recorded as published but not sent anywhere. Bluesky and Mastodon
-          aren't channels of their own; tick them when you publish a post to send it there too.
+          uses the <b>simulator</b> unless you give it a webhook: a post is recorded as published but not sent anywhere. Mastodon isn't a
+          channel of its own; tick it when you publish a post to send that post there too.
         </p>
       </div>
 

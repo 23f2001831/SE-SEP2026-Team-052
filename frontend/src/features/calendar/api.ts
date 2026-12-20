@@ -143,6 +143,7 @@ export const channelDot: Record<string, string> = {
   linkedin: "bg-sky",
   instagram: "bg-bubble",
   facebook: "bg-grape",
+  bluesky: "bg-sky",
   email: "bg-lime",
   x: "bg-ink dark:bg-white",
 };

@@ -27,6 +27,8 @@ export function fitWidth(channel: Channel, room: string): string {
     case "linkedin":
     case "facebook": // folded text above a wide image (1.91:1) plus about 300px of header, text and actions
       return `min(540px, calc((${room} - 300px) * 1.91))`;
+    case "bluesky": // short text above a 16:9 image plus about 200px of header and actions
+      return `min(520px, calc((${room} - 200px) * 16 / 9))`;
     default: // blog: a 16:9 header image plus about 260px of title, byline and opening lines
       return `min(520px, calc((${room} - 260px) * 16 / 9))`;
   }
@@ -170,6 +172,28 @@ export function ChannelPreview({
           </p>
           <p className="mt-1.5 text-muted">View all 36 comments</p>
           <p className="mt-1 text-[10px] uppercase tracking-wide text-muted">2 hours ago</p>
+        </div>
+      </article>
+    );
+  }
+
+  if (channel === "bluesky") {
+    return (
+      <article className="flex gap-2.5 overflow-hidden rounded-2xl border border-line bg-card p-3 text-sm shadow-soft">
+        {avatar("h-10 w-10")}
+        <div className="min-w-0 flex-1">
+          <p className="truncate leading-tight">
+            <span className="font-semibold">{name}</span>{" "}
+            <span className="text-muted">@{handle}.bsky.social · 2h</span>
+          </p>
+          <p className="mt-0.5 whitespace-pre-wrap leading-relaxed">{words}</p>
+          {picture && <div className="mt-2 overflow-hidden rounded-xl border border-line">{picture}</div>}
+          <div className="mt-2 flex max-w-xs justify-between text-xs text-muted">
+            <span className="flex items-center gap-1"><MessageCircle className="h-4 w-4" /> 12</span>
+            <span className="flex items-center gap-1"><Repeat2 className="h-4 w-4" /> 8</span>
+            <span className="flex items-center gap-1"><Heart className="h-4 w-4" /> 96</span>
+            <MoreHorizontal className="h-4 w-4" />
+          </div>
         </div>
       </article>
     );

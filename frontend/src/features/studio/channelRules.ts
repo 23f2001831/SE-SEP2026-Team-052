@@ -10,6 +10,7 @@ export const CHANNEL_RULES: Record<Channel, { label: string; limit: number | nul
   instagram: { label: "Instagram", limit: 2200, fold: 125, foldLabel: "…more" },
   facebook: { label: "Facebook", limit: null, fold: 480, foldLabel: "…see more" },
   blog: { label: "Blog", limit: null, fold: null, foldLabel: "" },
+  bluesky: { label: "Bluesky", limit: 300, fold: null, foldLabel: "" }, // a short post, shown whole
 };
 
 /** The emoji the editor offers; enough for social posts, without a full picker. */

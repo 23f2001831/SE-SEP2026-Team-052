@@ -11,6 +11,7 @@ const LIMITS: Record<Channel, { chars: number; hashtags: number }> = {
   linkedin: { chars: 3000, hashtags: 5 },
   facebook: { chars: 2000, hashtags: 3 },
   instagram: { chars: 2200, hashtags: 3 },
+  bluesky: { chars: 300, hashtags: 2 },
 };
 
 function sentence(s: string) {
@@ -63,6 +64,12 @@ export function options(c: Campaign, ch: Channel, kit: BrandKit | undefined, rou
         `${fresh[0]}${cm.headline}! ${sentence(p1)} ${sentence(p2)} ${cta} ${tags}`.trim(),
         `${fresh[1]}Big news for ${cm.audience.toLowerCase()}: ${sentence(p1)} ${cta} ${tags}`.trim(),
         `${fresh[2]}Quick question: have you seen ${cm.headline.toLowerCase()}? ${sentence(p2)} ${cta} ${tags}`.trim(),
+      ];
+    case "bluesky": // short, like a post on X
+      return [
+        `${fresh[0]}${cm.headline}. ${sentence(p1)} ${cta} ${tags}`.trim(),
+        `${fresh[1]}${sentence(p1)} ${cta} ${tags}`.trim(),
+        `${fresh[2]}${cm.headline}? ${sentence(p2)} ${tags}`.trim(),
       ];
   }
 }

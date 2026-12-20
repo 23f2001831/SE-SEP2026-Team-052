@@ -21,11 +21,11 @@ def test_only_the_platform_admin(client, auth, path):
 
 
 def test_overview_counts_the_whole_platform(client, auth):
-    """Two active workspaces and one suspended, eight accounts, eleven posts by channel, and the seeded model calls."""
+    """Two active workspaces and one suspended, eight accounts, fourteen posts by channel, and the seeded model calls."""
     body = get(client, auth("platform"), "/overview").json()
     assert body["workspaces"] == {"active": 2, "suspended": 1}
     assert body["users"] == {"total": 8, "suspended": 0}
-    assert sum(c["count"] for c in body["content_by_channel"]) == 11
+    assert sum(c["count"] for c in body["content_by_channel"]) == 14
     assert body["llm"]["calls_30d"] == 7 and body["publish_success_rate"] == 1.0
     assert 0 < body["first_pass_approval_rate"] < 1 and 0 < body["brand_flag_rate"] < 1
     assert body["sample"] is False
@@ -146,8 +146,8 @@ def test_audit_shows_no_campaign_content(client, auth):
 
 
 def test_health_reports_providers_scheduler_and_publisher(client, auth):
-    """The offline model is listed; the publisher shows the two seeded attempts; the next post is in the future."""
+    """The offline model is listed; the publisher shows the three seeded attempts; the next post is in the future."""
     body = get(client, auth("platform"), "/health").json()
     assert "fake" in [p["name"] for p in body["providers"]]
-    assert body["publisher"]["attempts_30d"] == 2 and body["publisher"]["success_rate"] == 1.0
+    assert body["publisher"]["attempts_30d"] == 3 and body["publisher"]["success_rate"] == 1.0
     assert body["scheduler"]["next_post"] is not None and body["scheduler"]["due_now"] == 0
