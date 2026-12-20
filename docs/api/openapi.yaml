@@ -451,6 +451,68 @@ paths:
                 $ref: '#/components/schemas/ErrorOut'
       x-user-stories:
       - US11
+  /api/v1/auth/google:
+    post:
+      tags:
+      - auth
+      summary: Sign in with Google
+      description: 'For people who already have an account: the Google account''s verified email must match it.
+        Google never creates an account; someone new signs up or accepts an invite first.'
+      operationId: google_login_api_v1_auth_google_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GoogleIn'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenOut'
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '429':
+          description: Too many attempts or the workspace's quota is used up; try again later.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: The request failed input validation or a domain-level validation rule.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+        '400':
+          description: The request can't be processed as sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '413':
+          description: The request or upload is larger than allowed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+      x-user-stories:
+      - US11
   /api/v1/auth/refresh:
     post:
       tags:
@@ -4473,6 +4535,97 @@ paths:
       - Together AI
       - OpenRouter images
       - Pollinations
+  /api/v1/pieces/{piece_id}/images/ideas:
+    post:
+      tags:
+      - images
+      summary: Suggest three picture descriptions from the post
+      description: 'One text call reads the post, the brief and the brand tone and suggests three descriptions for
+        the image box, from different angles: someone from the audience, the product up close, and a symbolic scene.
+        Nothing is saved; the creator picks one, can edit it, then makes the image. With no model, one idea is built
+        from the brief and `notice` says why. Uses one generation when a model answers.'
+      operationId: suggest_image_ideas_api_v1_pieces__piece_id__images_ideas_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: piece_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          title: Piece Id
+      - name: x-workspace-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 9223372036854775807
+            minimum: 1
+          - type: 'null'
+          description: Which workspace to act in, for people in more than one
+          title: X-Workspace-Id
+        description: Which workspace to act in, for people in more than one
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImageIdeasOut'
+        '401':
+          description: Not signed in, or the token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '403':
+          description: Signed in, but this account or role isn't allowed to do this, or the account or workspace
+            is suspended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '404':
+          description: Not found, or not in your workspace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '409':
+          description: Conflicts with the current state, for example a duplicate or a post in the wrong status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '429':
+          description: Too many attempts or the workspace's quota is used up; try again later.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '502':
+          description: The AI provider failed and no fallback could answer.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: The request failed input validation or a domain-level validation rule.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - $ref: '#/components/schemas/ErrorOut'
+      x-user-stories:
+      - US7
+      x-integrated-apis:
+      - OpenRouter
+      - Groq
+      - Gemini
   /api/v1/pieces/{piece_id}/images:
     post:
       tags:
@@ -7549,6 +7702,7 @@ components:
             - linkedin
             - instagram
             - facebook
+            - bluesky
           type: array
           maxItems: 4
           minItems: 1
@@ -7664,6 +7818,7 @@ components:
             - linkedin
             - instagram
             - facebook
+            - bluesky
           type: array
           maxItems: 4
           minItems: 1
@@ -8038,6 +8193,7 @@ components:
           - linkedin
           - instagram
           - facebook
+          - bluesky
           title: Channel
       type: object
       required:
@@ -8506,6 +8662,18 @@ components:
       - size_bytes
       - created_at
       title: FontFileOut
+    GoogleIn:
+      properties:
+        credential:
+          type: string
+          maxLength: 4096
+          minLength: 1
+          title: Credential
+          description: The ID token Google's sign-in button gave the browser
+      type: object
+      required:
+      - credential
+      title: GoogleIn
     HTTPValidationError:
       properties:
         detail:
@@ -8556,6 +8724,42 @@ components:
       - email
       - role
       title: HelperOut
+    ImageIdea:
+      properties:
+        angle:
+          type: string
+          enum:
+          - people
+          - product
+          - idea
+          title: Angle
+          description: 'people: someone from the audience; product: the offer up close; idea: a symbolic scene'
+        description:
+          type: string
+          title: Description
+          description: 'Ready for the image box: subject, setting, light and mood'
+      type: object
+      required:
+      - angle
+      - description
+      title: ImageIdea
+    ImageIdeasOut:
+      properties:
+        ideas:
+          items:
+            $ref: '#/components/schemas/ImageIdea'
+          type: array
+          title: Ideas
+        notice:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Notice
+          description: Set when the ideas came from the brief alone, and why
+      type: object
+      required:
+      - ideas
+      title: ImageIdeasOut
     ImageIn:
       properties:
         style:
@@ -10456,6 +10660,7 @@ x-user-stories:
     - POST /api/v1/brand-kits/{kit_id}/check
     - POST /api/v1/campaigns/{campaign_id}/generate
     - POST /api/v1/pieces/{piece_id}/images/ai
+    - POST /api/v1/pieces/{piece_id}/images/ideas
     - POST /api/v1/pieces/{piece_id}/images
     - POST /api/v1/pieces/{piece_id}/images/{image_id}/use
     - DELETE /api/v1/pieces/{piece_id}/images/current
@@ -10534,6 +10739,7 @@ x-user-stories:
     - PATCH /api/v1/admin/settings
     - POST /api/v1/auth/register
     - POST /api/v1/auth/login
+    - POST /api/v1/auth/google
     - POST /api/v1/auth/refresh
     - POST /api/v1/auth/logout
     - GET /api/v1/auth/me
