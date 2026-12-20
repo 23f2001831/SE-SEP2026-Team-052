@@ -1,6 +1,7 @@
 """What the API document says beyond the routes: user stories, tags and the outside APIs it calls.
 
-The user stories are quoted exactly from the Milestone 1 report. Every
+The user stories come from the Milestone 1 report. Where the product changed a story, the story says so in
+``revised``, and its text describes what was built. Every
 operation names the stories it serves in ``x-user-stories``; the document's
 top-level ``x-user-stories`` lists each story with its acceptance criteria and
 the operations that serve it, worked out from the routes so it can't drift.
@@ -24,40 +25,54 @@ USER_STORIES: dict[str, dict[str, str]] = {
         "sprint": "Sprint 1 (M3)",
     },
     "US2": {
-        "story": "As a Marketing Executive, I want to receive multiple copy options, so that I can select the most "
-                 "suitable message before creating the final creative.",
-        "acceptance": "3 distinct copy options are generated per brief.",
+        "story": "As a Marketing Executive, I want an AI draft for each channel that I can have critiqued and "
+                 "rewritten on request, so that I can select the most suitable message before creating the final "
+                 "creative.",
+        "acceptance": "One post per selected channel. On request, a writer model drafts a post and a second model "
+                      "scores it on brand tone, clarity, channel fit, facts from the brief and call to action (every "
+                      "score 4 of 5 or more, up to 3 rounds). Any post can be regenerated with feedback, and 3 picture "
+                      "ideas are offered for its image.",
         "priority": "Must",
         "sprint": "Sprint 2 (M4)",
+        "revised": "M5: one checked post per channel, regenerated on request, replaced 3 copy options per brief; the "
+                   "3 options are now picture ideas.",
     },
     "US3": {
         "story": "As a Marketing Executive, I want the system to follow my brand guidelines, so that generated "
                  "content remains consistent with the brand.",
-        "acceptance": "Only Brand Kit logos, colours and fonts are used; 90%+ brand consistency on the test set.",
+        "acceptance": "Every post is checked against its Brand Kit's banned words, hashtags and channel length, and "
+                      "the writer-critic loop scores brand tone; logos and fonts are used exactly as uploaded, never "
+                      "generated; AI images are scored for the brand's colours.",
         "priority": "Must",
         "sprint": "Sprint 1 (M3)",
+        "revised": "M5: checks that run on every post and image replaced the 90% consistency target on a test set.",
     },
     "US4": {
         "story": "As a Marketing Executive, I want to edit generated text and images in the same platform, so that "
                  "I do not need external editing tools.",
-        "acceptance": "Text, position, colour and image can be edited in-app; a minor edit takes under 1 minute.",
+        "acceptance": "Post text is edited directly, each save a new version with no AI call; the image editor crops "
+                      "to each network's size, adjusts colours, and places text, logos and shapes as movable layers.",
         "priority": "Must",
         "sprint": "Sprint 2 (M4)",
+        "revised": "M5: the image editor's layers replaced the 1-minute timing target.",
     },
     "US5": {
         "story": "As a Marketing Executive, I want to regenerate only the part I dislike, so that approved parts "
                  "are not changed unnecessarily.",
-        "acceptance": "A single element (headline, image, caption) can be regenerated while other elements stay "
-                      "unchanged.",
+        "acceptance": "One channel's post, or one post's image, can be regenerated or refined while every other post "
+                      "and image stays unchanged.",
         "priority": "Should",
         "sprint": "Sprint 2 (M4)",
+        "revised": "M5: the post and its image are the units regenerated; a post's text is one element.",
     },
     "US6": {
         "story": "As a Marketing Executive, I want to generate content in different platform formats, so that I do "
                  "not have to manually resize every creative.",
-        "acceptance": "LinkedIn, Instagram and Facebook variants are produced within 2 minutes.",
+        "acceptance": "One generation writes a post for each selected channel (blog, LinkedIn, Instagram, Facebook, "
+                      "Bluesky) from one core message; images are cropped to each network's sizes in the editor.",
         "priority": "Must",
         "sprint": "Sprint 2 (M4)",
+        "revised": "M5: Bluesky and the blog were added; the 2-minute timing target was dropped.",
     },
     "US7": {
         "story": "As a Marketing Executive, I want platform-specific captions, so that I can prepare the complete "
@@ -70,9 +85,11 @@ USER_STORIES: dict[str, dict[str, str]] = {
     "US8": {
         "story": "As an Approver, I want to review and approve or reject a creative, so that content is not "
                  "finalised without human approval.",
-        "acceptance": "0 items reach Final status without an approval record; rejections require a reason.",
+        "acceptance": "0 items are approved, scheduled or published without an Approver's approval and a Manager's "
+                      "sign-off, each recorded against the version reviewed; every decision requires a reason.",
         "priority": "Must",
         "sprint": "Sprint 2 (M4); review decisions on the database moved up to Sprint 1",
+        "revised": "M5: a Manager's sign-off follows the Approver's approval, and publishing needs both.",
     },
     "US9": {
         "story": "As a Team Member, I want to comment on a creative, so that my feedback is available to the rest "
@@ -84,18 +101,20 @@ USER_STORIES: dict[str, dict[str, str]] = {
     "US10": {
         "story": "As an Administrator, I want to manage brand information, so that marketing users do not have to "
                  "repeatedly enter brand guidelines.",
-        "acceptance": "Admin can add and update logos, colours, fonts and tone; changes apply to new generations "
-                      "immediately.",
+        "acceptance": "A Manager, the workspace's administrator, can add and update logos, colours, fonts, tone, "
+                      "banned words and hashtags; changes apply to new generations immediately.",
         "priority": "Must",
         "sprint": "Sprint 1 (M3)",
+        "revised": "M5: the workspace Manager is the brand administrator.",
     },
     "US11": {
         "story": "As an Administrator, I want different user roles and permissions, so that users can access only "
                  "relevant functions.",
-        "acceptance": "At least 4 roles (Admin, Creator, Approver, Member); restricted actions are blocked for "
-                      "other roles.",
+        "acceptance": "4 roles (Platform Admin, Manager, Approver, Creator), with helping Creators and Approvers per "
+                      "campaign; restricted actions are refused by the server for other roles.",
         "priority": "Should",
         "sprint": "Sprint 1 (M3)",
+        "revised": "M5: Manager and Platform Admin replaced Admin, and campaign helpers replaced Member.",
     },
     "US12": {
         "story": "As a Content Creator, I want the system to remember previous campaign context, so that I do not "
