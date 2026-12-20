@@ -84,7 +84,12 @@ function PostBody({ post }: { post: ReviewPost }) {
           {post.scorecard ? (
             <Scorecard card={post.scorecard} title={`AI critic on v${post.current_version}`} showFix={false} />
           ) : (
-            <p className="text-xs text-muted">No AI critic score: v{post.current_version} was written by hand.</p>
+            <p className="text-xs text-muted">
+              {/* The version's own label says who wrote it: the critic scores AI versions, but it can be skipped or fail */}
+              {(post.versions ?? []).find((v) => v.number === post.current_version)?.note.includes("by AI")
+                ? `No AI critic score: the critic didn't score v${post.current_version}.`
+                : `No AI critic score: v${post.current_version} was written by hand.`}
+            </p>
           )}
           <Flags flags={post.flags ?? []} />
           <div className="glass rounded-3xl p-3">
