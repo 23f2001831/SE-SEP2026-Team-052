@@ -49,9 +49,8 @@ def _picture(piece: ContentPiece) -> social.Picture | None:
     current = piece.current_image
     if current is None:
         return None
-    try:
-        data = images.path_for(current.storage_key).read_bytes()
-    except (OSError, ValueError):
+    data = images.read(current.storage_key)
+    if data is None:
         return None
     return social.Picture(data, current.content_type, alt=f"Image for {piece.campaign.title}")
 

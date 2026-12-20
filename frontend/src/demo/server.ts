@@ -300,6 +300,10 @@ const campaignOut = (c: Campaign, u: DUser) => ({
 });
 
 /* ================= auth ================= */
+// Like the API's /auth/google, but demo mode has no Google client: the button is hidden there anyway.
+route("POST", "/auth/google", () => {
+  throw new HttpError(401, "Google sign-in isn't set up in demo mode; pick a demo account below");
+});
 route("POST", "/auth/login", ({ body }) => {
   const u = userByEmail(String(body.email || ""));
   if (!u) throw new HttpError(401, "Demo mode: use one of the demo accounts below");
@@ -760,7 +764,7 @@ route("GET", "/pieces/:id/ai-steps", (ctx) => {
   return p.ai_runs ?? [];
 });
 /* ---------- post images (like app/api/v1/images.py) ---------- */
-const IMAGE_SIZES: Record<Channel, [number, number]> = { linkedin: [1216, 640], facebook: [1216, 640], instagram: [1024, 1024], blog: [1344, 768] };
+const IMAGE_SIZES: Record<Channel, [number, number]> = { linkedin: [1216, 640], facebook: [1216, 640], instagram: [1024, 1024], blog: [1344, 768], bluesky: [1344, 768] };
 function addImage(u: DUser, p: Piece, fields: Omit<DemoImage, "id" | "number" | "created_by" | "created_at">) {
   const images = (p.images ??= []);
   if (images.length >= 30) throw new HttpError(409, "A post keeps at most 30 images; remove the post and start again");
@@ -775,6 +779,24 @@ const imageOf = (p: Piece, id: string) => {
   return image;
 };
 // Demo mode has no image service: it draws a simple scene from the description instead, and says so.
+// Suggest from post (like POST /pieces/{id}/images/ideas): three picture ideas from the brief, one generation.
+route("POST", "/pieces/:id/images/ideas", (ctx) => {
+  const u = member(ctx);
+  const p = findPiece(u, ctx.params.id);
+  editable(u, p);
+  const c = campaignOf(p);
+  useGeneration(u);
+  const who = (c.audience || "A happy customer").replace(/\.$/, "");
+  const offer = (c.offer || c.title).replace(/\.$/, "").toLowerCase();
+  return {
+    ideas: [
+      { angle: "people", description: `${who}, smiling and relaxed, enjoying ${offer}, on a bright city street, warm morning light, upbeat mood.` },
+      { angle: "product", description: `The product up close on a wooden table by a window, soft natural light, calm and inviting.` },
+      { angle: "idea", description: `A paper plane gliding over a sunny skyline, a simple symbol of something new arriving, light and hopeful.` },
+    ],
+    notice: null,
+  };
+});
 route("POST", "/pieces/:id/images/ai", (ctx) => {
   const u = member(ctx);
   const p = findPiece(u, ctx.params.id);

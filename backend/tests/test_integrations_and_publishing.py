@@ -13,7 +13,6 @@ from app.services import image_gen, publishing
 
 def test_post_image_generate_upload_serve_and_delete(client, db, auth, refs, tmp_path, monkeypatch):
     """Creators/Managers can generate, upload, download, and delete a post image; bad files are rejected."""
-    monkeypatch.setattr(image_gen, "directory", lambda: tmp_path)
     piece_id = refs.pieces["blog_draft"]
     h = auth("creator")
 

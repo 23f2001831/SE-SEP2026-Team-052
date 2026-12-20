@@ -8,7 +8,6 @@ next generation at once, because generation reads the kit when it runs.
 from __future__ import annotations
 
 from fastapi import APIRouter, File, Form, HTTPException, Response, UploadFile
-from fastapi.responses import FileResponse
 from sqlalchemy import func, select
 
 from app.core.config import settings
@@ -28,7 +27,7 @@ from app.schemas.brand import (
     LogoOut,
 )
 from app.schemas.text import NOT_BLANK, documented
-from app.services import brand_check, font_store, logo_store
+from app.services import brand_check, file_store, font_store, logo_store
 from app.services.audit import record
 
 router = APIRouter(prefix="/api/v1/brand-kits", tags=["brand kits"])
@@ -196,17 +195,17 @@ def _logo(db, actor: Actor, kit_id: int, logo_id: int) -> BrandLogo:
 
 
 @router.get(
-    "/{kit_id}/logos/{logo_id}", response_class=FileResponse, responses=errors(401, 403, 404),
+    "/{kit_id}/logos/{logo_id}", response_class=Response, responses=errors(401, 403, 404),
     openapi_extra=US3_10,
     summary="Download a logo file",
 )
 def download_logo(kit_id: DatabasePathId, logo_id: DatabasePathId, actor: Member, db: DB):
     logo = _logo(db, actor, kit_id, logo_id)
-    path = logo_store.path_for(logo.storage_key)
-    if not path.is_file():
+    data = logo_store.read(logo.storage_key)
+    if data is None:
         raise HTTPException(404, "Logo file is missing")
-    return FileResponse(
-        path, media_type=logo.content_type, filename=logo.filename,
+    return file_store.download(
+        data, logo.content_type, filename=logo.filename,
         # An SVG can contain script; these headers stop a browser from running it.
         headers={"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
                  "X-Content-Type-Options": "nosniff"},
@@ -283,18 +282,18 @@ def _font(db, actor: Actor, kit_id: int, font_id: int) -> BrandFont:
 
 
 @router.get(
-    "/{kit_id}/fonts/{font_id}", response_class=FileResponse, responses=errors(401, 403, 404),
+    "/{kit_id}/fonts/{font_id}", response_class=Response, responses=errors(401, 403, 404),
     openapi_extra=US3_10,
     summary="Download a font file",
     description="Every member can, so the studio and the image editor can draw with the brand's own fonts.",
 )
 def download_font(kit_id: DatabasePathId, font_id: DatabasePathId, actor: Member, db: DB):
     font = _font(db, actor, kit_id, font_id)
-    path = font_store.path_for(font.storage_key)
-    if not path.is_file():
+    data = font_store.read(font.storage_key)
+    if data is None:
         raise HTTPException(404, "Font file is missing")
-    return FileResponse(path, media_type=font.content_type, filename=font.filename,
-                        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=86400"})
+    return file_store.download(data, font.content_type, filename=font.filename,
+                               headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=86400"})
 
 
 @router.delete(

@@ -13,7 +13,7 @@ from PIL import Image
 
 from app.core.config import settings
 from app.models import ContentPiece, PostImage, WorkspaceIntegration
-from app.services import images, social
+from app.services import file_store, images, social
 
 PNG = b"\x89PNG\r\n\x1a\n-fake-image-bytes"
 
@@ -207,9 +207,8 @@ def test_testing_a_network_without_its_login_says_what_to_add(client, auth):
 
 def test_publish_now_sends_the_post_and_its_image_to_mastodon(client, db, auth, refs, network, tmp_path, monkeypatch):
     """Publishing a post to a live network sends its text and the image the post uses, and returns the live link."""
-    monkeypatch.setattr(images, "directory", lambda: tmp_path)
     piece = db.get(ContentPiece, refs.pieces["stories_linkedin_approved"])
-    (tmp_path / "pic.png").write_bytes(PNG)
+    file_store.save(images.FOLDER, "pic.png", PNG, "image/png")
     picture = PostImage(piece_id=piece.id, number=1, kind="gradient", content_type="image/png",
                         size_bytes=len(PNG), storage_key="pic.png")
     db.add(picture)
@@ -240,8 +239,7 @@ def public_address(monkeypatch, tmp_path):
     with_address = replace(settings, public_base_url="https://vibe.example")
     monkeypatch.setattr(social, "settings", with_address)
     monkeypatch.setattr(images, "settings", with_address)
-    monkeypatch.setattr(images, "directory", lambda: tmp_path)
-    return tmp_path
+    return tmp_path / images.FOLDER
 
 
 def png(width: int, height: int) -> bytes:

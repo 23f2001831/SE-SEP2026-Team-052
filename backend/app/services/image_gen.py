@@ -7,7 +7,6 @@ import struct
 import time
 import uuid
 import zlib
-from pathlib import Path
 
 import httpx2
 from fastapi import HTTPException
@@ -15,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.models import ContentPiece, LLMCall
-from app.services import logo_store
+from app.services import file_store, logo_store
 
 ALLOWED_IMAGE_TYPES = ("image/png", "image/jpeg", "image/webp")
 CHANNEL_DIMS = {
@@ -23,13 +22,11 @@ CHANNEL_DIMS = {
     "linkedin": (1200, 628),
     "facebook": (1200, 628),
     "blog": (1200, 628),
+    "bluesky": (1200, 675),
 }
 
 
-def directory() -> Path:
-    path = Path(settings.upload_dir) / "posts"
-    path.mkdir(parents=True, exist_ok=True)
-    return path
+FOLDER = "posts"
 
 
 def detect_raster(data: bytes) -> str | None:
@@ -40,38 +37,25 @@ def detect_raster(data: bytes) -> str | None:
 
 def save_bytes(data: bytes, content_type: str) -> str:
     """Store post image bytes under a random key and return the key."""
-    ext = logo_store.FORMATS[content_type][0]
-    key = uuid.uuid4().hex + ext
-    (directory() / key).write_bytes(data)
+    key = uuid.uuid4().hex + logo_store.FORMATS[content_type][0]
+    file_store.save(FOLDER, key, data, content_type)
     return key
 
 
-def path_for(key: str) -> Path:
-    if "/" in key or "\\" in key or key.startswith("."):
-        raise ValueError("bad image storage key")
-    return directory() / key
+def read(key: str | None) -> bytes | None:
+    return file_store.read(FOLDER, key) if key else None
 
 
 def delete_image(key: str | None) -> None:
-    if not key:
-        return
-    try:
-        path_for(key).unlink(missing_ok=True)
-    except ValueError:
-        return
+    if key:
+        file_store.delete(FOLDER, key)
 
 
 def to_data_url(key: str | None) -> str | None:
     """Read a stored post image as a base64 data URL so external integrations receive the image inline."""
-    if not key:
+    raw = read(key)
+    if raw is None:
         return None
-    try:
-        path = path_for(key)
-    except ValueError:
-        return None
-    if not path.is_file():
-        return None
-    raw = path.read_bytes()
     mime = detect_raster(raw) or "image/png"
     return f"data:{mime};base64,{base64.b64encode(raw).decode('ascii')}"
 

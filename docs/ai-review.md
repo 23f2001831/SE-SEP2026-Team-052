@@ -49,7 +49,7 @@ Together, OpenRouter, then Pollinations. With no key, an offline writer answers,
 6. **The critic runs at temperature 0.7**, the same as the writer, so the same post can pass once and fail the
    next time. Scoring should be at about 0.2.
 7. **The image check sends the full image.** A 512 px copy is enough to judge it and costs a fraction of the
-   vision tokens.
+   vision tokens. *Fixed: the critic gets a 512 px JPEG copy.*
 8. **The copilot resends the last 10 messages** on every question; long chats grow every call.
 
 ## 4. Spending fewer tokens (in order of how much they save)
@@ -100,7 +100,7 @@ reason about the post, and they can't ask what was meant. Specific problems:
 Short and specific beats long and poetic: FLUX schnell reads about the first 256 tokens and weights the start
 most.
 
-## 6. Proposed: the image prompt helper
+## 6. The image prompt helper (built)
 
 A **"Suggest from post"** button in the image box.
 

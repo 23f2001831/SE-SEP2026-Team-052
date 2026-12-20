@@ -301,14 +301,16 @@ export function ImageEditor({ piece, campaignId, look, start, onClose }: {
 
   const panelTitle = layer ? { text: "Text", picture: "Picture", shape: "Shape" }[layer.type] : TOOLS.find((t) => t.tool === tool)!.label;
   return createPortal(
-    <motion.div
-      className="fixed inset-0 z-50 flex flex-col bg-haze"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Image editor"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-    >
+    <div className="fixed inset-0 z-50 px-4 py-4" role="dialog" aria-modal="true" aria-label="Image editor">
+      {/* The page dims behind the editor; clicking it closes the editor (asking first if there are unsaved changes) */}
+      <motion.div className="absolute inset-0 bg-ink/40 backdrop-blur-sm" onClick={close} initial={{ opacity: 0 }} animate={{ opacity: 1 }} />
+      {/* The editor window, as wide as the site's pages */}
+      <motion.div
+        className="relative mx-auto flex h-full max-w-6xl flex-col overflow-hidden rounded-[28px] border-2 border-fg bg-haze shadow-pop"
+        initial={{ opacity: 0, y: 24, scale: 0.97 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ type: "spring", stiffness: 420, damping: 32 }}
+      >
       {/* Top bar: the size, undo and redo, and what to do with the result */}
       <header className="flex flex-wrap items-center gap-3 border-b-2 border-fg bg-card px-4 py-2.5">
         <button type="button" onClick={close} aria-label="Close the editor" className="rounded-full p-1.5 text-muted hover:bg-haze hover:text-fg">
@@ -342,7 +344,7 @@ export function ImageEditor({ piece, campaignId, look, start, onClose }: {
         </div>
       </header>
 
-      <div className="grid min-h-0 flex-1 grid-cols-[72px_minmax(0,1fr)_300px]">
+      <div className="grid min-h-0 flex-1 grid-cols-[72px_minmax(0,1fr)_280px]">
         {/* Tools */}
         <nav aria-label="Tools" className="flex flex-col gap-1 border-r border-line bg-card p-2">
           {TOOLS.map(({ tool: t, label, icon: Icon }) => (
@@ -370,7 +372,7 @@ export function ImageEditor({ piece, campaignId, look, start, onClose }: {
             onPointerDown={onDown}
             onPointerMove={onMove}
             onPointerUp={onUp}
-            className="max-h-[calc(100dvh-9.5rem)] max-w-full touch-none rounded-lg shadow-pop"
+            className="max-h-[calc(100dvh-11.5rem)] max-w-full touch-none rounded-lg shadow-pop"
             style={{ cursor: doc.picture || doc.layers.length ? "move" : "default", background: "repeating-conic-gradient(#e5e5e5 0 25%, #fff 0 50%) 0 0 / 20px 20px" }}
             aria-label={`The image, ${W} by ${H} pixels`}
           />
@@ -543,7 +545,8 @@ export function ImageEditor({ piece, campaignId, look, start, onClose }: {
           )}
         </aside>
       </div>
-    </motion.div>,
+      </motion.div>
+    </div>,
     document.body
   );
 }

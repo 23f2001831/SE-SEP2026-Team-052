@@ -1,4 +1,4 @@
-"""Brand-kit font files on disk, kept exactly as uploaded.
+"""Brand-kit font files, kept exactly as uploaded by file_store (the uploads folder, or Cloudflare R2).
 
 Like logos, the type is decided from the file's first bytes (every font format starts with its own
 signature), and the stored name is random, so an upload can't choose a path.
@@ -7,9 +7,7 @@ signature), and the stored name is random, so an upload can't choose a path.
 from __future__ import annotations
 
 import uuid
-from pathlib import Path
-
-from app.core.config import settings
+from app.services import file_store
 
 # content type -> (extension, the signatures a file of that type starts with)
 FORMATS = {
@@ -28,25 +26,19 @@ def detect(data: bytes) -> str | None:
     return None
 
 
-def directory() -> Path:
-    path = Path(settings.upload_dir) / "fonts"
-    path.mkdir(parents=True, exist_ok=True)
-    return path
+FOLDER = "fonts"
 
 
 def save(data: bytes, content_type: str) -> str:
-    """Write the file and return its storage key (a random file name)."""
+    """Store the file and return its storage key (a random file name)."""
     key = uuid.uuid4().hex + FORMATS[content_type][0]
-    (directory() / key).write_bytes(data)
+    file_store.save(FOLDER, key, data, content_type)
     return key
 
 
-def path_for(key: str) -> Path:
-    # Keys are made by save(); refuse anything that could step outside the folder.
-    if "/" in key or "\\" in key or key.startswith("."):
-        raise ValueError("bad storage key")
-    return directory() / key
+def read(key: str) -> bytes | None:
+    return file_store.read(FOLDER, key)
 
 
 def delete(key: str) -> None:
-    path_for(key).unlink(missing_ok=True)
+    file_store.delete(FOLDER, key)

@@ -8,7 +8,7 @@ import { Input } from "../../components/ui/input";
 import { ErrorNote } from "../../components/ui/error";
 import { api, errMsg } from "../../lib/api";
 import {
-  campaignKey, makeAiImage, pickImage, removeImage, uploadImage,
+  campaignKey, makeAiImage, pickImage, removeImage, suggestImageIdeas, uploadImage,
   type CampaignDetail, type ImageCritique, type ImageStyle, type PieceDetail, type PostImage,
 } from "./api";
 import {
@@ -177,16 +177,41 @@ function useAiImage(pieceId: string, campaignId: string) {
   });
 }
 
+const IDEA_LABELS = { people: "people", product: "up close", idea: "the idea" } as const;
+
 function AiImagePanel({ piece, campaignId, lastAi }: { piece: PieceDetail; campaignId: string; lastAi: PostImage | null }) {
   const [description, setDescription] = useState("");
   const [style, setStyle] = useState<ImageStyle>("illustration");
   const [change, setChange] = useState("");
   const make = useAiImage(piece.id, campaignId);
+  const suggest = useMutation({ mutationFn: () => suggestImageIdeas(piece.id) });
   const shown = make.data?.image ?? lastAi;
   const url = useImageUrl(shown);
 
   return (
     <div className="mt-3 space-y-2">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Button type="button" size="sm" variant="outline" loading={suggest.isPending} disabled={suggest.isPending}
+                onClick={() => suggest.mutate()}>
+          <Sparkles className="h-3.5 w-3.5" /> {suggest.isPending ? "reading the post…" : "suggest from post"}
+        </Button>
+        <span className="text-[11px] text-muted">ideas from the post's text; pick one, then edit it if you like</span>
+      </div>
+      {suggest.data && (
+        <ul className="space-y-1" aria-label="Picture ideas">
+          {suggest.data.ideas.map((idea) => (
+            <li key={idea.angle}>
+              <button type="button" onClick={() => setDescription(idea.description)}
+                      className={`w-full rounded-xl border px-2.5 py-1.5 text-left text-[11px] transition hover:border-grape ${
+                        description === idea.description ? "border-grape bg-grape-50" : "border-line"}`}>
+                <span className="font-semibold">{IDEA_LABELS[idea.angle]}:</span> {idea.description}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {suggest.data?.notice && <p className="text-[11px] text-tang">{suggest.data.notice}</p>}
+      <ErrorNote message={suggest.error ? errMsg(suggest.error) : undefined} />
       <form
         className="space-y-2"
         onSubmit={(e) => {

@@ -115,15 +115,15 @@ def test_an_ai_image_becomes_the_posts_image(client, db, auth, refs):
     assert client.get(image["url"], headers=auth("approver")).content == PNG
 
 
-def test_the_prompt_has_the_style_brand_colours_and_no_text(client, auth, refs):
-    """The model is asked for the description in the chosen style, the brand palette, and no words in the image."""
+def test_the_prompt_has_the_style_brand_colours_and_clean_surfaces(client, auth, refs):
+    """The model is asked for the description in the chosen style, the brand colours in words, and clean surfaces."""
     piece = a_draft(client, auth, refs)
     service = FakeService("cloudflare")
     use_services(service)
     make(client, auth, piece["id"], style="3d")
     prompt, size, _ = service.asked[0]
     assert prompt.startswith("a marketer at a laptop.") and images.STYLES["3d"] in prompt
-    assert "No text" in prompt and "#" in prompt  # a palette colour such as #FF5A1F
+    assert "Clean, unmarked surfaces" in prompt and "Colour accents of" in prompt and "#" not in prompt
     assert size == images.MODEL_SIZES["linkedin"]
 
 

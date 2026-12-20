@@ -37,3 +37,14 @@ class AiImageOut(BaseModel):
     post: PostOut
     image: ImageOut | None
     notice: str | None = Field(default=None, description="Set when the image came from a fallback service, and why")
+
+
+class ImageIdea(BaseModel):
+    angle: Literal["people", "product", "idea"] = Field(
+        description="people: someone from the audience; product: the offer up close; idea: a symbolic scene")
+    description: str = Field(description="Ready for the image box: subject, setting, light and mood")
+
+
+class ImageIdeasOut(BaseModel):
+    ideas: list[ImageIdea]
+    notice: str | None = Field(default=None, description="Set when the ideas came from the brief alone, and why")

@@ -20,7 +20,6 @@ from __future__ import annotations
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
-from fastapi.responses import FileResponse
 from sqlalchemy import select
 
 from app.api.v1.campaigns import brief_check, campaign_out
@@ -33,7 +32,7 @@ from app.models import EDITABLE_STATUSES, AuditLog, Campaign, ContentPiece, Cont
 from app.schemas.campaigns import CampaignOut, preview
 from app.schemas.generation import EditIn, ImageIn, RefineIn, RegenerateIn
 from app.schemas.review import PostOut
-from app.services import generation, image_gen, logo_store, notify
+from app.services import file_store, generation, image_gen, logo_store, notify
 from app.services.one_at_a_time import one_at_a_time
 from app.services.audit import record
 from app.services.llm import LLMRouter, get_llm
@@ -312,7 +311,7 @@ async def upload_image(
 
 
 @router.get(
-    "/pieces/{piece_id}/image", response_class=FileResponse, responses=errors(401, 403, 404),
+    "/pieces/{piece_id}/image", response_class=Response, responses=errors(401, 403, 404),
     openapi_extra={"x-user-stories": ["US4"]},
     summary="Download the post's image",
 )
@@ -320,16 +319,13 @@ def get_image(piece_id: DatabasePathId, actor: Member, db: DB):
     piece = piece_in_workspace(db, actor, piece_id)
     if not piece.image_key:
         raise HTTPException(404, "This post has no image yet")
-    try:
-        path = image_gen.path_for(piece.image_key)
-    except ValueError as exc:
-        raise HTTPException(404, "Image not found") from exc
-    if not path.is_file():
+    data = image_gen.read(piece.image_key)
+    if data is None:
         raise HTTPException(404, "Image file is missing")
-    ctype = image_gen.detect_raster(path.read_bytes()) or "image/png"
+    ctype = image_gen.detect_raster(data) or "image/png"
     ext = logo_store.FORMATS[ctype][0]
-    return FileResponse(path, media_type=ctype, filename=f"post-{piece.id}{ext}",
-                        headers={"X-Content-Type-Options": "nosniff"})
+    return file_store.download(data, ctype, filename=f"post-{piece.id}{ext}",
+                               headers={"X-Content-Type-Options": "nosniff"})
 
 
 @router.delete(

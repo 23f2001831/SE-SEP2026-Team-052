@@ -22,8 +22,6 @@ SVG = b'<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" width="10" 
 def uploads(tmp_path, monkeypatch):
     """Logo files go to a temporary folder, with a 1 KB limit so size checks are quick."""
     test_settings = replace(config.settings, upload_dir=tmp_path, max_logo_bytes=1024)
-    monkeypatch.setattr(logo_store, "settings", test_settings)
-    monkeypatch.setattr(font_store, "settings", test_settings)
     monkeypatch.setattr("app.api.v1.brand_kits.settings", test_settings)
     return tmp_path
 

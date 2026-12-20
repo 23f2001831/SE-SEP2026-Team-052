@@ -127,6 +127,14 @@ class Settings:
     # Where the internet reaches this API (a deployed server, or a tunnel such as `ngrok http 8000`).
     # Instagram fetches a post's image from here; without it, Instagram stays on the simulator.
     public_base_url: str = ""
+    # Cloudflare R2, for uploaded files on a server whose disk doesn't last (Render's free plan). All four set:
+    # files go to the bucket; any missing: files go to UPLOAD_DIR.
+    r2_account_id: str = ""
+    r2_access_key_id: str = ""
+    r2_secret_access_key: str = ""
+    r2_bucket: str = ""
+    # Sign in with Google: the OAuth client id (Google Cloud > Credentials). Empty: no Google sign-in.
+    google_client_id: str = ""
 
     @property
     def is_production(self) -> bool:
@@ -215,6 +223,11 @@ def load_settings() -> Settings:
         facebook_graph_version=_str("FACEBOOK_GRAPH_VERSION", "v24.0"),
         social_timeout_seconds=_int("SOCIAL_TIMEOUT_SECONDS", 20),
         public_base_url=_str("PUBLIC_BASE_URL", "").rstrip("/"),
+        r2_account_id=_str("R2_ACCOUNT_ID", ""),
+        r2_access_key_id=_str("R2_ACCESS_KEY_ID", ""),
+        r2_secret_access_key=_str("R2_SECRET_ACCESS_KEY", ""),
+        r2_bucket=_str("R2_BUCKET", ""),
+        google_client_id=_str("GOOGLE_CLIENT_ID", ""),
     )
     if settings.is_production and settings.problems():
         raise RuntimeError("Refusing to start in production: " + "; ".join(settings.problems()))

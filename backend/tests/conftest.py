@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import os
+from dataclasses import replace
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -45,12 +46,14 @@ from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy.orm import Session, sessionmaker  # noqa: E402
 from sqlalchemy.pool import StaticPool  # noqa: E402
 
+from app.core import config  # noqa: E402
 from app.core.rate_limit import LIMITERS  # noqa: E402
 from app.core.security import create_access_token  # noqa: E402
 from app.db import get_db, make_engine  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import Base  # noqa: E402
 from app.seed import PEOPLE, SeedRefs, seed  # noqa: E402
+from app.services import file_store  # noqa: E402
 
 AS_HEADER = "X-Test-As"  # who a request is made as, for the table; ignored by the API
 
@@ -111,6 +114,13 @@ def auth(refs):
         return {"Authorization": f"Bearer {token}", AS_HEADER: emails[key]}
 
     return headers
+
+
+@pytest.fixture(autouse=True)
+def uploads_folder(tmp_path, monkeypatch) -> Path:
+    """Every test keeps its files in its own temporary folder (never backend/uploads, never R2)."""
+    monkeypatch.setattr(file_store, "settings", replace(config.settings, upload_dir=tmp_path, r2_bucket=""))
+    return tmp_path
 
 
 @pytest.fixture(autouse=True)
