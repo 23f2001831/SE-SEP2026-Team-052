@@ -178,11 +178,12 @@ function PostRow({ post: p, canMove, onChange }: { post: CalendarPost; canMove: 
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, scale: 0.9 }}
       transition={spring}
-      className="glass-strong rounded-2xl p-3 text-sm"
+      className={`glass-strong rounded-2xl p-3 text-sm ${p.assigned === false ? "opacity-55 grayscale" : ""}`}
     >
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="truncate font-semibold">{p.title}</p>
+          {p.assigned === false && <p className="text-[11px] text-muted">{p.campaign_title} · you aren't on this campaign</p>}
           <p className="text-xs text-muted">
             {postTime(p)}
             {p.publish_targets?.length ? ` · ${p.publish_targets.join(", ")}` : ""}

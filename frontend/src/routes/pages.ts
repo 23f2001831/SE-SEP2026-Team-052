@@ -12,9 +12,11 @@ const loaders = {
   PostPage: () => import("./PostPage"),
   Calendar: () => import("./Calendar"),
   Insights: () => import("./Insights"),
+  Brand: () => import("./Brand"),
   Team: () => import("./Team"),
   Integrations: () => import("./Integrations"),
   Admin: () => import("./Admin"),
+  Guide: () => import("./Guide"),
   PlatformConsole: () => import("../features/platform/Console"),
 };
 
@@ -27,6 +29,7 @@ function page<N extends Name>(name: N) {
 export const Dashboard = page("Dashboard");
 export const NewCampaign = page("NewCampaign");
 export const Studio = page("Studio");
+export const Brand = page("Brand");
 export const Review = page("Review");
 export const PostPage = page("PostPage");
 export const Calendar = page("Calendar");
@@ -34,6 +37,7 @@ export const Insights = page("Insights");
 export const Team = page("Team");
 export const Integrations = page("Integrations");
 export const Admin = page("Admin");
+export const Guide = page("Guide");
 export const PlatformConsole = page("PlatformConsole");
 
 let preloaded = false;

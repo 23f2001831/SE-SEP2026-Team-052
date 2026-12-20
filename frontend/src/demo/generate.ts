@@ -1,7 +1,8 @@
 /**
  * Stand-in for the AI generation service in demo mode. Deterministic text
- * built from the brief, so the two-stage flow (core message, then three
- * options per channel) can be shown without calling a model.
+ * built from the brief, so the two-stage flow (core message, then one post
+ * per channel) can be shown without calling a model. options() gives a few
+ * wordings, so a template, a first AI post and a regenerated one differ.
  */
 import type { BrandKit, BriefField, BriefSuggestion, Campaign, Channel, CoreMessage } from "./db";
 
@@ -10,6 +11,7 @@ const LIMITS: Record<Channel, { chars: number; hashtags: number }> = {
   linkedin: { chars: 3000, hashtags: 5 },
   facebook: { chars: 2000, hashtags: 3 },
   instagram: { chars: 2200, hashtags: 3 },
+  bluesky: { chars: 300, hashtags: 2 },
 };
 
 function sentence(s: string) {
@@ -62,6 +64,12 @@ export function options(c: Campaign, ch: Channel, kit: BrandKit | undefined, rou
         `${fresh[0]}${cm.headline}! ${sentence(p1)} ${sentence(p2)} ${cta} ${tags}`.trim(),
         `${fresh[1]}Big news for ${cm.audience.toLowerCase()}: ${sentence(p1)} ${cta} ${tags}`.trim(),
         `${fresh[2]}Quick question: have you seen ${cm.headline.toLowerCase()}? ${sentence(p2)} ${cta} ${tags}`.trim(),
+      ];
+    case "bluesky": // short, like a post on X
+      return [
+        `${fresh[0]}${cm.headline}. ${sentence(p1)} ${cta} ${tags}`.trim(),
+        `${fresh[1]}${sentence(p1)} ${cta} ${tags}`.trim(),
+        `${fresh[2]}${cm.headline}? ${sentence(p2)} ${tags}`.trim(),
       ];
   }
 }
@@ -155,6 +163,10 @@ export function aiRounds(c: Campaign, ch: Channel, kit: BrandKit | undefined, fe
 ` : "") + drafts[0];
   const critic = (scores: Record<string, number>, fix: string[], body: string) => {
     const flags = brandCheck(body, ch, kit);
+    // Like the API: a draft the code checks already failed isn't sent to the critic, so it has no scores.
+    if (flags.length)
+      return { provider: "fake", model: "offline", scores: null, score: null, passed: false, fix: flags.map((f) => f.message), flags,
+        notes: "The code checks found problems, so the draft can't pass and wasn't sent to the critic." };
     const passed = !flags.length && Object.values(scores).every((v) => v >= 4);
     const score = Math.round((100 * Object.values(scores).reduce((a, b) => a + b, 0)) / (5 * Object.keys(scores).length));
     return { provider: "demo", model: "demo-critic", scores, score, passed, fix: [...fix, ...flags.map((f) => f.message)], flags, notes: "" };

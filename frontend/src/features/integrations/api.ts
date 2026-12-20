@@ -1,14 +1,20 @@
 import { api } from "../../lib/api";
 import type { Channel } from "../studio/api";
 
-export type IntegrationPlatform = Channel | "instavibe";
+// Mastodon isn't a channel: any post can also go out there when it's published.
+export type IntegrationPlatform = Channel | "instavibe" | "mastodon";
 export const INTEGRATION_PLATFORMS: IntegrationPlatform[] = [
   "instavibe",
   "instagram",
   "linkedin",
   "facebook",
   "blog",
+  "bluesky",
+  "mastodon",
 ];
+
+/** live: posts to the real network; app: posts to the endpoint URL; simulator: recorded, not sent. */
+export type IntegrationMode = "live" | "app" | "simulator";
 
 export interface SocialIntegration {
   id: number;
@@ -16,9 +22,12 @@ export interface SocialIntegration {
   name: string;
   handle: string;
   endpoint_url: string;
+  account_id: string;
   has_api_key: boolean;
   api_key_hint: string;
   connected: boolean;
+  mode: IntegrationMode;
+  setup_needed: string; // what to fill in before it can post for real, or ""
   last_tested_at: string | null;
   last_error: string;
 }
@@ -27,6 +36,7 @@ export interface IntegrationUpdate {
   name?: string;
   handle?: string;
   endpoint_url?: string;
+  account_id?: string;
   api_key?: string;
   clear_api_key?: boolean;
   connected?: boolean;

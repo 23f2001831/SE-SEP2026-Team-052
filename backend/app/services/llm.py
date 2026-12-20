@@ -8,7 +8,8 @@ attempt is written to llm_calls, and each successful call uses one of the
 workspace's generations.
 
 OpenRouter, Groq and Gemini all accept the OpenAI chat-completions format, so
-one HTTP provider class serves all three.
+one HTTP provider class serves all three. Calls that want JSON turn on the
+providers' JSON mode, so a small free model can't send back broken JSON.
 """
 
 from __future__ import annotations
@@ -57,12 +58,16 @@ class ProviderError(Exception):
         super().__init__(message)
         self.status = status
 
+WRITING_TEMPERATURE = 0.7  # some variety for writing
+SCORING_TEMPERATURE = 0.2  # steady scores: the same post should get the same verdict
+
 
 class Provider(Protocol):
     name: str
     model: str
 
-    def complete(self, messages: list[Message], max_tokens: int) -> Completion: ...
+    def complete(self, messages: list[Message], max_tokens: int, *, json_mode: bool = False,
+                 temperature: float = WRITING_TEMPERATURE) -> Completion: ...
 
 
 class OpenAICompatibleProvider:
@@ -73,13 +78,16 @@ class OpenAICompatibleProvider:
         self._api_key = api_key
         self._client = client or httpx2.Client(timeout=settings.llm_timeout_seconds)
 
-    def complete(self, messages: list[Message], max_tokens: int, *, retried: bool = False) -> Completion:
+    def complete(self, messages: list[Message], max_tokens: int, *, json_mode: bool = False,
+                 temperature: float = WRITING_TEMPERATURE, retried: bool = False) -> Completion:
         payload = {
             "model": self.model,
             "messages": [{"role": m.role, "content": m.content} for m in messages],
             "max_tokens": max_tokens,
-            "temperature": 0.7,
+            "temperature": temperature,
         }
+        if json_mode:
+            payload["response_format"] = {"type": "json_object"}  # the provider makes sure the answer is valid JSON
         # Reasoning ("thinking") models can spend every token thinking and leave the answer empty, so keep the
         # thinking short. OpenRouter's free router may pick one at any time, so it always gets the setting.
         if self.name == "openrouter":
@@ -92,6 +100,11 @@ class OpenAICompatibleProvider:
             res = self._client.post(self.url, json=payload, headers={"Authorization": f"Bearer {self._api_key}"})
         except httpx2.HTTPError as exc:
             raise ProviderError(f"{self.name}: {type(exc).__name__}") from exc
+        failed = _failed_generation(res) if json_mode else None
+        if failed:
+            # JSON mode on Groq: the model wrote something that isn't JSON (often a refusal). Its words still
+            # matter, so they are passed on as the answer, and the caller explains what happened.
+            return Completion(text=failed, provider=self.name, model=self.model)
         if res.status_code != 200:
             raise ProviderError(f"{self.name} answered {res.status_code}: {_reason(res)}", status=res.status_code)
         try:
@@ -104,13 +117,25 @@ class OpenAICompatibleProvider:
             out_of_room = choice.get("finish_reason") == "length"
             if out_of_room and not retried:
                 # A thinking model ran out of room before answering: one more try with three times the room.
-                return self.complete(messages, min(max_tokens * 3, RETRY_TOKEN_CAP), retried=True)
+                return self.complete(messages, min(max_tokens * 3, RETRY_TOKEN_CAP), json_mode=json_mode,
+                                     retried=True)
             why = " (it used every token before answering)" if out_of_room else ""
             raise ProviderError(f"{self.name} sent an empty answer{why}")
         usage = data.get("usage") or {}
         return Completion(text=text, provider=self.name, model=data.get("model") or self.model,
                           prompt_tokens=int(usage.get("prompt_tokens") or 0),
                           completion_tokens=int(usage.get("completion_tokens") or 0))
+
+
+def _failed_generation(res: httpx2.Response) -> str | None:
+    """What the model wrote when JSON mode rejected it (Groq's 400 json_validate_failed), else None."""
+    if res.status_code != 400:
+        return None
+    try:
+        error = res.json()["error"]
+        return str(error["failed_generation"]).strip() or None if error.get("code") == "json_validate_failed" else None
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return None
 
 
 def _reason(res: httpx2.Response) -> str:
@@ -130,7 +155,8 @@ class FakeProvider:
     name = "fake"
     model = "offline"
 
-    def complete(self, messages: list[Message], max_tokens: int) -> Completion:
+    def complete(self, messages: list[Message], max_tokens: int, *, json_mode: bool = False,
+                 temperature: float = WRITING_TEMPERATURE) -> Completion:
         system = next((m.content for m in messages if m.role == "system"), "")
         question = next((m.content for m in reversed(messages) if m.role == "user"), "")
         gaps = [line.removeprefix("Missing: ").strip() for line in system.splitlines() if line.startswith("Missing: ")]
@@ -182,10 +208,13 @@ class LLMRouter:
         campaign_id: int | None = None,
         max_tokens: int = 400,
         prefer: list[str] | None = None,
+        json_mode: bool = False,
+        temperature: float = WRITING_TEMPERATURE,
     ) -> Completion:
         """Answer from the first provider that works, logging every attempt. 429 when the quota is used up.
 
-        ``prefer`` names providers to try first, in that order (the writer and the critic each have their own);
+        ``json_mode`` asks for a JSON answer; ``temperature`` is lower for scoring than for writing.
+        Only a real model's answer uses a generation: the offline model is free. ``prefer`` names providers to try first, in that order (the writer and the critic each have their own);
         the rest follow in the usual order, and the offline model is always last.
         """
         if workspace.generations_used >= workspace.generation_quota:
@@ -197,7 +226,7 @@ class LLMRouter:
                 continue
             started = time.monotonic()
             try:
-                result = provider.complete(messages, max_tokens)
+                result = provider.complete(messages, max_tokens, json_mode=json_mode, temperature=temperature)
             except ProviderError as exc:
                 self._cooling_until[provider.name] = time.monotonic() + COOLDOWN_SECONDS
                 db.add(LLMCall(workspace_id=workspace.id, campaign_id=campaign_id, purpose=purpose,
@@ -210,7 +239,8 @@ class LLMRouter:
                            provider=result.provider, model=result.model, prompt_tokens=result.prompt_tokens,
                            completion_tokens=result.completion_tokens, latency_ms=_ms(started),
                            fallback_used=result.fallback_used, success=True))
-            workspace.generations_used += 1
+            if provider is not self.fallback:
+                workspace.generations_used += 1  # the offline model wrote nothing new, so it costs nothing
             return result
         raise HTTPException(502, "No AI provider could answer; try again shortly")
 

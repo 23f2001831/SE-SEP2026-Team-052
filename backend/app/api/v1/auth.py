@@ -12,7 +12,8 @@ from app.core.passwords import hash_password, needs_rehash, verify_decoy, verify
 from app.core.rate_limit import login_address_failures, login_failures, signup_attempts
 from app.core.security import create_access_token, hash_token, new_secret_token, refresh_expiry
 from app.models import BrandKit, Membership, RefreshToken, User, Workspace, utcnow
-from app.schemas.auth import LoginIn, RefreshIn, RegisterIn, TokenOut, UserOut, WorkspaceOut, user_out
+from app.schemas.auth import GoogleIn, LoginIn, RefreshIn, RegisterIn, TokenOut, UserOut, WorkspaceOut, user_out
+from app.services import google_auth
 from app.services.audit import record
 
 router = APIRouter(prefix="/api/v1", tags=["auth"])
@@ -105,6 +106,31 @@ def login(body: LoginIn, request: Request, db: DB):
 
 
 @router.post(
+    "/auth/google", response_model=TokenOut, responses=errors(401, 403, 429), openapi_extra=US11,
+    summary="Sign in with Google",
+    description="For people who already have an account: the Google account's verified email must match it. "
+                "Google never creates an account; someone new signs up or accepts an invite first.",
+)
+def google_login(body: GoogleIn, request: Request, db: DB):
+    address = _address(request)
+    wait = login_address_failures.retry_after(address)
+    if wait:
+        raise HTTPException(429, f"Too many failed sign-ins. Try again in {wait} seconds.",
+                            headers={"Retry-After": str(wait)})
+    try:
+        email = google_auth.verified_email(body.credential)
+    except google_auth.GoogleError as exc:
+        login_address_failures.fail(address)
+        raise HTTPException(401, str(exc)) from exc
+    user = db.scalar(select(User).where(User.email == email))
+    if user is None:
+        raise HTTPException(403, f"No Vibe Studio account uses {email}. Sign up, or ask a Manager to invite you, "
+                                 "then Google sign-in works too.")
+    _check_can_sign_in(user)
+    return _issue(db, user)
+
+
+@router.post(
     "/auth/refresh", response_model=TokenOut, responses=errors(401, 403), openapi_extra=US11,
     summary="Swap a refresh token for new tokens",
     description="Each refresh token works once and is replaced. Presenting one that was already used "
@@ -145,6 +171,19 @@ def logout(body: RefreshIn, db: DB):
     summary="The signed-in user, with their role and workspace",
 )
 def me(user: CurrentUser):
+    return user_out(user)
+
+
+@router.post(
+    "/auth/me/guide-seen", response_model=UserOut, responses=errors(401, 403), openapi_extra=US11,
+    summary="Note that you've taken or skipped the welcome guide",
+    description="The app greets someone with the guide until this is called. Calling it again keeps the first "
+                "date. The guide can still be replayed from the Guide page at any time.",
+)
+def guide_seen(user: CurrentUser, db: DB):
+    if user.guide_seen_at is None:
+        user.guide_seen_at = utcnow()
+        db.commit()
     return user_out(user)
 
 

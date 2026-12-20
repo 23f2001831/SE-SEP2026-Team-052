@@ -36,13 +36,14 @@ function WorkspaceHome() {
   const ws = useQuery({ queryKey: ["workspace"], queryFn: getWorkspace, enabled: role === "manager" });
 
   const canCreate = CAN_CREATE.includes(role);
-  const mine = campaigns.data?.filter((c) => role !== "creator" || c.owner_id === user?.id) ?? [];
-  // Approvers review; Managers also sign off, so posts awaiting sign-off wait for them too.
-  const waitingOn = role === "manager" ? ["in_review", "awaiting_signoff"] : ["in_review"];
+  // Everyone sees every campaign: the ones they're on first, the rest hazed and closed to them.
+  const all = [...(campaigns.data ?? [])].sort((a, b) => Number(b.assigned !== false) - Number(a.assigned !== false));
+  const mine = all.filter((c) => c.assigned !== false);
+  // The same rule as the review board's "for you" tab: what the API says waits on you (to_do).
   const waiting = (posts.data ?? [])
-    .filter((p) => waitingOn.includes(p.status) && p.author !== me)
+    .filter((p) => p.to_do && ["in_review", "awaiting_signoff"].includes(p.status))
     .sort((a, b) => a.submitted_at.localeCompare(b.submitted_at));
-  const attention = (posts.data ?? []).filter((p) => p.author === me && p.status === "changes_requested");
+  const attention = (posts.data ?? []).filter((p) => p.status === "changes_requested" && (p.to_do || p.author === me));
   const decided = (posts.data ?? [])
     .flatMap((p) => p.history.filter((h) => h.by === me).map((h) => ({ p, h })))
     .sort((a, b) => b.h.at.localeCompare(a.h.at))
@@ -52,7 +53,7 @@ function WorkspaceHome() {
   const title = role === "approver" ? "Your review queue" : role === "manager" ? "Workspace overview" : "Your work";
   const newButton = canCreate && (
     <Link to="/campaigns/new" tabIndex={-1}>
-      <Button variant="lime">
+      <Button variant="lime" data-tour="new-campaign">
         <FilePlus2 className="h-4 w-4" /> new campaign
       </Button>
     </Link>
@@ -166,13 +167,23 @@ function WorkspaceHome() {
           </>
         )}
 
-        <Section title={role === "creator" ? "My campaigns" : "Campaigns"} icon={role === "approver" ? ClipboardCheck : Megaphone}>
-          {campaigns.data && mine.length === 0 ? (
+        <Section title="Campaigns" icon={role === "approver" ? ClipboardCheck : Megaphone}>
+          {campaigns.data && all.length === 0 ? (
             <Empty icon={Megaphone} title="No campaigns yet">
-              {canCreate ? "Start one with “new campaign”." : "Campaigns appear here once a Manager assigns you one."}
+              {canCreate ? "Start one with “new campaign”." : "Campaigns appear here once a Manager starts one."}
             </Empty>
           ) : (
-            <CampaignGrid campaigns={mine} pieces={pieces.data ?? []} />
+            <>
+              {campaigns.data && mine.length < all.length && (
+                <p className="mb-3 text-xs text-muted">
+                  {mine.length ? `You're on ${mine.length} of ${all.length}.` : "You're not on any campaign yet."} The greyed-out ones belong to
+                  teammates; a Manager can add you to one.
+                </p>
+              )}
+              <div data-tour="campaigns">
+                <CampaignGrid campaigns={all} pieces={pieces.data ?? []} />
+              </div>
+            </>
           )}
         </Section>
       </div>

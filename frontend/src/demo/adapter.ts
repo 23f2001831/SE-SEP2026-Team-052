@@ -1,5 +1,6 @@
 import { AxiosError, AxiosHeaders, type AxiosAdapter, type AxiosResponse, type InternalAxiosRequestConfig } from "axios";
 import { handle, HttpError, Paged } from "./server";
+import { recordPractice } from "./practice";
 
 const LATENCY_MS = 180;
 
@@ -27,7 +28,8 @@ export const demoAdapter: AxiosAdapter = async (config: InternalAxiosRequestConf
   });
 
   try {
-    const data = handle(method, path, query, body, token);
+    const data = await handle(method, path, query, body, token); // file uploads are read asynchronously
+    recordPractice(method, path, body); // practice mode's checklist ticks itself
     const status = method === "POST" && path === "/auth/register" ? 201 : 200;
     if (data instanceof Paged) return respond(status, data.items, data.next ? { "x-next-cursor": data.next } : {});
     return respond(status, data);

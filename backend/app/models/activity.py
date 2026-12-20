@@ -44,7 +44,7 @@ class LLMCall(CreatedAt, Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     workspace_id: Mapped[int | None] = mapped_column(ForeignKey("workspaces.id", ondelete="SET NULL"), index=True)
     campaign_id: Mapped[int | None] = mapped_column(ForeignKey("campaigns.id", ondelete="SET NULL"))
-    purpose: Mapped[str] = mapped_column(String(32))  # "copilot", "core_message", "variants", ...
+    purpose: Mapped[str] = mapped_column(String(32))  # "copilot", "core_message", "draft", ...
     provider: Mapped[str] = mapped_column(String(32))
     model: Mapped[str] = mapped_column(String(120))
     prompt_tokens: Mapped[int] = mapped_column(default=0)

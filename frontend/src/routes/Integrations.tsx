@@ -25,6 +25,7 @@ import {
   type TestPostResult,
 } from "../features/integrations/api";
 import { SETTINGS_KEY } from "../features/admin/api";
+import { MODE, SETUP, type SetupField } from "../features/integrations/setup";
 
 export function Integrations() {
   const { user } = useAuth();
@@ -118,11 +119,11 @@ export function Integrations() {
       )}
 
       <div className="glass mb-6 rounded-3xl border-2 border-grape/30 bg-grape-50/60 p-4 text-sm">
-        <p className="font-display font-bold">External Social Media Connectors</p>
+        <p className="font-display font-bold">Where your posts go</p>
         <p className="mt-1 text-xs text-muted">
-          Connect any social media application that exposes a REST publishing API (<code>GET /api/health</code>,{" "}
-          <code>GET /connect</code>, and <code>POST /api/posts</code>). Click <strong>Connect</strong> or{" "}
-          <strong>Manage</strong> on any box to open its connector settings and send a live test post.
+          Bluesky, Mastodon, LinkedIn, Facebook and Instagram post <b>for real</b> once you add their login. The blog
+          uses the <b>simulator</b> unless you give it a webhook: a post is recorded as published but not sent anywhere. Mastodon isn't a
+          channel of its own; tick it when you publish a post to send that post there too.
         </p>
       </div>
 
@@ -187,7 +188,15 @@ function ConnectorBox({
           </span>
         </div>
 
-        <h2 className="mt-3 font-display text-base font-bold">{item.name || item.platform}</h2>
+        <div className="mt-3 flex items-center gap-2">
+          <h2 className="font-display text-base font-bold">{item.name || item.platform}</h2>
+          <span
+            title={MODE[item.mode].hint}
+            className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${MODE[item.mode].cls}`}
+          >
+            {MODE[item.mode].label}
+          </span>
+        </div>
         <p className="mt-0.5 truncate text-xs text-muted">
           {item.handle || item.endpoint_url || "No profile configured"}
         </p>
@@ -195,7 +204,7 @@ function ConnectorBox({
 
       <div className="flex items-center justify-between gap-2 border-t border-line pt-3">
         <span className="truncate text-[11px] text-muted">
-          {item.has_api_key ? `key ${item.api_key_hint}` : item.endpoint_url ? "endpoint set" : "setup needed"}
+          {item.setup_needed || (item.has_api_key ? `key ${item.api_key_hint}` : item.endpoint_url ? "endpoint set" : "no setup needed")}
         </span>
         <Button
           type="button"
@@ -240,6 +249,7 @@ function ConnectorModal({
   const [name, setName] = useState("");
   const [handle, setHandle] = useState("");
   const [endpointUrl, setEndpointUrl] = useState("");
+  const [accountId, setAccountId] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [connected, setConnected] = useState(false);
   const [testCaption, setTestCaption] = useState("");
@@ -250,6 +260,7 @@ function ConnectorModal({
     setName(item.name);
     setHandle(item.handle);
     setEndpointUrl(item.endpoint_url);
+    setAccountId(item.account_id);
     setConnected(item.connected);
     setApiKey("");
     setSavedFlag(false);
@@ -262,6 +273,7 @@ function ConnectorModal({
         name,
         handle,
         endpoint_url: endpointUrl,
+        account_id: accountId,
         ...(apiKey.trim() ? { api_key: apiKey.trim() } : {}),
         connected: overrideConnected ?? connected,
       });
@@ -291,7 +303,8 @@ function ConnectorModal({
 
   if (!item) return null;
 
-  const supportsAppConnect = item.platform === "instavibe" || Boolean(endpointUrl.trim());
+  const setup = SETUP[item.platform];
+  const supportsAppConnect = item.platform === "instavibe";
   const openConnectFlow = () => {
     const base = (endpointUrl || (item.platform === "instavibe" ? "http://localhost:3000" : ""))
       .trim()
@@ -335,54 +348,41 @@ function ConnectorModal({
         </div>
 
         <div className="space-y-3 text-xs">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block font-semibold">Connector name</label>
-              <Input value={name} disabled={readOnly} onChange={(e) => setName(e.target.value)} placeholder="Instavibe" />
-            </div>
-            <div>
-              <label className="mb-1 block font-semibold">Account handle</label>
-              <Input value={handle} disabled={readOnly} onChange={(e) => setHandle(e.target.value)} placeholder="@alex.mercer" />
-            </div>
-          </div>
+          <p className="text-muted">
+            <span className={`mr-1.5 rounded-full border px-2 py-0.5 text-[10px] font-bold ${MODE[item.mode].cls}`}>
+              {MODE[item.mode].label}
+            </span>
+            {setup.intro}
+            {setup.guide && (
+              <a href={setup.guide.url} target="_blank" rel="noreferrer" className="ml-1 inline-flex items-center gap-0.5 font-semibold text-fg underline">
+                {setup.guide.label} <ExternalLink className="h-3 w-3" />
+              </a>
+            )}
+          </p>
+          {item.setup_needed && <p className="font-semibold text-tang-700">{item.setup_needed} to post for real.</p>}
 
-          <div>
-            <label className="mb-1 block font-semibold">
-              {item.platform === "instavibe" ? "Instavibe App / API URL" : "Webhook / App URL (optional)"}
-            </label>
-            <div className="flex items-center gap-2">
-              <Input
-                value={endpointUrl}
-                disabled={readOnly}
-                onChange={(e) => setEndpointUrl(e.target.value)}
-                placeholder={item.platform === "instavibe" ? "http://localhost:3000" : "Leave blank for built-in simulator"}
-              />
-              {endpointUrl && (
-                <a
-                  href={endpointUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border-2 border-line hover:border-fg"
-                  title="Open connected app"
-                >
-                  <ExternalLink className="h-4 w-4" />
-                </a>
-              )}
-            </div>
-          </div>
-
-          <div>
-            <label className="mb-1 block font-semibold">
-              API key {item.has_api_key ? <span className="font-normal text-muted">(saved: {item.api_key_hint})</span> : null}
-            </label>
-            <Input
-              type="password"
+          {setup.handle && (
+            <SetupInput field={setup.handle} value={handle} disabled={readOnly} onChange={setHandle} />
+          )}
+          {setup.endpoint && (
+            <SetupInput field={setup.endpoint} value={endpointUrl} disabled={readOnly} onChange={setEndpointUrl} />
+          )}
+          {setup.account && (
+            <SetupInput field={setup.account} value={accountId} disabled={readOnly} onChange={setAccountId} />
+          )}
+          {setup.key && (
+            <SetupInput
+              field={{
+                ...setup.key,
+                label: item.has_api_key ? `${setup.key.label} (saved: ${item.api_key_hint})` : setup.key.label,
+                placeholder: item.has_api_key ? "Enter a new one to replace the saved one" : setup.key.placeholder,
+              }}
+              secret
               value={apiKey}
               disabled={readOnly}
-              onChange={(e) => setApiKey(e.target.value)}
-              placeholder={item.has_api_key ? "Enter new key to replace saved key" : "vibe-ig-dev-key"}
+              onChange={setApiKey}
             />
-          </div>
+          )}
         </div>
 
         <ErrorNote message={error ? errMsg(error) : undefined} />
@@ -476,5 +476,35 @@ function ConnectorModal({
         )}
       </div>
     </Dialog>
+  );
+}
+
+/** One labelled input of a network's setup form, with its help line. */
+function SetupInput({
+  field,
+  value,
+  onChange,
+  disabled,
+  secret = false,
+}: {
+  field: SetupField;
+  value: string;
+  onChange: (value: string) => void;
+  disabled: boolean;
+  secret?: boolean;
+}) {
+  return (
+    <label className="block">
+      <span className="mb-1 block font-semibold">{field.label}</span>
+      <Input
+        type={secret ? "password" : "text"}
+        autoComplete={secret ? "new-password" : "off"}
+        value={value}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={field.placeholder}
+      />
+      {field.help && <span className="mt-1 block text-muted">{field.help}</span>}
+    </label>
   );
 }

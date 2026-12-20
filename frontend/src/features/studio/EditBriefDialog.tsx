@@ -9,7 +9,7 @@ import { Input } from "../../components/ui/input";
 import { Textarea } from "../../components/ui/textarea";
 import { errMsg } from "../../lib/api";
 import { useAuth } from "../../lib/auth-context";
-import { AssignFields } from "./AssignFields";
+import { AssignFields, type HelperIds } from "./AssignFields";
 import { CHANNELS, campaignKey, updateCampaign, type BriefFields, type CampaignDetail, type Channel, type ManagerFields } from "./api";
 import { toast } from "../../components/Toaster";
 
@@ -35,9 +35,16 @@ function changesFrom(c: CampaignDetail, form: BriefFields): Partial<BriefFields>
   return changes;
 }
 
+const helperIdsOf = (c: CampaignDetail): HelperIds => ({
+  creators: (c.helpers ?? []).filter((h) => h.role === "creator").map((h) => String(h.id)),
+  approvers: (c.helpers ?? []).filter((h) => h.role === "approver").map((h) => String(h.id)),
+});
+const sameIds = (a: string[], b: string[]) => [...a].sort().join() === [...b].sort().join();
+
 /**
  * Edit a campaign's brief: title, goal, audience, offer, call to action and channels.
- * A Manager also sees who drafts it and the notes for them; only they can change those.
+ * A Manager also sees who is assigned (main Creator and Approver, and helping hands) and the notes for the
+ * Creator; only they can change those.
  */
 export function EditBriefDialog({ campaign, open, onClose }: { campaign: CampaignDetail; open: boolean; onClose: () => void }) {
   const qc = useQueryClient();
@@ -45,9 +52,17 @@ export function EditBriefDialog({ campaign, open, onClose }: { campaign: Campaig
   const isManager = user?.role === "manager";
   const [form, setForm] = useState<BriefFields>(() => fromCampaign(campaign));
   const [creatorId, setCreatorId] = useState(String(campaign.owner_id ?? ""));
+  const [approverId, setApproverId] = useState(String(campaign.approver_id ?? ""));
+  const [helpers, setHelpers] = useState<HelperIds>(() => helperIdsOf(campaign));
   const [notes, setNotes] = useState(campaign.notes ?? "");
   const managerChanges: ManagerFields = {};
   if (isManager && creatorId && creatorId !== String(campaign.owner_id ?? "")) managerChanges.creator_id = creatorId;
+  if (isManager && approverId && approverId !== String(campaign.approver_id ?? "")) managerChanges.approver_id = approverId;
+  // The main Creator or Approver can't also be a helper, so they're left out of what's sent.
+  const helperCreators = helpers.creators.filter((id) => id !== creatorId);
+  const helperApprovers = helpers.approvers.filter((id) => id !== approverId);
+  if (isManager && !sameIds(helperCreators, helperIdsOf(campaign).creators)) managerChanges.helper_creator_ids = helperCreators;
+  if (isManager && !sameIds(helperApprovers, helperIdsOf(campaign).approvers)) managerChanges.helper_approver_ids = helperApprovers;
   if (isManager && notes.trim() !== (campaign.notes ?? "")) managerChanges.notes = notes.trim();
   const changes = { ...changesFrom(campaign, form), ...managerChanges };
   const nothingChanged = Object.keys(changes).length === 0;
@@ -56,7 +71,7 @@ export function EditBriefDialog({ campaign, open, onClose }: { campaign: Campaig
     mutationFn: () => updateCampaign(campaign.id, changes),
     onSuccess: (updated) => {
       qc.setQueryData(campaignKey(campaign.id), updated);
-      qc.invalidateQueries({ queryKey: ["campaigns"] }); // the home page's list shows the title
+      qc.invalidateQueries({ queryKey: ["campaigns"] }); // the home page's list shows the title and who's on it
       toast("Brief saved");
       onClose();
     },
@@ -68,7 +83,7 @@ export function EditBriefDialog({ campaign, open, onClose }: { campaign: Campaig
     setForm({ ...form, channels: form.channels.includes(ch) ? form.channels.filter((x) => x !== ch) : [...form.channels, ch] });
 
   return (
-    <Dialog open={open} onClose={onClose} title="Edit brief" icon={<PencilLine className="h-5 w-5" />}>
+    <Dialog open={open} onClose={onClose} title={isManager ? "Edit campaign" : "Edit brief"} icon={<PencilLine className="h-5 w-5" />}>
       <form
         className="grid max-h-[75vh] gap-3 overflow-y-auto pr-1"
         onSubmit={(e) => {
@@ -122,7 +137,18 @@ export function EditBriefDialog({ campaign, open, onClose }: { campaign: Campaig
             })}
           </div>
         </fieldset>
-        {isManager && <AssignFields creatorId={creatorId} notes={notes} onCreator={setCreatorId} onNotes={setNotes} />}
+        {isManager && (
+          <AssignFields
+            creatorId={creatorId}
+            approverId={approverId}
+            notes={notes}
+            helpers={helpers}
+            onCreator={setCreatorId}
+            onApprover={setApproverId}
+            onNotes={setNotes}
+            onHelpers={setHelpers}
+          />
+        )}
         <p className="text-xs text-muted">Changing the brief doesn't rewrite drafts you already have. Regenerate to use it.</p>
         <ErrorNote message={save.error ? errMsg(save.error) : undefined} />
         <div className="flex justify-end gap-2">
@@ -130,7 +156,7 @@ export function EditBriefDialog({ campaign, open, onClose }: { campaign: Campaig
             cancel
           </Button>
           <Button type="submit" loading={save.isPending} disabled={nothingChanged || !form.channels.length}>
-            save brief
+            save changes
           </Button>
         </div>
       </form>

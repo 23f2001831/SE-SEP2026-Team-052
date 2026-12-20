@@ -1,7 +1,7 @@
-import { api, wireId } from "../../lib/api";
+import { api, wireId, type Helper } from "../../lib/api";
 
-export type Channel = "blog" | "linkedin" | "facebook" | "instagram";
-export const CHANNELS: Channel[] = ["blog", "linkedin", "facebook", "instagram"];
+export type Channel = "blog" | "linkedin" | "facebook" | "instagram" | "bluesky";
+export const CHANNELS: Channel[] = ["blog", "linkedin", "facebook", "instagram", "bluesky"];
 
 export interface BrandKit {
   id: string;
@@ -11,6 +11,11 @@ export interface BrandKit {
   banned_words: string[];
   palette: string[];
   cta_style: string;
+  fonts?: string[]; // the brand's font names, offered first in the image editor
+  heading_font?: string; // the font new headlines start in
+  body_font?: string; // the font new lines of text and buttons start in
+  font_files?: { family: string; url: string }[]; // the brand's own font files, loaded before drawing
+  logos?: { id: string; label: string }[]; // the kit's logos, so the brief can pick one
 }
 export interface CoreMessage {
   headline: string;
@@ -106,7 +111,7 @@ export interface ImageCritique {
 export interface PostImage {
   id: string;
   number: number;
-  kind: "ai" | "gradient" | "template";
+  kind: "ai" | "gradient" | "template" | "edited";
   prompt: string; // AI only
   provider: string; // AI only: the service that made it
   model: string;
@@ -118,6 +123,10 @@ export interface PostImage {
   created_at: string;
 }
 export type ImageStyle = "photo" | "illustration" | "3d" | "minimal";
+export interface ImageIdea {
+  angle: "people" | "product" | "idea";
+  description: string;
+}
 export interface AiImageResult {
   post: PieceDetail;
   image: PostImage | null;
@@ -133,8 +142,6 @@ export interface PieceDetail {
   author: string | null;
   body: string;
   current_version: number;
-  options: string[];
-  selected_option: number | null;
   versions: Version[];
   comments: Comment[];
   history: Decision[];
@@ -175,8 +182,12 @@ export interface CampaignDetail {
   offer: string;
   cta: string;
   channels: Channel[];
-  owner_id: string;
+  owner_id: string; // the main Creator
   owner_email: string;
+  approver_id?: string | null; // the main Approver; none on older campaigns, whose posts go to the Managers
+  approver_email?: string;
+  helpers?: Helper[]; // helping Creators and Approvers
+  assigned?: boolean;
   logo_id?: string | null; // which brand-kit logo the campaign uses
   notes?: string; // the Manager's notes for the Creator
   brand_kit: BrandKit | null;
@@ -199,22 +210,43 @@ export interface NewCampaign {
   channels: Channel[];
   brand_kit_id: string | null;
   // Set by the Manager who briefs the campaign:
-  creator_id?: string | null; // who drafts the posts
+  creator_id?: string | null; // the main Creator, who drafts the posts
+  approver_id: string; // the main Approver, who reviews them
   notes?: string; // notes for that Creator
   constraints?: string[]; // lines every draft must keep (they start as the pinned context)
 }
 
 export const listBrandKits = async () => (await api.get<BrandKit[]>("/brand-kits")).data;
 export const createCampaign = async (body: NewCampaign) =>
-  (await api.post<CampaignDetail>("/campaigns", { ...body, brand_kit_id: wireId(body.brand_kit_id), creator_id: wireId(body.creator_id) })).data;
+  (await api.post<CampaignDetail>("/campaigns", {
+    ...body,
+    brand_kit_id: wireId(body.brand_kit_id),
+    creator_id: wireId(body.creator_id),
+    approver_id: wireId(body.approver_id),
+  })).data;
 export const getCampaign = async (id: string) => (await api.get<CampaignDetail>(`/campaigns/${id}`)).data;
 export const generate = async (id: string) => (await api.post<CampaignDetail>(`/campaigns/${id}/generate`)).data;
 // Editing sends only the fields that changed; the API answers with the whole campaign.
 export type BriefFields = Pick<NewCampaign, "title" | "brief" | "objectives" | "audience" | "offer" | "cta" | "channels">;
-/** What only a Manager changes: who drafts the campaign and the notes for them. */
-export type ManagerFields = { creator_id?: string; notes?: string };
-export const updateCampaign = async (id: string, changes: Partial<BriefFields> & ManagerFields) =>
-  (await api.patch<CampaignDetail>(`/campaigns/${id}`, { ...changes, creator_id: wireId(changes.creator_id) })).data;
+/** What only a Manager changes: who is assigned (main and helping hands) and the notes for the Creator. */
+export type ManagerFields = {
+  creator_id?: string;
+  approver_id?: string;
+  helper_creator_ids?: string[];
+  helper_approver_ids?: string[];
+  notes?: string;
+};
+/** Which of the brand kit's logos the campaign uses. */
+export type LogoField = { logo_id?: string | null };
+export const updateCampaign = async (id: string, changes: Partial<BriefFields> & ManagerFields & LogoField) =>
+  (await api.patch<CampaignDetail>(`/campaigns/${id}`, {
+    ...changes,
+    creator_id: wireId(changes.creator_id),
+    approver_id: wireId(changes.approver_id),
+    helper_creator_ids: changes.helper_creator_ids?.map(wireId),
+    helper_approver_ids: changes.helper_approver_ids?.map(wireId),
+    logo_id: wireId(changes.logo_id),
+  })).data;
 export const deleteCampaign = async (id: string) => {
   await api.delete(`/campaigns/${id}`);
 };
@@ -225,7 +257,6 @@ export const addPin = async (id: string, text: string) => (await api.post(`/camp
 export const removePin = async (id: string, position: number) =>
   (await api.delete(`/campaigns/${id}/pins/${position}`)).data;
 
-export const selectOption = async (id: string, option: number) => (await api.post<PieceDetail>(`/pieces/${id}/select`, { option })).data;
 export const editPiece = async (id: string, body: string) => (await api.post<PieceDetail>(`/pieces/${id}/edit`, { body })).data;
 export const refinePiece = async (id: string, kind: string) => (await api.post<PieceDetail>(`/pieces/${id}/refine`, { kind })).data;
 export const regeneratePiece = async (id: string, feedback: string) =>
@@ -233,14 +264,16 @@ export const regeneratePiece = async (id: string, feedback: string) =>
 export const aiDraft = async (id: string, feedback: string) =>
   (await api.post<AiDraftResult>(`/pieces/${id}/ai-draft`, { feedback })).data;
 export const aiSteps = async (id: string) => (await api.get<AiRun[]>(`/pieces/${id}/ai-steps`)).data;
+export const suggestImageIdeas = async (id: string) =>
+  (await api.post<{ ideas: ImageIdea[]; notice: string | null }>(`/pieces/${id}/images/ideas`)).data;
 export const makeAiImage = async (id: string, body: { description?: string; style?: ImageStyle; change_of?: string; change?: string }) =>
   (await api.post<AiImageResult>(`/pieces/${id}/images/ai`, body)).data;
 /** Send a gradient or template drawn in the browser, with the settings it was drawn from. */
-export async function uploadImage(id: string, kind: "gradient" | "template", file: Blob, spec: object) {
+export async function uploadImage(id: string, kind: "gradient" | "template" | "edited", file: Blob, spec: object) {
   const form = new FormData();
   form.append("kind", kind);
   form.append("spec", JSON.stringify(spec));
-  form.append("file", file, `${kind}.png`);
+  form.append("file", file, file.type === "image/jpeg" ? `${kind}.jpg` : `${kind}.png`);
   // The client sends JSON by default, which would flatten the form; this keeps it a real file upload.
   return (await api.post<PieceDetail>(`/pieces/${id}/images`, form, { headers: { "Content-Type": "multipart/form-data" } })).data;
 }

@@ -1,4 +1,4 @@
-"""Brand kits: guidelines, logo files and saved corrections."""
+"""Brand kits: guidelines, logo and font files, and saved corrections."""
 
 from __future__ import annotations
 
@@ -39,6 +39,9 @@ class BrandKit(CreatedAt, Base):
     logos: Mapped[list[BrandLogo]] = relationship(
         back_populates="brand_kit", cascade="all, delete-orphan", order_by="BrandLogo.id"
     )
+    font_files: Mapped[list[BrandFont]] = relationship(
+        back_populates="brand_kit", cascade="all, delete-orphan", order_by="BrandFont.id"
+    )
     corrections: Mapped[list[BrandCorrection]] = relationship(
         back_populates="brand_kit", cascade="all, delete-orphan", order_by="BrandCorrection.id"
     )
@@ -58,6 +61,23 @@ class BrandLogo(CreatedAt, Base):
     storage_key: Mapped[str] = mapped_column(String(255), unique=True)  # file name inside UPLOAD_DIR
 
     brand_kit: Mapped[BrandKit] = relationship(back_populates="logos")
+
+
+class BrandFont(CreatedAt, Base):
+    """An uploaded font file, for a brand font that isn't on Google Fonts. Used exactly as uploaded."""
+
+    __tablename__ = "brand_fonts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    brand_kit_id: Mapped[int] = mapped_column(ForeignKey("brand_kits.id", ondelete="CASCADE"), index=True)
+    family: Mapped[str] = mapped_column(String(60))  # the name it's picked by, e.g. "Vibe Display"
+    usage: Mapped[str] = mapped_column(String(40), default="")  # "headings", "body", or empty
+    filename: Mapped[str] = mapped_column(String(255))  # the name it was uploaded with
+    content_type: Mapped[str] = mapped_column(String(32))
+    size_bytes: Mapped[int]
+    storage_key: Mapped[str] = mapped_column(String(255), unique=True)  # file name inside UPLOAD_DIR/fonts
+
+    brand_kit: Mapped[BrandKit] = relationship(back_populates="font_files")
 
 
 class BrandCorrection(CreatedAt, Base):

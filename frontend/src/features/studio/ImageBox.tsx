@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Check, CheckCircle2, Eye, ImageIcon, ImageOff, LayoutTemplate, Palette, Sparkles, Wand2 } from "lucide-react";
+import { AlertTriangle, Check, CheckCircle2, Download, Eye, ImageIcon, ImageOff, LayoutTemplate, Palette, PenTool, Sparkles, Upload, Wand2 } from "lucide-react";
 import { Pipeline, type Frame, type Stage } from "./AiPipeline";
 import { Scorecard } from "../review/Scorecard";
 import { Button } from "../../components/ui/button";
@@ -8,7 +8,7 @@ import { Input } from "../../components/ui/input";
 import { ErrorNote } from "../../components/ui/error";
 import { api, errMsg } from "../../lib/api";
 import {
-  campaignKey, makeAiImage, pickImage, removeImage, uploadImage,
+  campaignKey, makeAiImage, pickImage, removeImage, suggestImageIdeas, uploadImage,
   type CampaignDetail, type ImageCritique, type ImageStyle, type PieceDetail, type PostImage,
 } from "./api";
 import {
@@ -17,6 +17,7 @@ import {
 } from "./imageArt";
 import { usePieceAction } from "./usePieceAction";
 import { useImageUrl } from "./useImageUrl";
+import { ImageEditor, type EditorStart } from "./editor/ImageEditor";
 
 /** What the image box needs from the campaign: the brand's name, colours and logo, and the words to start from. */
 export interface ImageLook {
@@ -26,6 +27,10 @@ export interface ImageLook {
   headline: string;
   sub: string;
   cta: string;
+  fonts?: string[]; // the brand kit's fonts, offered first in the image editor
+  headingFont?: string; // the kit's font for headlines
+  bodyFont?: string; // the kit's font for other text
+  fontFiles?: { family: string; url: string }[]; // the brand's own font files, loaded before drawing
 }
 
 type Mode = "ai" | "gradient" | "template";
@@ -54,12 +59,15 @@ const LAYOUTS: { layout: Layout; label: string }[] = [
 export function ImageBox({ piece, campaignId, look }: { piece: PieceDetail; campaignId: string; look: ImageLook }) {
   const images = piece.images ?? [];
   const current = piece.image ?? null;
-  const [mode, setMode] = useState<Mode>(current?.kind ?? "gradient");
+  // Opens on the tab the post's image came from; an edited image opens on the gradient tab.
+  const [mode, setMode] = useState<Mode>(current && current.kind !== "edited" ? current.kind : "gradient");
   const presets = useMemo(() => gradientPresets(look.palette), [look.palette]);
   const [gradient, setGradient] = useState<GradientSpec>(
     (current?.kind === "gradient" && (current.spec as unknown as GradientSpec)) || { style: "linear", colors: presets.brand, angle: 135 }
   );
   const lastAi = [...images].reverse().find((i) => i.kind === "ai") ?? null;
+  const [editing, setEditing] = useState<EditorStart | null>(null); // the image editor, open on this
+  const upload = useRef<HTMLInputElement>(null);
 
   return (
     <div className="mt-4 rounded-2xl border border-sky/40 bg-sky-50 p-3">
@@ -67,9 +75,19 @@ export function ImageBox({ piece, campaignId, look }: { piece: PieceDetail; camp
         <p className="flex items-center gap-1.5 text-xs font-semibold text-sky-700 dark:text-sky">
           <ImageIcon className="h-3.5 w-3.5" /> Post image
         </p>
-        <span className="text-[11px] text-muted">
-          {POST_SIZES[piece.channel].join(" × ")} for {piece.channel}
-        </span>
+        <div className="flex flex-wrap gap-1.5">
+          <Button size="sm" variant="outline" onClick={() => upload.current?.click()}>
+            <Upload className="h-3.5 w-3.5" /> upload a photo
+          </Button>
+          <Button size="sm" variant="ink" onClick={() => setEditing(current ? { image: current } : { blank: true })}>
+            <PenTool className="h-3.5 w-3.5" /> {current ? `edit image ${current.number}` : "open the editor"}
+          </Button>
+          <input ref={upload} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            if (file) setEditing({ file }); // a photo always goes through the editor, to be cropped to the network's size
+          }} />
+        </div>
       </div>
       <div className="mt-2 grid grid-cols-3 gap-1.5" role="tablist" aria-label="How to make the image">
         {MODES.map(({ mode: m, label, icon: Icon }) => (
@@ -96,7 +114,8 @@ export function ImageBox({ piece, campaignId, look }: { piece: PieceDetail; camp
         <TemplatePanel piece={piece} campaignId={campaignId} look={look} gradient={gradient} lastAi={lastAi} />
       )}
 
-      <ImageHistory piece={piece} campaignId={campaignId} />
+      <ImageHistory piece={piece} campaignId={campaignId} onEdit={(image) => setEditing({ image })} />
+      {editing && <ImageEditor piece={piece} campaignId={campaignId} look={look} start={editing} onClose={() => setEditing(null)} />}
     </div>
   );
 }
@@ -158,16 +177,41 @@ function useAiImage(pieceId: string, campaignId: string) {
   });
 }
 
+const IDEA_LABELS = { people: "people", product: "up close", idea: "the idea" } as const;
+
 function AiImagePanel({ piece, campaignId, lastAi }: { piece: PieceDetail; campaignId: string; lastAi: PostImage | null }) {
   const [description, setDescription] = useState("");
   const [style, setStyle] = useState<ImageStyle>("illustration");
   const [change, setChange] = useState("");
   const make = useAiImage(piece.id, campaignId);
+  const suggest = useMutation({ mutationFn: () => suggestImageIdeas(piece.id) });
   const shown = make.data?.image ?? lastAi;
   const url = useImageUrl(shown);
 
   return (
     <div className="mt-3 space-y-2">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Button type="button" size="sm" variant="outline" loading={suggest.isPending} disabled={suggest.isPending}
+                onClick={() => suggest.mutate()}>
+          <Sparkles className="h-3.5 w-3.5" /> {suggest.isPending ? "reading the post…" : "suggest from post"}
+        </Button>
+        <span className="text-[11px] text-muted">ideas from the post's text; pick one, then edit it if you like</span>
+      </div>
+      {suggest.data && (
+        <ul className="space-y-1" aria-label="Picture ideas">
+          {suggest.data.ideas.map((idea) => (
+            <li key={idea.angle}>
+              <button type="button" onClick={() => setDescription(idea.description)}
+                      className={`w-full rounded-xl border px-2.5 py-1.5 text-left text-[11px] transition hover:border-grape ${
+                        description === idea.description ? "border-grape bg-grape-50" : "border-line"}`}>
+                <span className="font-semibold">{IDEA_LABELS[idea.angle]}:</span> {idea.description}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {suggest.data?.notice && <p className="text-[11px] text-tang">{suggest.data.notice}</p>}
+      <ErrorNote message={suggest.error ? errMsg(suggest.error) : undefined} />
       <form
         className="space-y-2"
         onSubmit={(e) => {
@@ -419,10 +463,11 @@ function TemplatePanel({ piece, campaignId, look, gradient, lastAi }: {
 }
 
 /** Every image made for the post: pick an earlier one, or send the post without an image. */
-function ImageHistory({ piece, campaignId }: { piece: PieceDetail; campaignId: string }) {
+function ImageHistory({ piece, campaignId, onEdit }: { piece: PieceDetail; campaignId: string; onEdit: (image: PostImage) => void }) {
   const images = [...(piece.images ?? [])].reverse();
   const pick = usePieceAction(campaignId, (id: string) => pickImage(piece.id, id));
   const remove = usePieceAction(campaignId, () => removeImage(piece.id));
+  const currentUrl = useImageUrl(piece.image);
   if (images.length === 0) return null;
   return (
     <div className="mt-3 border-t border-sky/30 pt-2">
@@ -431,9 +476,23 @@ function ImageHistory({ piece, campaignId }: { piece: PieceDetail; campaignId: s
           {piece.image ? `The post uses image ${piece.image.number}` : "The post goes out without an image"}
         </span>
         {piece.image && (
-          <Button size="sm" variant="ghost" disabled={remove.isPending} onClick={() => remove.mutate(undefined)}>
-            <ImageOff className="h-3.5 w-3.5" /> no image
-          </Button>
+          <div className="flex gap-1">
+            <Button size="sm" variant="ghost" onClick={() => onEdit(piece.image!)}>
+              <PenTool className="h-3.5 w-3.5" /> edit
+            </Button>
+            {currentUrl && (
+              <a
+                href={currentUrl}
+                download={`${piece.channel}-image-${piece.image.number}.${piece.image.content_type === "image/jpeg" ? "jpg" : piece.image.content_type === "image/webp" ? "webp" : "png"}`}
+                className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold hover:bg-grape/10"
+              >
+                <Download className="h-3.5 w-3.5" /> download
+              </a>
+            )}
+            <Button size="sm" variant="ghost" disabled={remove.isPending} onClick={() => remove.mutate(undefined)}>
+              <ImageOff className="h-3.5 w-3.5" /> no image
+            </Button>
+          </div>
         )}
       </div>
       <div className="mt-1.5 flex gap-2 overflow-x-auto pb-1">

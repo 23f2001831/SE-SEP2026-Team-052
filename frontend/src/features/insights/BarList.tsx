@@ -6,7 +6,7 @@ import type { CountRow } from "./api";
 const fill: Record<string, string> = {
   draft: "bg-line", in_review: "bg-sky", approved: "bg-lime", scheduled: "bg-grape",
   published: "bg-ink", rejected: "bg-bubble", blog: "bg-tang", linkedin: "bg-sky",
-  instagram: "bg-bubble", email: "bg-lime", x: "bg-ink", facebook: "bg-grape",
+  instagram: "bg-bubble", email: "bg-lime", x: "bg-ink", facebook: "bg-grape", bluesky: "bg-sky",
 };
 
 /** Horizontal bars from plain divs; widths spring to their share of the max. */

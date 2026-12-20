@@ -39,7 +39,8 @@ LLM = Annotated[LLMRouter, Depends(get_llm)]
     summary="Draft the post with the writer-critic loop",
     description="A writer drafts the post, the brand checker and a second model critique it, and the writer revises, "
                 "for at most three rounds, stopping early when a draft passes (every score at least 4, no flags). "
-                "The kept draft becomes a new version noted 'AI draft, round N'. With feedback, the writer revises "
+                "The kept draft becomes a new version labelled 'written by AI' (or 'rewritten by AI' with the "
+                "instruction); a draft no model wrote makes no version. With feedback, the writer revises "
                 "the current text. Uses two generations a round (429 when fewer than two are left). `notice` is set "
                 "when no model answered and the offline writer stood in. 409 while the AI is already working on "
                 "this post.",
@@ -53,13 +54,13 @@ def ai_draft(piece_id: DatabasePathId, body: AiDraftIn, actor: Member, db: DB, l
     with one_at_a_time(f"piece:{piece.id}", "The AI is already working on this post"):
         result = orchestrator.run(db, llm, piece, actor.id, body.feedback.strip())
     kept = result.kept
-    note = f"AI draft, round {kept.number}" + (", passed" if kept.verdict.passed else "")
-    if kept.draft.offline:
-        note += ", offline"
-    version = _add_version(db, piece, kept.draft.text, note, actor)
-    kept.critic_step.version_id = version.id
-    record(db, actor.user, "drafted with AI", workspace_id=actor.workspace_id, target=preview(version.body),
-           piece=piece, version=version, to_status=piece.status)
+    feedback = body.feedback.strip()
+    version = None if kept.draft.offline else _add_version(
+        db, piece, kept.draft.text, generation.rewritten_note(feedback), actor)
+    if version is not None:
+        kept.critic_step.version_id = version.id
+        record(db, actor.user, "drafted with AI", workspace_id=actor.workspace_id, target=preview(version.body),
+               piece=piece, version=version, to_status=piece.status)
 
     notice = generation.notice(db)
     post = _post(db, piece, actor)  # commits

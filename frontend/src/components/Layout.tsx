@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { motion } from "motion/react";
-import { BarChart3, CalendarDays, ClipboardCheck, LayoutGrid, LogOut, Plug, Settings2, Users, type LucideIcon } from "lucide-react";
+import { BarChart3, CalendarDays, CircleHelp, ClipboardCheck, LayoutGrid, LogOut, Palette, Plug, Settings2, Users, type LucideIcon } from "lucide-react";
 import { roleLabel } from "../lib/roles";
 import { useAuth } from "../lib/auth-context";
 import { Blobs } from "./Blobs";
@@ -12,12 +12,15 @@ import { NotificationBell } from "./NotificationBell";
 import { DEMO_MODE } from "../demo/config";
 import { PLATFORM_SECTIONS } from "../features/platform/sections";
 import { preloadPages } from "../routes/pages";
+import { Welcome } from "../features/guide/Welcome";
+import { PracticeBar } from "../features/guide/PracticeBar";
 
 const NAV: { to: string; label: string; icon: LucideIcon; end?: boolean }[] = [
   { to: "/dashboard", label: "Home", icon: LayoutGrid, end: true },
   { to: "/review", label: "Review", icon: ClipboardCheck },
   { to: "/calendar", label: "Calendar", icon: CalendarDays },
   { to: "/insights", label: "Insights", icon: BarChart3 },
+  { to: "/brand", label: "Brand", icon: Palette },
   { to: "/team", label: "Team", icon: Users },
   { to: "/integrations", label: "Integrations", icon: Plug },
   { to: "/admin", label: "Settings", icon: Settings2 },
@@ -47,14 +50,16 @@ export function Layout({ children, tight = false }: { children: React.ReactNode;
         <Blobs />
       </div>
       <header className="glass sticky top-0 z-40 border-x-0 border-t-0">
+        <PracticeBar />
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 md:flex-nowrap">
           <Link to={user?.is_platform_admin ? "/platform/reports" : "/dashboard"} aria-label="Home">
             <Logo />
           </Link>
-          <nav className="glass-strong order-last flex w-full items-center justify-between gap-1 rounded-full p-1 md:order-none md:w-auto md:justify-start">
+          <nav data-tour="nav" className="glass-strong order-last flex w-full items-center justify-between gap-1 rounded-full p-1 md:order-none md:w-auto md:justify-start">
             {(user?.is_platform_admin ? PLATFORM_NAV : NAV).map(({ to, label, icon: Icon, end }) => {
               return (
-              <NavLink key={to} to={to} end={end} className="relative rounded-full px-2.5 py-1.5 text-sm font-semibold">
+              // Names show from 1280px wide; narrower, the icons stand alone (with the name as their label), so the bar fits.
+              <NavLink key={to} to={to} end={end} title={label} aria-label={label} className="relative rounded-full px-2.5 py-1.5 text-sm font-semibold">
                 {({ isActive }) => (
                   <>
                     {isActive && (
@@ -66,7 +71,7 @@ export function Layout({ children, tight = false }: { children: React.ReactNode;
                     )}
                     <span className={`relative flex items-center gap-1.5 ${isActive ? "text-lime" : "text-muted hover:text-fg"}`}>
                       <Icon className="h-4 w-4" />
-                      <span className="hidden whitespace-nowrap lg:inline">{label}</span>
+                      <span className="hidden whitespace-nowrap xl:inline">{label}</span>
                     </span>
                   </>
                 )}
@@ -76,7 +81,21 @@ export function Layout({ children, tight = false }: { children: React.ReactNode;
           </nav>
           <div className="flex items-center gap-1.5 text-sm">
             <ThemeToggle />
-            <NotificationBell />
+            {/* The Guide: replay the tour any time. The platform admin has no workspace pages to tour. */}
+            {!user?.is_platform_admin && (
+              <Link
+                to="/guide"
+                data-tour="guide"
+                title="Guide"
+                aria-label="Guide"
+                className={`rounded-full ${ICON_BOX} bg-card p-2 text-muted transition-colors hover:text-grape`}
+              >
+                <CircleHelp className="h-4 w-4" />
+              </Link>
+            )}
+            <span data-tour="bell" className="inline-flex rounded-full">
+              <NotificationBell />
+            </span>
             {DEMO_MODE ? (
               <RoleSwitcher />
             ) : (
@@ -114,6 +133,7 @@ export function Layout({ children, tight = false }: { children: React.ReactNode;
       >
         {children}
       </motion.main>
+      <Welcome />
     </div>
   );
 }
@@ -136,7 +156,7 @@ export function PageHeader({
   const { user } = useAuth();
   const where = eyebrow ?? (user?.is_platform_admin ? "Platform console" : user?.workspace_name || "Your workspace");
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <div data-tour="page" className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div className="flex items-center gap-3">
         <motion.span
           initial={{ rotate: -20, scale: 0.6, opacity: 0 }}

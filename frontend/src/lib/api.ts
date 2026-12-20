@@ -50,7 +50,7 @@ async function renewTokens(): Promise<string> {
 api.interceptors.response.use(undefined, async (error) => {
   const original = error.config;
   // A wrong password or a used-up refresh token is a real 401: don't try to renew those.
-  const isSignInCall = ["/auth/login", "/auth/register", "/auth/refresh", "/auth/logout"].includes(original?.url);
+  const isSignInCall = ["/auth/login", "/auth/google", "/auth/register", "/auth/refresh", "/auth/logout"].includes(original?.url);
   if (DEMO_MODE || error.response?.status !== 401 || isSignInCall || original._retried) throw error;
   original._retried = true;
   try {
@@ -73,6 +73,7 @@ export interface User {
   is_platform_admin?: boolean;
   workspace_name?: string | null;
   is_active?: boolean;
+  guide_seen?: boolean; // false until they take or skip the welcome guide
   created_at: string;
 }
 export interface TokenPair {
@@ -81,12 +82,23 @@ export interface TokenPair {
   token_type: string;
   user: User;
 }
+/** A helping hand on a campaign, added by a Manager. */
+export interface Helper {
+  id: string;
+  email: string;
+  role: "creator" | "approver";
+}
 export interface Campaign {
   id: string;
   title: string;
   brief?: string | null;
   channels: string[];
-  owner_id: string;
+  owner_id: string; // the main Creator
+  owner_email?: string;
+  approver_id?: string | null; // the main Approver; none on older campaigns
+  approver_email?: string;
+  helpers?: Helper[];
+  assigned?: boolean; // whether you can open it; everyone sees the list
   created_at: string;
 }
 export interface Piece {
@@ -110,6 +122,12 @@ export async function login(email: string, password: string) {
   setTokens(data.access_token, data.refresh_token);
   return data;
 }
+/** Sign in with the ID token Google's button gave us; works only for an existing account with that email. */
+export async function googleLogin(credential: string) {
+  const { data } = await api.post<TokenPair>("/auth/google", { credential });
+  setTokens(data.access_token, data.refresh_token);
+  return data;
+}
 /** Accept a workspace invite with its one-time token; signs the person in. */
 export async function acceptInvite(payload: { token: string; password: string; name?: string }) {
   const { data } = await api.post<TokenPair>("/team/invites/accept", payload);
@@ -118,6 +136,11 @@ export async function acceptInvite(payload: { token: string; password: string; n
 }
 export async function me() {
   const { data } = await api.get<User>("/auth/me");
+  return data;
+}
+/** Note that the welcome guide was taken or skipped, so it doesn't greet them again. */
+export async function markGuideSeen() {
+  const { data } = await api.post<User>("/auth/me/guide-seen");
   return data;
 }
 export function logout() {

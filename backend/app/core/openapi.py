@@ -180,7 +180,7 @@ TAGS: list[dict[str, str]] = [
     {"name": "images", "description": "Post images: made by an AI image service, or drawn in the browser as a "
                                       "gradient or a template with your text, then kept per post (US7). Calls the "
                                       "image APIs in x-integrated-apis."},
-    {"name": "generation", "description": "Writing posts: the core message, three options per channel, then select, "
+    {"name": "generation", "description": "Writing posts: the core message, then one post per channel; then "
                                           "edit, refine, regenerate, apply a reviewer's suggested edit, and send for "
                                           "review (US2, US4 to US8). Calls the GenAI APIs in x-integrated-apis."},
     {"name": "calendar", "description": "Scheduled and published posts; scheduling, moving and unscheduling approved "

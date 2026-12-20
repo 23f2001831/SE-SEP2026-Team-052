@@ -16,7 +16,7 @@ from app.models import LLMCall, Workspace
 from app.services import images
 from app.services import image_critic
 from app.services.image_critic import ImageCritic, Verdict, get_image_critic
-from app.services.images import (Cloudflare, ImageError, ImageRouter, MadeImage, OpenRouterImages, Pollinations,
+from app.services.images import (Cloudflare, ContentRefused, ImageError, ImageRouter, MadeImage, OpenRouterImages, Pollinations,
                                  get_images)
 from tests.test_generation import generate, new_campaign
 
@@ -115,15 +115,15 @@ def test_an_ai_image_becomes_the_posts_image(client, db, auth, refs):
     assert client.get(image["url"], headers=auth("approver")).content == PNG
 
 
-def test_the_prompt_has_the_style_brand_colours_and_no_text(client, auth, refs):
-    """The model is asked for the description in the chosen style, the brand palette, and no words in the image."""
+def test_the_prompt_has_the_style_brand_colours_and_clean_surfaces(client, auth, refs):
+    """The model is asked for the description in the chosen style, the brand colours in words, and clean surfaces."""
     piece = a_draft(client, auth, refs)
     service = FakeService("cloudflare")
     use_services(service)
     make(client, auth, piece["id"], style="3d")
     prompt, size, _ = service.asked[0]
     assert prompt.startswith("a marketer at a laptop.") and images.STYLES["3d"] in prompt
-    assert "No text" in prompt and "#" in prompt  # a palette colour such as #FF5A1F
+    assert "Clean, unmarked surfaces" in prompt and "Colour accents of" in prompt and "#" not in prompt
     assert size == images.MODEL_SIZES["linkedin"]
 
 
@@ -217,11 +217,22 @@ def test_a_gradient_upload_becomes_the_posts_image_with_its_settings(client, aut
     assert image["content_type"] == "image/png"
 
 
+def test_an_image_saved_from_the_editor_is_kept_as_edited_with_its_settings(client, auth, refs):
+    """The editor's upload is stored as kind 'edited', becomes the post's image and keeps the spec it was made from."""
+    piece = a_draft(client, auth, refs)
+    spec = '{"source": "upload", "ratio": "4:5", "layers": [{"type": "text", "text": "Hello"}]}'
+    res = upload(client, auth, piece["id"], kind="edited", spec=spec)
+    assert res.status_code == 201, res.text
+    image = res.json()["image"]
+    assert image["kind"] == "edited" and image["spec"]["ratio"] == "4:5" and image["number"] == 1
+
+
 @pytest.mark.parametrize("data, kind, spec, status", [
     (b"<svg xmlns='http://www.w3.org/2000/svg'/>", "gradient", "{}", 415),  # never an SVG for a post
     (b"not an image at all", "gradient", "{}", 415),
     (PNG + b"\x00" * 5000, "gradient", "{}", 413),  # over MAX_IMAGE_BYTES (4096 in these tests)
     (PNG, "ai", "{}", 422),  # AI images only come from the AI endpoint
+    (PNG, "photo", "{}", 422),  # not a kind at all
     (PNG, "gradient", "not json", 422),
     (PNG, "gradient", "[1, 2]", 422),
 ])
@@ -460,3 +471,39 @@ def test_a_redraw_no_service_can_make_keeps_the_first_image_and_says_so(client, 
     res = make(client, auth, piece["id"])
     critique = res.json()["image"]["critique"]
     assert res.status_code == 200 and critique["kept_round"] == 1 and "no image service" in critique["notes"]
+
+
+# ---------- a description refused as unsafe ----------
+
+
+class RefusingService(FakeService):
+    """A service that refuses every description as unsafe content, like Cloudflare's NSFW filter."""
+
+    def make(self, prompt, width, height, base):
+        self.asked.append((prompt, (width, height), base))
+        raise ContentRefused(f"{self.name} answered 400: Input prompt contains NSFW content")
+
+
+def test_a_refused_description_stops_and_no_other_service_is_asked(client, auth, refs):
+    """422 saying why; the next, possibly less strict, service is never asked, and no image is saved."""
+    piece = a_draft(client, auth, refs)
+    backup = FakeService("pollinations")
+    use_services(RefusingService("cloudflare"), backup)
+    res = make(client, auth, piece["id"])
+    assert res.status_code == 422 and "unsafe content" in res.json()["detail"]
+    assert backup.asked == []
+    post = client.get(f"/api/v1/review/posts/{piece['id']}", headers=auth("creator")).json()
+    assert post["image"] is None
+
+
+@pytest.mark.parametrize("body, refusal", [
+    ({"errors": [{"message": "AiError: Input prompt contains NSFW content.", "code": 8007}]}, True),
+    ({"errors": [{"message": "Invalid input: steps must be at most 8"}]}, False),
+])
+def test_cloudflares_safety_refusal_is_told_apart_from_other_errors(body, refusal):
+    """A 400 for NSFW content raises ContentRefused; any other 400 is an ordinary failure, so the next is tried."""
+    service = Cloudflare("acct", "key", "@cf/black-forest-labs/flux-1-schnell",
+                         _client(lambda request: httpx2.Response(400, json=body)))
+    with pytest.raises(ImageError) as caught:
+        service.make("a cat", 1024, 1024, None)
+    assert isinstance(caught.value, ContentRefused) is refusal

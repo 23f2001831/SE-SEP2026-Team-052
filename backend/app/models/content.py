@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from app.models.brand import BrandKit, BrandLogo
     from app.models.identity import User, Workspace
 
-CHANNELS = ("blog", "linkedin", "instagram", "facebook")
+CHANNELS = ("blog", "linkedin", "instagram", "facebook", "bluesky")
 PIECE_STATUSES = (
     "draft",
     "in_review",
@@ -29,8 +29,10 @@ PIECE_STATUSES = (
 )
 # Posts the Creator can still change: drafts and posts sent back. Later ones, and dropped ones, are locked.
 EDITABLE_STATUSES = ("draft", "changes_requested")
+# Who helps on a campaign besides its main Creator and Approver
+HELPER_ROLES = ("creator", "approver")
 # How a post image was made: by an AI model, as a gradient, or as a template with text (both in the browser)
-IMAGE_KINDS = ("ai", "gradient", "template")
+IMAGE_KINDS = ("ai", "gradient", "template", "edited")  # edited: saved from the image editor, uploads included
 
 
 def _in(column: str, values: tuple[str, ...]) -> str:
@@ -45,6 +47,8 @@ class Campaign(CreatedAt, Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), index=True)
     owner_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
+    # The main Approver, who reviews its posts; none on older campaigns, whose posts go to the Managers
+    approver_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
     brand_kit_id: Mapped[int | None] = mapped_column(ForeignKey("brand_kits.id", ondelete="SET NULL"))
     logo_id: Mapped[int | None] = mapped_column(ForeignKey("brand_logos.id", ondelete="SET NULL"))
     title: Mapped[str] = mapped_column(String(120))
@@ -63,7 +67,11 @@ class Campaign(CreatedAt, Base):
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
 
     workspace: Mapped[Workspace] = relationship()
-    owner: Mapped[User | None] = relationship()
+    owner: Mapped[User | None] = relationship(foreign_keys=[owner_id])
+    approver: Mapped[User | None] = relationship(foreign_keys=[approver_id])
+    helpers: Mapped[list[CampaignHelper]] = relationship(
+        back_populates="campaign", cascade="all, delete-orphan", order_by="CampaignHelper.id"
+    )
     brand_kit: Mapped[BrandKit | None] = relationship()
     logo: Mapped[BrandLogo | None] = relationship()
     pieces: Mapped[list[ContentPiece]] = relationship(
@@ -72,6 +80,24 @@ class Campaign(CreatedAt, Base):
     messages: Mapped[list[ChatMessage]] = relationship(
         back_populates="campaign", cascade="all, delete-orphan", order_by="ChatMessage.id"
     )
+
+
+class CampaignHelper(CreatedAt, Base):
+    """A helping hand on a campaign: an extra Creator who can work on it, or an extra Approver who can review it."""
+
+    __tablename__ = "campaign_helpers"
+    __table_args__ = (
+        UniqueConstraint("campaign_id", "user_id"),
+        CheckConstraint(_in("role", HELPER_ROLES), name="ck_campaign_helpers_role"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    campaign_id: Mapped[int] = mapped_column(ForeignKey("campaigns.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    role: Mapped[str] = mapped_column(String(16))
+
+    campaign: Mapped[Campaign] = relationship(back_populates="helpers")
+    user: Mapped[User] = relationship()
 
 
 class ChatMessage(CreatedAt, Base):
@@ -105,8 +131,6 @@ class ContentPiece(CreatedAt, Base):
     current_version_id: Mapped[int | None] = mapped_column(
         ForeignKey("content_versions.id", ondelete="SET NULL", use_alter=True)
     )
-    options: Mapped[list] = mapped_column(default=list)  # the generated options to choose from
-    selected_option: Mapped[int | None]
     image_key: Mapped[str | None] = mapped_column(String(255), default=None)
     publish_targets: Mapped[list | None] = mapped_column(default=None)
     submitted_at: Mapped[datetime | None]
@@ -144,7 +168,7 @@ class ContentVersion(CreatedAt, Base):
     piece_id: Mapped[int] = mapped_column(ForeignKey("content_pieces.id", ondelete="CASCADE"), index=True)
     number: Mapped[int]
     body: Mapped[str] = mapped_column(Text)
-    note: Mapped[str] = mapped_column(String(80), default="")  # "option 1", "edited", "regenerated", ...
+    note: Mapped[str] = mapped_column(String(80), default="")  # "template", "written by AI", "edited", ... (see generation.py)
     core_message: Mapped[dict | None]
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
 

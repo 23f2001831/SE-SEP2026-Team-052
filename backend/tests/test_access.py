@@ -21,12 +21,17 @@ DEMO_STRINGS = [email for _, email, *_ in PEOPLE] + ["Spring launch", "Customer 
                                                      "small batches", "Vibe Studio"]
 
 
+# Opened without a token on purpose: the link itself carries a signature (see test_social for its checks).
+SIGNED_LINKS = {"/api/v1/public/images/{key}"}
+
+
 def _routes(method: str) -> list[str]:
     paths = set()
     stack = list(app.routes)
     while stack:
         route = stack.pop()
-        if isinstance(route, APIRoute) and method in route.methods and route.path.startswith("/api/v1/"):
+        if (isinstance(route, APIRoute) and method in route.methods and route.path.startswith("/api/v1/")
+                and route.path not in SIGNED_LINKS):
             paths.add(route.path)
         stack.extend(getattr(route, "routes", []) or [])
         original = getattr(route, "router", None) or getattr(route, "original_router", None)

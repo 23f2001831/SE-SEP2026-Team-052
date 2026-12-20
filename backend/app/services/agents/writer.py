@@ -46,5 +46,5 @@ def write(db: Session, llm: LLMRouter, campaign: Campaign, channel: str, core: d
     # No usable answer: the offline writer, and the route says so (never a silent fallback).
     generation.note_offline(db, generation.OFFLINE_NOTICE if reply.provider == "fake"
                             else generation.UNREADABLE_NOTICE)
-    text = previous or generation.offline_options(campaign, channel, core)[0]
+    text = previous or generation.offline_post(campaign, channel, core)
     return Draft(generation.fit(text, channel), "fake", "offline", offline=True)

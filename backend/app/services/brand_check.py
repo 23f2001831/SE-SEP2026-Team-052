@@ -25,6 +25,7 @@ CHANNEL_LIMITS: dict[str, ChannelLimit] = {
     "linkedin": ChannelLimit(chars=3000, hashtags=5),
     "facebook": ChannelLimit(chars=2000, hashtags=3),
     "instagram": ChannelLimit(chars=2200, hashtags=3),
+    "bluesky": ChannelLimit(chars=300, hashtags=2),  # Bluesky refuses longer posts
 }
 
 _HASHTAG = re.compile(r"(?<![\w#])#\w+")

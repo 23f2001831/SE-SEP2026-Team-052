@@ -1,11 +1,17 @@
 import { Link } from "react-router-dom";
-import { AlertTriangle, ArrowRight, GitCompare, MessageSquare, UserRound } from "lucide-react";
+import { AlertTriangle, ArrowRight, GitCompare, Hourglass, MessageSquare, UserRound } from "lucide-react";
 import { Badge } from "../../components/ui/badge";
 import { handle } from "../../lib/handle";
 import { ago } from "../../lib/time";
 import { useImageSrc } from "../studio/useImageSrc";
 import { useImageUrl } from "../studio/useImageUrl";
 import type { ReviewPost } from "./api";
+
+/** Who a post in review waits on, when it isn't you: its Approvers, or the Managers when it has none. */
+function waitingOn(post: ReviewPost): string | null {
+  if (post.status !== "in_review" || post.to_do || post.approvers === undefined) return null;
+  return post.approvers.length ? post.approvers.map(handle).join(", ") : "a Manager";
+}
 
 /** A post on the review board: enough to pick it, never the whole thing. Opens the post's own page. */
 export function PostCard({ post, highlight }: { post: ReviewPost; highlight?: boolean }) {
@@ -25,6 +31,7 @@ export function PostCard({ post, highlight }: { post: ReviewPost; highlight?: bo
         <Badge tone={post.channel} />
         <Badge tone={post.status} />
         {post.scorecard && <ScoreChip score={post.scorecard.score} passed={post.scorecard.passed} />}
+        {post.to_do && <span className="ml-auto rounded-full bg-lime px-2 py-0.5 text-[10px] font-bold text-ink">your turn</span>}
       </div>
       <h2 className="mt-2.5 truncate font-display text-base font-bold">{post.campaign_title}</h2>
       <div className="mt-1.5 flex gap-3">
@@ -43,6 +50,11 @@ export function PostCard({ post, highlight }: { post: ReviewPost; highlight?: bo
         {flags > 0 && (
           <span className="flex items-center gap-1 font-semibold text-tang">
             <AlertTriangle className="h-3 w-3" /> {flags} brand flag{flags === 1 ? "" : "s"}
+          </span>
+        )}
+        {waitingOn(post) && (
+          <span className="flex items-center gap-1">
+            <Hourglass className="h-3 w-3" /> waiting on {waitingOn(post)}
           </span>
         )}
         {comments > 0 && (

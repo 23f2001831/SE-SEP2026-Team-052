@@ -35,7 +35,7 @@ from app.models import (
     utcnow,
 )
 from app.schemas.auth import UserOut, user_out
-from app.services import brand_check, publishing
+from app.services import brand_check, generation, publishing
 from app.services.audit import record
 from app.services.llm import get_llm
 
@@ -160,7 +160,7 @@ def overview(admin: PlatformAdmin, db: DB):
         users={"total": sum(users.values()), "suspended": users["suspended"]},
         content_by_channel=[CountRow(key=k, count=n) for k, n in Counter(p.channel for p in pieces).most_common()],
         first_pass_approval_rate=_rate(sum(v in POSITIVE_VERBS for v in first.values()), len(first)),
-        regeneration_rate=_rate(sum(any(v.note.startswith("regenerated") for v in p.versions) for p in pieces),
+        regeneration_rate=_rate(sum(generation.was_regenerated([v.note for v in p.versions]) for p in pieces),
                                 len(pieces)),
         brand_flag_rate=_rate(len(flagged), len(pieces)),
         llm=LLMUsage(calls_30d=len(answered),

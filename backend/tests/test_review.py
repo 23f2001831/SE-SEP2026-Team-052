@@ -29,20 +29,21 @@ def test_posts_need_auth(client, refs):
 
 
 def test_board_lists_reviewable_posts_newest_first(client, auth, refs):
-    """An Approver sees the five posts in review, awaiting sign-off, sent back or approved, the most recently
+    """An Approver sees the six posts in review, awaiting sign-off, sent back or approved, the most recently
     submitted first; the dropped post isn't on their board."""
     posts = client.get(POSTS, headers=auth("approver")).json()
-    assert len(posts) == 5
+    assert len(posts) == 6
     assert {p["status"] for p in posts} == {"in_review", "awaiting_signoff", "changes_requested", "approved"}
     assert posts[0]["id"] == refs.pieces["linkedin_review"]
 
 
 def test_filter_by_status(client, auth, refs):
-    """?status=in_review returns only the two posts waiting; an unknown status is 422."""
+    """?status=in_review returns only the three posts waiting; an unknown status is 422."""
     h = auth("approver")
     waiting = client.get(POSTS, params={"status": "in_review"}, headers=h).json()
     assert sorted(p["id"] for p in waiting) == sorted([refs.pieces["linkedin_review"],
-                                                      refs.pieces["campus_instagram_review"]])
+                                                      refs.pieces["campus_instagram_review"],
+                                                      refs.pieces["spring_bluesky_review"]])
     assert client.get(POSTS, params={"status": "scheduled"}, headers=h).status_code == 422
     assert client.get(POSTS, params={"status": "rejected"}, headers=h).json() == []  # not on an Approver's board
 
@@ -54,7 +55,7 @@ def test_another_workspace_sees_an_empty_board(client, auth):
 
 def test_post_has_versions_and_comments(client, auth, refs):
     """The LinkedIn post shows both versions, the current one's text, and the comment made on version 2."""
-    post = get(client, auth("maya"), refs.pieces["linkedin_review"])
+    post = get(client, auth("approver"), refs.pieces["linkedin_review"])
     assert post["current_version"] == 2 and post["body"].startswith("Our spring line is live.")
     assert [(v["number"], v["created_by"]) for v in post["versions"]] == [(1, "creator@demo.dev"),
                                                                           (2, "creator@demo.dev")]
@@ -206,14 +207,15 @@ def test_a_dropped_post_is_locked(client, db, auth, refs):
     assert note.text.startswith("manager@demo.dev dropped your Instagram post")
 
 
-def test_a_dropped_post_stays_on_the_managers_board_only(client, auth, refs):
-    """Once a Manager drops a post it is under the Manager's Dropped tab, and off the Approver's and Creator's board."""
+def test_a_dropped_post_leaves_the_approvers_board(client, auth, refs):
+    """Once a Manager drops a post it is under the Dropped tab for the Manager and the campaign's Creator
+    (read-only), and off the Approver's board."""
     post_id = refs.pieces["campus_instagram_review"]
     decide(client, auth("manager"), post_id, "reject", "Off brief.")
-    dropped = client.get(POSTS, params={"status": "rejected"}, headers=auth("manager")).json()
-    assert post_id in [p["id"] for p in dropped]
-    for who in ["approver", "maya"]:
-        assert post_id not in [p["id"] for p in client.get(POSTS, headers=auth(who)).json()]
+    for who in ["manager", "maya"]:
+        dropped = client.get(POSTS, params={"status": "rejected"}, headers=auth(who)).json()
+        assert post_id in [p["id"] for p in dropped]
+    assert post_id not in [p["id"] for p in client.get(POSTS, headers=auth("approver")).json()]
 
 
 def test_a_post_the_manager_sent_back_returns_to_the_manager(client, db, auth, refs):
@@ -284,8 +286,8 @@ def test_foreign_post_decision_is_404(client, auth, refs):
 # ---------- comments ----------
 
 
-@pytest.mark.parametrize("who", ["maya", "creator", "manager"])
-def test_any_member_can_comment(client, auth, refs, who):
+@pytest.mark.parametrize("who", ["approver", "creator", "manager"])
+def test_anyone_on_the_campaign_can_comment(client, auth, refs, who):
     """201: the comment is attached to the current version (2) under the commenter's email (US9)."""
     res = client.post(f"{POSTS}/{refs.pieces['linkedin_review']}/comments", json={"body": "Name the fabric?"},
                       headers=auth(who))

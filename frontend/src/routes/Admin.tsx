@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
-import { Building2, Eye, Palette, Plug, Save, Settings2 } from "lucide-react";
+import { Link } from "react-router-dom";
+import { ArrowRight, Building2, Eye, Palette, Plug, Save, Settings2 } from "lucide-react";
 import { Layout, PageHeader } from "../components/Layout";
 import { Button } from "../components/ui/button";
 import { Skeleton } from "../components/ui/skeleton";
@@ -12,7 +13,7 @@ import { useAuth } from "../lib/auth-context";
 import { roleLabel } from "../lib/roles";
 import { spring } from "../lib/motion";
 import { getSettings, patchSettings, SETTINGS_KEY, type Settings, type SettingsPatch } from "../features/admin/api";
-import { BrandSection, SocialsSection, WorkspaceSection } from "../features/admin/Sections";
+import { SocialsSection, WorkspaceSection } from "../features/admin/Sections";
 
 const TABS = [
   { id: "workspace", label: "workspace", icon: Building2 },
@@ -42,18 +43,18 @@ export function Admin() {
     },
   });
 
-  const dirty = !!draft && !!settings.data && JSON.stringify(draft) !== JSON.stringify(settings.data);
+  const dirty = !!draft && !!settings.data && JSON.stringify(draft.workspace) !== JSON.stringify(settings.data.workspace);
 
   const onSave = () => {
     if (!draft) return;
     const { plan: _plan, ...workspace } = draft.workspace;
-    save.mutate({ workspace, brand: draft.brand });
+    save.mutate({ workspace });
   };
 
   return (
     <Layout>
       <PageHeader title="Workspace settings" icon={Settings2}>
-        {isManager && tab !== "socials" && (
+        {isManager && tab === "workspace" && (
           <Button onClick={onSave} loading={save.isPending} disabled={!dirty} aria-label="save settings">
             <Save className="h-4 w-4" /> save changes
           </Button>
@@ -116,7 +117,17 @@ export function Admin() {
               {tab === "workspace" && (
                 <WorkspaceSection value={draft.workspace} readOnly={!isManager} onChange={(workspace) => setDraft({ ...draft, workspace })} />
               )}
-              {tab === "brand" && <BrandSection value={draft.brand} readOnly={!isManager} onChange={(brand) => setDraft({ ...draft, brand })} />}
+              {tab === "brand" && (
+                // Brand kits have their own page now (logos, colours, fonts, voice), so they're edited in one place.
+                <div className="glass-strong flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4">
+                  <p className="text-sm">
+                    Logos, colours, fonts and the brand's voice are on the <b>Brand</b> page, with every kit side by side.
+                  </p>
+                  <Link to="/brand" className="inline-flex items-center gap-1.5 rounded-full bg-ink px-4 py-2 text-sm font-semibold text-white hover:bg-black">
+                    open brand kits <ArrowRight className="h-4 w-4" />
+                  </Link>
+                </div>
+              )}
               {tab === "socials" && (
                 <SocialsSection
                   value={draft.socials}

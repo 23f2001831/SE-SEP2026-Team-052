@@ -1,4 +1,4 @@
-"""Brand-kit logo files on disk.
+"""Brand-kit logo files, kept by file_store (the uploads folder, or Cloudflare R2).
 
 Logos are stored exactly as uploaded and never regenerated (M1, C3). The type
 is decided from the file's first bytes, not from its name or the browser's
@@ -9,9 +9,7 @@ from __future__ import annotations
 
 import re
 import uuid
-from pathlib import Path
-
-from app.core.config import settings
+from app.services import file_store
 
 # content type -> (extension, check on the first bytes)
 FORMATS = {
@@ -51,25 +49,19 @@ def svg_is_safe(data: bytes) -> bool:
     return True
 
 
-def directory() -> Path:
-    path = Path(settings.upload_dir) / "logos"
-    path.mkdir(parents=True, exist_ok=True)
-    return path
+FOLDER = "logos"
 
 
 def save(data: bytes, content_type: str) -> str:
-    """Write the file and return its storage key (a random file name)."""
+    """Store the file and return its storage key (a random file name)."""
     key = uuid.uuid4().hex + FORMATS[content_type][0]
-    (directory() / key).write_bytes(data)
+    file_store.save(FOLDER, key, data, content_type)
     return key
 
 
-def path_for(key: str) -> Path:
-    # Keys are made by save(); refuse anything that could step outside the folder.
-    if "/" in key or "\\" in key or key.startswith("."):
-        raise ValueError("bad storage key")
-    return directory() / key
+def read(key: str) -> bytes | None:
+    return file_store.read(FOLDER, key)
 
 
 def delete(key: str) -> None:
-    path_for(key).unlink(missing_ok=True)
+    file_store.delete(FOLDER, key)

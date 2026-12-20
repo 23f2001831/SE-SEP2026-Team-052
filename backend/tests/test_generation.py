@@ -49,7 +49,8 @@ def use_model(answers: list[dict], calls: list | None = None):
 
 def new_campaign(client, auth, refs, **changes) -> dict:
     """A Manager briefs a campaign and assigns it to the Creator, who then works on its posts."""
-    body = {**BRIEF, "brand_kit_id": refs.brand_kits["vibe"], "creator_id": refs.users["creator"], **changes}
+    body = {**BRIEF, "brand_kit_id": refs.brand_kits["vibe"], "creator_id": refs.users["creator"],
+            "approver_id": refs.users["approver"], **changes}
     return client.post(CAMPAIGNS, json=body, headers=auth("manager")).json()
 
 
@@ -60,58 +61,82 @@ def generate(client, auth, campaign_id, who="creator"):
 # ---------- generate ----------
 
 
-def test_generate_makes_a_core_message_and_three_options_per_channel(client, db, auth, refs):
-    """200: a core message, one draft per channel with 3 options; the AI's option 1 replaces the template as
-    version 2; 2 generations used."""
+CORE = {"headline": "Stay warm this winter", "key_points": ["Light", "Warm", "15% off"], "audience": "Students",
+        "cta": "Shop the range"}
+
+
+def test_generate_writes_one_post_per_channel(client, db, auth, refs):
+    """200: a core message, then one call per channel; each channel's post is version 2, "written by AI", on top of
+    its template; 3 generations used (1 core message + 2 channels)."""
     used = db.get(Workspace, refs.workspaces["vibe"]).generations_used
     campaign = new_campaign(client, auth, refs)
+    use_model([CORE, {"text": "LinkedIn post. Shop the range"}, {"text": "Instagram post. Shop the range"}])
     res = generate(client, auth, campaign["id"])
     assert res.status_code == 200
     body = res.json()
-    assert body["core_message"]["headline"] and len(body["core_message"]["key_points"]) >= 1
+    assert body["core_message"] == CORE and body["ai_notice"] is None
     assert [p["channel"] for p in body["pieces"]] == ["linkedin", "instagram"]
+    assert [p["body"] for p in body["pieces"]] == ["LinkedIn post. Shop the range", "Instagram post. Shop the range"]
     for post in body["pieces"]:
-        assert post["status"] == "draft" and len(post["options"]) == 3 and post["selected_option"] == 0
-        assert post["body"] == post["options"][0]
-        assert [v["note"] for v in post["versions"]] == ["template", "option 1"]
+        assert post["status"] == "draft" and "options" not in post
+        assert [v["note"] for v in post["versions"]] == ["template", "written by AI"]
     workspace = db.get(Workspace, refs.workspaces["vibe"])
     db.refresh(workspace)
-    assert workspace.generations_used == used + 2
+    assert workspace.generations_used == used + 3
     purposes = db.scalars(select(LLMCall.purpose).where(LLMCall.campaign_id == campaign["id"])).all()
-    assert purposes == ["core_message", "variants"]
+    assert purposes == ["core_message", "draft", "draft"]
 
 
-def test_generate_uses_the_models_answer(client, auth, refs):
-    """When a provider answers with JSON, its core message and options are used, trimmed to channel limits."""
-    core = {"headline": "Stay warm this winter", "key_points": ["Light", "Warm", "15% off"],
-            "audience": "Students", "cta": "Shop the range"}
-    many_tags = "Warm jacket, cold city. Shop the range #a #b #c #d #e"
-    use_model([core, {"linkedin": ["L1", "L2", "L3"], "instagram": [many_tags, "I2", "I3"]}])
+def test_the_core_message_is_reused_until_the_brief_changes(client, auth, refs):
+    """Generating again skips the core message call; editing the brief makes the next generate write a new one."""
+    calls: list = []
+    campaign = new_campaign(client, auth, refs)
+    use_model([CORE, {"text": "L1"}, {"text": "I1"}, {"text": "L2"}, {"text": "I2"},
+               {**CORE, "headline": "New"}, {"text": "L3"}, {"text": "I3"}], calls)
+    generate(client, auth, campaign["id"])
+    generate(client, auth, campaign["id"])
+    assert len(calls) == 5  # 1 core message + 2 posts, then 2 posts
+    client.patch(f"{CAMPAIGNS}/{campaign['id']}", json={"offer": "20% off with a student card"}, headers=auth("manager"))
+    assert generate(client, auth, campaign["id"]).json()["core_message"]["headline"] == "New"
+
+
+def test_posts_are_trimmed_to_the_channel(client, auth, refs):
+    """A model's post is trimmed to its channel's limits: Instagram keeps 3 hashtags."""
+    use_model([CORE, {"text": "L1"}, {"text": "Warm jacket, cold city. Shop the range #a #b #c #d #e"}])
     body = generate(client, auth, new_campaign(client, auth, refs)["id"]).json()
-    assert body["core_message"] == core
-    assert body["pieces"][0]["options"] == ["L1", "L2", "L3"]
-    assert body["pieces"][1]["body"] == "Warm jacket, cold city. Shop the range #a #b #c"  # Instagram allows 3
+    assert body["pieces"][1]["body"] == "Warm jacket, cold city. Shop the range #a #b #c"
 
 
 def test_the_prompt_carries_the_brand_and_the_pinned_facts(client, auth, refs):
-    """Both stages start from the brand kit and pinned facts; stage 2 also gets the core message."""
+    """Both stages start from the brand kit and pinned facts; each post's call also gets the core message."""
     calls: list = []
     core = {"headline": "H", "key_points": ["K"], "audience": "A", "cta": "C"}
-    use_model([core, {"linkedin": ["1", "2", "3"], "instagram": ["1", "2", "3"]}], calls)
+    use_model([core, {"text": "1"}, {"text": "2"}], calls)
     campaign = new_campaign(client, auth, refs)
     client.post(f"{CAMPAIGNS}/{campaign['id']}/pins", json={"text": "Free returns for 30 days"}, headers=auth("creator"))
     generate(client, auth, campaign["id"])
     system = calls[0]["messages"][0]["content"]
     assert "Brand guidelines" in system and "Free returns for 30 days" in system
     assert '"headline": "H"' in calls[1]["messages"][1]["content"]
+    assert "one linkedin post" in calls[1]["messages"][1]["content"]
 
 
-def test_a_bad_model_answer_falls_back_to_the_offline_writer(client, auth, refs):
-    """Answers that aren't the right JSON still give a core message and 3 options per channel."""
-    use_model([{"nonsense": True}, {"linkedin": "not a list"}])
+def test_without_a_model_the_templates_stay_and_the_notice_says_why(client, auth, refs):
+    """No model answers: no new version, the template is still the post, and the notice says nothing was rewritten."""
     body = generate(client, auth, new_campaign(client, auth, refs)["id"]).json()
-    assert body["core_message"]["headline"] == "15% off with a student card"
-    assert all(len(p["options"]) == 3 for p in body["pieces"])
+    assert all([v["note"] for v in p["versions"]] == ["template"] for p in body["pieces"])
+    assert "wasn't rewritten" in body["ai_notice"]
+
+
+def test_a_channel_with_a_bad_answer_keeps_its_text_and_is_named(client, auth, refs):
+    """The LinkedIn answer has no text: LinkedIn keeps its template, Instagram gets its post, and the notice names
+    LinkedIn."""
+    use_model([CORE, {"nonsense": True}, {"text": "Instagram post"}])
+    body = generate(client, auth, new_campaign(client, auth, refs)["id"]).json()
+    linkedin, instagram = body["pieces"]
+    assert [v["note"] for v in linkedin["versions"]] == ["template"]
+    assert instagram["body"] == "Instagram post"
+    assert "couldn't be read" in body["ai_notice"] and "kept their text: linkedin" in body["ai_notice"]
 
 
 def test_a_channel_whose_post_was_dropped_gets_a_fresh_draft(client, auth, refs):
@@ -153,20 +178,22 @@ def test_only_the_creator_or_a_manager_generates(client, auth, refs):
 
 def test_regenerating_leaves_posts_in_review_alone(client, auth, refs):
     """Spring launch: the blog draft gets a new version; the LinkedIn post in review keeps its text."""
+    # Spring launch already has its core message; its blog draft and the Instagram post sent back are redrafted
+    use_model([{"text": "A new blog post. Pre-order now."}, {"text": "A new Instagram post."}])
     before = {p["id"]: p for p in client.get(f"{CAMPAIGNS}/{refs.campaigns['spring']}", headers=auth("creator"))
               .json()["pieces"]}
     after = {p["id"]: p for p in generate(client, auth, refs.campaigns["spring"]).json()["pieces"]}
     blog, linkedin = refs.pieces["blog_draft"], refs.pieces["linkedin_review"]
     assert after[blog]["current_version"] == before[blog]["current_version"] + 1
-    assert after[blog]["versions"][-1]["note"] == "regenerated"
+    assert after[blog]["versions"][-1]["note"] == "written by AI"
     assert after[linkedin]["body"] == before[linkedin]["body"]
 
 
 def test_generate_stops_when_the_quota_is_used_up(client, db, auth, refs):
-    """429 when fewer than two generations are left."""
+    """429 when there are fewer generations left than calls (1 core message + 2 channels)."""
     campaign = new_campaign(client, auth, refs)
     workspace = db.get(Workspace, refs.workspaces["vibe"])
-    workspace.generations_used = workspace.generation_quota - 1
+    workspace.generations_used = workspace.generation_quota - 2
     db.commit()
     assert generate(client, auth, campaign["id"]).status_code == 429
 
@@ -175,24 +202,12 @@ def test_generate_stops_when_the_quota_is_used_up(client, db, auth, refs):
 
 
 def first_post(client, auth, refs) -> dict:
+    """The LinkedIn post of a new campaign after one AI generation: v1 the template, v2 written by AI."""
     campaign = new_campaign(client, auth, refs)
-    return generate(client, auth, campaign["id"]).json()["pieces"][0]
-
-
-def test_select_an_option(client, auth, refs):
-    """Option 2 becomes version 2 with the note "option 2"; an option that doesn't exist is 422."""
-    post = first_post(client, auth, refs)
-    res = client.post(f"{PIECES}/{post['id']}/select", json={"option": 1}, headers=auth("creator"))
-    assert res.status_code == 200
-    assert res.json()["body"] == post["options"][1] and res.json()["versions"][-1]["note"] == "option 2"
-    assert client.post(f"{PIECES}/{post['id']}/select", json={"option": 7}, headers=auth("creator")).status_code == 422
-
-
-def test_select_takes_a_number_not_true_or_false(client, auth, refs):
-    """option true is 422 rather than being read as option 1."""
-    post = first_post(client, auth, refs)
-    res = client.post(f"{PIECES}/{post['id']}/select", json={"option": True}, headers=auth("creator"))
-    assert res.status_code == 422
+    use_model([CORE, {"text": "An AI post. Shop the range"}, {"text": "Another. Shop the range"}])
+    post = generate(client, auth, campaign["id"]).json()["pieces"][0]
+    app.dependency_overrides[get_llm] = lambda: LLMRouter(providers=[])  # offline again for the rest of the test
+    return post
 
 
 def test_edit_makes_a_new_version_and_the_same_text_changes_nothing(client, auth, refs):
@@ -207,22 +222,29 @@ def test_edit_makes_a_new_version_and_the_same_text_changes_nothing(client, auth
 
 
 def test_refine_shorter(client, auth, refs):
-    """The offline writer keeps about half the sentences; the version note says "shorter"."""
+    """The model's shorter text is the new version, labelled "refined: shorter"."""
     post = first_post(client, auth, refs)
-    client.post(f"{PIECES}/{post['id']}/edit", json={"body": "One. Two. Three. Four."}, headers=auth("creator"))
+    use_model([{"text": "One. Two."}])
     res = client.post(f"{PIECES}/{post['id']}/refine", json={"kind": "shorter"}, headers=auth("creator"))
-    assert res.json()["body"] == "One. Two." and res.json()["versions"][-1]["note"] == "shorter"
+    assert res.json()["body"] == "One. Two." and res.json()["versions"][-1]["note"] == "refined: shorter"
+
+
+def test_refine_without_a_model_keeps_the_text(client, auth, refs):
+    """No model answers: no new version, and the notice says the text wasn't rewritten."""
+    post = first_post(client, auth, refs)
+    res = client.post(f"{PIECES}/{post['id']}/refine", json={"kind": "shorter"}, headers=auth("creator"))
+    assert len(res.json()["versions"]) == 2 and "wasn't rewritten" in res.json()["ai_notice"]
 
 
 def test_regenerate_one_post_with_feedback(client, auth, refs):
-    """The feedback reaches the model; only this post changes; the note says "regenerated with feedback"."""
+    """The feedback reaches the model; only this post changes; the label quotes the feedback."""
     post = first_post(client, auth, refs)
     calls: list = []
-    use_model([{"linkedin": ["New 1", "New 2", "New 3"]}], calls)
+    use_model([{"text": "New post with free returns"}], calls)
     res = client.post(f"{PIECES}/{post['id']}/regenerate", json={"feedback": "Mention free returns"},
                       headers=auth("creator"))
-    assert res.json()["options"] == ["New 1", "New 2", "New 3"] and res.json()["body"] == "New 1"
-    assert res.json()["versions"][-1]["note"] == "regenerated with feedback"
+    assert res.json()["body"] == "New post with free returns"
+    assert res.json()["versions"][-1]["note"] == "rewritten by AI: “Mention free returns”"
     assert "Mention free returns" in calls[0]["messages"][1]["content"]
 
 
@@ -243,12 +265,13 @@ def test_an_approver_cant_change_posts(client, auth, refs):
 
 
 def test_submit_sends_for_review_and_tells_the_reviewers(client, db, auth, refs):
-    """The draft goes to in_review with a time; the workspace's Approvers are notified, the author isn't."""
+    """The draft goes to in_review with a time; the campaign's Approver is told, other Approvers and the author
+    aren't."""
     post = first_post(client, auth, refs)
     res = client.post(f"{PIECES}/{post['id']}/submit", headers=auth("creator"))
     assert res.status_code == 200 and res.json()["status"] == "in_review" and res.json()["submitted_at"]
     told = set(db.scalars(select(Notification.user_id).where(Notification.link == f"/review?post={post['id']}")))
-    assert told == {refs.users["approver"], refs.users["dev"]}
+    assert told == {refs.users["approver"]}
 
 
 def test_a_post_sent_back_must_change_before_review(client, auth, refs):
@@ -260,10 +283,8 @@ def test_a_post_sent_back_must_change_before_review(client, auth, refs):
 
 
 def test_the_whole_flow_from_brief_to_approval(client, auth, refs):
-    """Template, generate, pick option 3, edit, submit; the Approver approves and the Manager signs off:
-    approved on v4."""
+    """Template, generate, edit, submit; the Approver approves and the Manager signs off: approved on v3."""
     post = first_post(client, auth, refs)
-    client.post(f"{PIECES}/{post['id']}/select", json={"option": 2}, headers=auth("creator"))
     client.post(f"{PIECES}/{post['id']}/edit", json={"body": "Final words. Shop the range"}, headers=auth("creator"))
     client.post(f"{PIECES}/{post['id']}/submit", headers=auth("creator"))
     res = client.post(f"/api/v1/review/posts/{post['id']}/decision",
@@ -271,7 +292,7 @@ def test_the_whole_flow_from_brief_to_approval(client, auth, refs):
     assert res.json()["status"] == "awaiting_signoff"
     res = client.post(f"/api/v1/review/posts/{post['id']}/decision",
                       json={"action": "approve", "reason": "Signed off"}, headers=auth("manager"))
-    assert res.json()["status"] == "approved" and res.json()["history"][-1]["version"] == 4
+    assert res.json()["status"] == "approved" and res.json()["history"][-1]["version"] == 3
 
 
 # ---------- the small helpers ----------
@@ -377,3 +398,10 @@ def test_drafts_ask_the_writers_providers_first(client, db, auth, refs, monkeypa
     campaign = new_campaign(client, auth, refs)
     assert generate(client, auth, campaign["id"]).status_code == 200
     assert asked and set(asked) == {"groq"}
+
+
+def test_a_bluesky_post_is_cut_to_300_characters_and_2_hashtags():
+    """Bluesky refuses posts over 300 characters, so fit keeps 2 hashtags and cuts the text at a word."""
+    text = fit("Rain is coming " * 30 + "#a #b #c", "bluesky")
+    assert len(text) <= 300 and text.endswith("…") and "#" not in text  # the hashtags were past the cut
+    assert fit("Drops Friday #a #b #c", "bluesky") == "Drops Friday #a #b"

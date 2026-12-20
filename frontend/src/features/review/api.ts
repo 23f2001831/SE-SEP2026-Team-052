@@ -50,12 +50,18 @@ export interface ReviewPost {
   versions?: ReviewVersion[];
   comments?: ReviewComment[];
   flags?: { kind: string; message: string }[];
+  /** The campaign's Approvers, main and helping; empty means its posts go to the Managers. */
+  approvers?: string[];
+  /** Whether you can approve, send back or drop it right now (the API's rule). */
+  can_decide?: boolean;
+  /** Whether it waits on you: what the "for you" tab and Home's queue show. */
+  to_do?: boolean;
 }
 
-// The board's tabs. Only a Manager has the Dropped tab (rejected); the API lists dropped posts for Managers only.
+// The board's tabs. Approvers have no Dropped tab (rejected); Managers and Creators see dropped posts, read-only.
 export const REVIEW_STATUSES: ReviewStatus[] = ["in_review", "awaiting_signoff", "changes_requested", "approved", "rejected"];
 export const boardStatuses = (role: string): ReviewStatus[] =>
-  role === "manager" ? REVIEW_STATUSES : REVIEW_STATUSES.filter((s) => s !== "rejected");
+  role === "approver" ? REVIEW_STATUSES.filter((s) => s !== "rejected") : REVIEW_STATUSES;
 
 export async function listReviewPosts(status?: ReviewStatus) {
   const { data } = await api.get<ReviewPost[]>("/review/posts", { params: status ? { status } : undefined });

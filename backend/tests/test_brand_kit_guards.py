@@ -37,7 +37,6 @@ BAD_SVGS = [
 def uploads(tmp_path, monkeypatch):
     """Logo files go to a temporary folder, with a 4 KB limit."""
     test_settings = replace(config.settings, upload_dir=tmp_path, max_logo_bytes=4096)
-    monkeypatch.setattr(logo_store, "settings", test_settings)
     monkeypatch.setattr("app.api.v1.brand_kits.settings", test_settings)
     return tmp_path
 

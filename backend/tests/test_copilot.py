@@ -49,7 +49,8 @@ def chat(client, headers, campaign_id, message="Can we make the CTA softer for L
 
 
 def test_chat_answers_and_keeps_the_conversation(client, db, auth, refs):
-    """200: the reply and the question are stored after the seeded turns; one generation is used and logged."""
+    """200: the reply and the question are stored after the seeded turns, and the call is logged; the offline
+    model's answer uses no generation."""
     used = db.get(Workspace, refs.workspaces["vibe"]).generations_used
     res = chat(client, auth("creator"), refs.campaigns["spring"])
     assert res.status_code == 200
@@ -59,7 +60,7 @@ def test_chat_answers_and_keeps_the_conversation(client, db, auth, refs):
     assert body["messages"][2]["author"] == "creator@demo.dev" and body["messages"][3]["author"] is None
     workspace = db.get(Workspace, refs.workspaces["vibe"])
     db.refresh(workspace)
-    assert workspace.generations_used == used + 1
+    assert workspace.generations_used == used
     call = db.scalar(select(LLMCall).where(LLMCall.campaign_id == refs.campaigns["spring"])
                      .order_by(LLMCall.id.desc()))
     assert call.purpose == "copilot" and call.success
@@ -115,6 +116,32 @@ def test_prompt_carries_the_context_and_history(client, auth, refs, offline_llm)
     assert "Every piece mentions small-batch production" in sent[0]["content"]
     assert [m["role"] for m in sent[1:]] == ["user", "assistant", "user"]
     assert sent[-1]["content"] == "What should the hook be?"
+
+
+def test_only_a_real_models_answer_uses_a_generation(client, db, auth, refs, offline_llm):
+    """A provider that answers uses one generation; when it fails and the offline model answers, none is used."""
+    workspace = db.get(Workspace, refs.workspaces["vibe"])
+    used = workspace.generations_used
+    offline_llm.providers = [fake_api(200)]
+    chat(client, auth("creator"), refs.campaigns["spring"])
+    db.refresh(workspace)
+    assert workspace.generations_used == used + 1
+    offline_llm.providers = [fake_api(500)]
+    assert chat(client, auth("creator"), refs.campaigns["spring"]).json()["provider"] == "fake"
+    db.refresh(workspace)
+    assert workspace.generations_used == used + 1
+
+
+def test_the_copilot_sends_only_the_last_six_messages(client, auth, refs, offline_llm):
+    """After 5 questions (10 stored messages plus the 2 seeded), the model gets the last 6 and the new question."""
+    for n in range(5):
+        chat(client, auth("creator"), refs.campaigns["spring"], f"Question {n}")
+    calls: list = []
+    offline_llm.providers = [fake_api(200, calls=calls)]
+    chat(client, auth("creator"), refs.campaigns["spring"], "Question 5")
+    sent = calls[0]["messages"]
+    assert len(sent) == 1 + 6 + 1  # the system prompt, 6 earlier messages, the new question
+    assert sent[1]["content"] == "Question 2" and sent[-1]["content"] == "Question 5"
 
 
 def test_copilot_asks_for_room_to_finish_its_reply(client, auth, refs, offline_llm):

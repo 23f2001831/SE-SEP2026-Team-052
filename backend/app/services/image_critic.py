@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.models import LLMCall, Workspace
 from app.services.generation import parse_json
-from app.services.images import ImageRouter, MadeImage
+from app.services.images import ImageRouter, MadeImage, colour_names, small_copy
 
 RUBRIC = {
     "matches_post": "shows what was asked for and suits a social post",
@@ -70,14 +70,15 @@ class ImageCritic:
         if not self._key or workspace.generations_used >= workspace.generation_quota:
             return None
         points = rubric_for(change)
-        colours = ", ".join(palette[:4]) or "none given"
+        colours = ", ".join(f"{name}" for name in colour_names(palette)) or "none given"
         ask = (f"You are a strict art director checking an image made for a {channel} post.\n"
                f"It was asked to show: {asked}\nBrand colours: {colours}\n"
                f"Score each point from 1 (bad) to 5 (great):\n"
                + "\n".join(f"- {key}: {meaning}" for key, meaning in points.items())
                + "\nList up to 3 short fixes for the image maker, empty if none are needed.\n"
                'Reply as JSON only: {"scores": {' + ", ".join(f'"{k}": 1-5' for k in points) + '}, "fix": ["..."]}')
-        data_url = f"data:{image.content_type};base64,{base64.b64encode(image.data).decode()}"
+        small = small_copy(image)  # a 512 px copy: enough to judge, a fraction of the vision tokens
+        data_url = f"data:{small.content_type};base64,{base64.b64encode(small.data).decode()}"
         for model in self.models:
             started = time.monotonic()
             error = ""

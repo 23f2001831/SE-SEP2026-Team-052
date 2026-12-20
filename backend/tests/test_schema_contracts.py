@@ -122,8 +122,8 @@ TRIMMED_FIELDS = [
     (BrandKitIn, "name", {}),
     (BrandFields, "name", {}),
     (CorrectionIn, "text", {}),
-    (CampaignIn, "title", {"title": "Spring launch", "brief": "Launch the range", "channels": ["linkedin"]}),
-    (CampaignIn, "brief", {"title": "Spring launch", "brief": "Launch the range", "channels": ["linkedin"]}),
+    (CampaignIn, "title", {"title": "Spring launch", "brief": "Launch the range", "channels": ["linkedin"], "approver_id": 1}),
+    (CampaignIn, "brief", {"title": "Spring launch", "brief": "Launch the range", "channels": ["linkedin"], "approver_id": 1}),
     (CampaignFields, "title", {}),
     (CampaignFields, "brief", {}),
 ]

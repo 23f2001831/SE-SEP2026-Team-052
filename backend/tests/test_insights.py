@@ -27,22 +27,23 @@ def test_overview_defaults_to_7_days(client, auth):
 
 
 def test_review_figures_come_from_the_audit_log(client, auth):
-    """Over 30 days the seed's eleven decisions include nine approvals or sign-offs, and sign-off took a positive
+    """Over 30 days the seed's thirteen decisions include eleven approvals or sign-offs, and sign-off took a positive
     time."""
     kpis = overview(client, auth("manager"), range="30d").json()["kpis"]
-    assert kpis["approval_rate"] == pytest.approx(9 / 11, abs=0.001)
+    assert kpis["approval_rate"] == pytest.approx(11 / 13, abs=0.001)
     assert kpis["avg_hours_to_approval"] > 0
     assert 0 < kpis["first_pass_rate"] <= 1
 
 
 def test_published_posts_come_from_publish_attempts(client, auth, refs):
-    """The seed's two published posts are listed newest first, and the daily series adds up to the published count."""
+    """The seed's three published posts are listed newest first, and the daily series adds up to the published count."""
     body = overview(client, auth("manager"), range="30d").json()
     ids = [p["piece_id"] for p in body["recently_published"]]
-    assert sorted(ids) == sorted([refs.pieces["stories_blog_published"], refs.pieces["stories_linkedin_published"]])
+    assert sorted(ids) == sorted([refs.pieces[k] for k in ("stories_blog_published", "stories_linkedin_published",
+                                                     "stories_bluesky_published")])
     times = [p["published_at"] for p in body["recently_published"]]
     assert times == sorted(times, reverse=True)
-    assert sum(body["published_daily"]) == body["kpis"]["published"] == 2
+    assert sum(body["published_daily"]) == body["kpis"]["published"] == 3
 
 
 def test_a_post_the_scheduler_publishes_shows_up(client, db, auth, refs):
@@ -62,9 +63,9 @@ def test_a_post_the_scheduler_publishes_shows_up(client, db, auth, refs):
 
 
 def test_creators_see_their_own_campaigns(client, auth):
-    """Maya's scope is her own campaign: three posts, none published."""
+    """Maya's scope is her own campaign: four posts, none published."""
     body = overview(client, auth("maya"), range="30d").json()
-    assert body["scope"] == "own" and body["kpis"]["posts"] == 3 and body["recently_published"] == []
+    assert body["scope"] == "own" and body["kpis"]["posts"] == 4 and body["recently_published"] == []
 
 
 def test_other_workspaces_see_only_their_own(client, auth):

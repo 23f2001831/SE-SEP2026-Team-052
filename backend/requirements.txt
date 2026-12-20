@@ -21,6 +21,9 @@ PyJWT==2.15.1
 # HTTP client for the LLM providers, and Starlette's TestClient
 httpx2==2.16.2
 
+# Turning a post's image into a JPEG, the only kind Instagram takes
+Pillow==12.1.1
+
 # Exporting the OpenAPI document as YAML
 PyYAML==6.0.4
 

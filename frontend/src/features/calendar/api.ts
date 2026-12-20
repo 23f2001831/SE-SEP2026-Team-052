@@ -13,6 +13,7 @@ export interface CalendarPost {
   scheduled_at: string | null;
   publish_targets?: string[] | null;
   can_schedule: boolean; // whether you can schedule, move or unschedule it now
+  assigned?: boolean; // whether you're on its campaign; the calendar shows everyone's posts
 }
 export interface PublishAttempt {
   id: number;
@@ -142,6 +143,7 @@ export const channelDot: Record<string, string> = {
   linkedin: "bg-sky",
   instagram: "bg-bubble",
   facebook: "bg-grape",
+  bluesky: "bg-sky",
   email: "bg-lime",
   x: "bg-ink dark:bg-white",
 };

@@ -35,7 +35,8 @@ def test_month_lists_scheduled_posts_from_the_database(client, auth, refs):
     assert data["month"] == datetime.now(timezone.utc).date().isoformat()[:7]
     ids = {p["id"] for p in data["posts"]}
     assert ids <= {refs.pieces[k] for k in ("facebook_scheduled", "spring_linkedin_scheduled",
-                                             "stories_blog_published", "stories_linkedin_published")}
+                                             "stories_blog_published", "stories_linkedin_published",
+                                             "stories_bluesky_published")}
     assert all(p["status"] in ("scheduled", "published") for p in data["posts"])
 
 

@@ -14,7 +14,7 @@ const HEADLINE = ["Draft", "once.", "Post", "everywhere."];
 
 const FEATURES: { icon: LucideIcon; title: string; body: string; cls: string }[] = [
   { icon: FileText, title: "Start from a brief", body: "Describe the campaign once. The studio turns it into a core message.", cls: "bg-bubble text-ink" },
-  { icon: Wand2, title: "Adapt per channel", body: "Three options each for your blog, LinkedIn, Instagram and Facebook, checked against your brand kit.", cls: "bg-grape text-white" },
+  { icon: Wand2, title: "Adapt per channel", body: "One post each for your blog, LinkedIn, Instagram and Facebook, written for that channel and checked against your brand kit.", cls: "bg-grape text-white" },
   { icon: ClipboardCheck, title: "Review with reasons", body: "Approvers approve, reject or ask for changes, always with a reason the creator can act on.", cls: "bg-sky text-ink" },
   { icon: CalendarDays, title: "Plan on a calendar", body: "Schedule approved posts around holidays, launches and team events.", cls: "bg-tang text-ink" },
 ];

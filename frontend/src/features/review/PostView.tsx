@@ -42,8 +42,9 @@ function PostBody({ post }: { post: ReviewPost }) {
   const decides = canDecide(post, user);
   const isManager = user?.role === "manager";
 
-  // A dropped post is frozen: only a Manager may still read it.
-  if (post.status === "rejected" && !isManager) return <LockedDrop post={post} />;
+  const wrote = post.author === user?.email || (post.versions ?? []).some((v) => v.created_by === user?.email);
+  // A dropped post is frozen. Managers and the campaign's Creators can still read it; Approvers see why it went.
+  if (post.status === "rejected" && user?.role === "approver") return <LockedDrop post={post} />;
 
   return (
     <motion.section initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} aria-label={`${post.channel} post`}>
@@ -71,6 +72,7 @@ function PostBody({ post }: { post: ReviewPost }) {
             {decides ? (
               <>
                 <p className="eyebrow mb-2">{post.status === "awaiting_signoff" ? "Your sign-off" : "Your review"}</p>
+                {decideNote(post, isManager, wrote) && <p className="mb-2 text-xs text-muted">{decideNote(post, isManager, wrote)}</p>}
                 <DecisionBar role={user?.role ?? ""} label={`${post.campaign_title} ${post.channel} post`} onDecide={setDeciding} />
               </>
             ) : (
@@ -82,7 +84,12 @@ function PostBody({ post }: { post: ReviewPost }) {
           {post.scorecard ? (
             <Scorecard card={post.scorecard} title={`AI critic on v${post.current_version}`} showFix={false} />
           ) : (
-            <p className="text-xs text-muted">No AI critic score: v{post.current_version} was written by hand.</p>
+            <p className="text-xs text-muted">
+              {/* The version's own label says who wrote it: the critic scores AI versions, but it can be skipped or fail */}
+              {(post.versions ?? []).find((v) => v.number === post.current_version)?.note.includes("by AI")
+                ? `No AI critic score: the critic didn't score v${post.current_version}.`
+                : `No AI critic score: v${post.current_version} was written by hand.`}
+            </p>
           )}
           <Flags flags={post.flags ?? []} />
           <div className="glass rounded-3xl p-3">
@@ -138,21 +145,32 @@ function LockedDrop({ post }: { post: ReviewPost }) {
         </p>
       )}
       <p className="mt-2 flex items-center justify-center gap-1.5 text-xs text-muted">
-        <Lock className="h-3.5 w-3.5" /> It's final. Only a Manager can open it now.
+        <Lock className="h-3.5 w-3.5" /> It's final. Only Managers and its Creators can open it now.
       </p>
     </section>
   );
 }
 
+/** Why a Manager is allowed to act here, when it isn't the usual case. */
+function decideNote(post: ReviewPost, isManager: boolean, wrote: boolean): string | null {
+  if (wrote) return "You wrote this, but you're the team's only Manager and no one else can sign it off.";
+  if (isManager && post.status === "in_review" && post.approvers?.length) {
+    return `Waiting on ${post.approvers.map(handle).join(", ")}. You can step in and decide it now.`;
+  }
+  return null;
+}
+
 /** Why this person can't act on the post right now. */
-export function lockedNote(post: { status: string; submitted_at: string }): string {
+export function lockedNote(post: { status: string; submitted_at: string; approvers?: string[] }): string {
   switch (post.status) {
     case "draft":
       return "A draft; the Creator hasn't sent it for review yet.";
     case "changes_requested":
       return "Sent back; waiting for the Creator to change it.";
-    case "in_review":
-      return `Waiting for an Approver since ${parseDate(post.submitted_at).toLocaleString()}.`;
+    case "in_review": {
+      const who = post.approvers === undefined ? "an Approver" : post.approvers.length ? post.approvers.map(handle).join(", ") : "a Manager (no Approver on this campaign)";
+      return `Waiting for ${who} since ${parseDate(post.submitted_at).toLocaleString()}.`;
+    }
     case "awaiting_signoff":
       return "Approved by an Approver; waiting for a Manager's sign-off.";
     case "approved":

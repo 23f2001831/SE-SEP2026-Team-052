@@ -1,13 +1,20 @@
 import { useEffect } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { AlertTriangle, NotebookPen, X } from "lucide-react";
-import type { CampaignDetail } from "./api";
+import { errMsg } from "../../lib/api";
+import { useAuth } from "../../lib/auth-context";
+import { campaignKey, updateCampaign, type CampaignDetail } from "./api";
+import { useLogoUrl } from "./useImageUrl";
 
 /**
  * The whole brief in a panel that slides in from the right, so it can be read properly without pushing the
  * studio down. Opened from the "brief" button in the studio header.
  */
+const helperList = (c: CampaignDetail, role: "creator" | "approver") =>
+  (c.helpers ?? []).filter((h) => h.role === role).map((h) => h.email).join(", ") || "none";
+
 export function BriefPanel({ campaign: c, open, onClose }: { campaign: CampaignDetail; open: boolean; onClose: () => void }) {
   useEffect(() => {
     if (!open) return;
@@ -22,7 +29,10 @@ export function BriefPanel({ campaign: c, open, onClose }: { campaign: CampaignD
     ["Offer", c.offer],
     ["Call to action", c.cta],
     ["Brand kit", c.brand_kit?.name],
-    ["Drafted by", c.owner_email],
+    ["Creator assigned", c.owner_email],
+    ["Approver assigned", c.approver_email || "None yet: the Managers review its posts"],
+    ["Helping creators", helperList(c, "creator")],
+    ["Helping approvers", helperList(c, "approver")],
   ];
   const missing = c.can_edit && c.brief_check && !c.brief_check.ready ? c.brief_check.messages.filter((m) => m.startsWith("Add ")) : [];
 
@@ -74,6 +84,8 @@ export function BriefPanel({ campaign: c, open, onClose }: { campaign: CampaignD
               ))}
             </dl>
 
+            <LogoPicker campaign={c} />
+
             {c.core_message && (
               <div className="mt-5">
                 <p className="eyebrow mb-1">Core message</p>
@@ -91,5 +103,54 @@ export function BriefPanel({ campaign: c, open, onClose }: { campaign: CampaignD
       )}
     </AnimatePresence>,
     document.body
+  );
+}
+
+/** The brand kit's logos; the campaign's own is ringed. With several, a Manager picks one (the brief check asks for it). */
+function LogoPicker({ campaign: c }: { campaign: CampaignDetail }) {
+  const qc = useQueryClient();
+  const isManager = useAuth().user?.role === "manager"; // the brief, logo included, is the Manager's
+  const pick = useMutation({
+    mutationFn: (logoId: string) => updateCampaign(c.id, { logo_id: logoId }),
+    onSuccess: (data) => qc.setQueryData(campaignKey(c.id), data),
+  });
+  const logos = c.brand_kit?.logos ?? [];
+  if (!c.brand_kit || !logos.length) return null;
+  const chosen = c.logo_id ?? (logos.length === 1 ? logos[0].id : null);
+  return (
+    <div className="mt-5">
+      <p className="eyebrow mb-2">Logo</p>
+      <div className="flex flex-wrap gap-2">
+        {logos.map((l) => (
+          <LogoChoice
+            key={l.id}
+            url={`/brand-kits/${c.brand_kit!.id}/logos/${l.id}`}
+            label={l.label}
+            on={String(chosen) === String(l.id)}
+            disabled={!isManager || pick.isPending}
+            onPick={() => pick.mutate(l.id)}
+          />
+        ))}
+      </div>
+      {pick.error && <p className="mt-1 text-xs text-bubble-700">{errMsg(pick.error)}</p>}
+    </div>
+  );
+}
+
+function LogoChoice({ url, label, on, disabled, onPick }: { url: string; label: string; on: boolean; disabled: boolean; onPick: () => void }) {
+  const src = useLogoUrl(url);
+  return (
+    <button
+      type="button"
+      onClick={onPick}
+      disabled={disabled || on}
+      aria-pressed={on}
+      className={`flex w-24 flex-col items-center gap-1 rounded-2xl border-2 p-2 text-xs font-semibold disabled:cursor-default ${on ? "border-grape bg-grape/5" : "border-line hover:border-grape/50"}`}
+    >
+      <span className="checker flex h-12 w-full items-center justify-center rounded-xl">
+        {src && <img src={src} alt="" className="max-h-10 max-w-[80px] object-contain" />}
+      </span>
+      {label}
+    </button>
   );
 }

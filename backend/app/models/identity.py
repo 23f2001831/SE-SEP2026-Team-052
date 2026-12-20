@@ -30,6 +30,8 @@ class User(CreatedAt, Base):
     hashed_password: Mapped[str] = mapped_column(String(255))
     is_platform_admin: Mapped[bool] = mapped_column(default=False)
     status: Mapped[str] = mapped_column(String(16), default="active")
+    # When they first finished or skipped the welcome guide; empty until then, so it greets them on sign-in
+    guide_seen_at: Mapped[datetime | None]
 
     memberships: Mapped[list[Membership]] = relationship(back_populates="user", cascade="all, delete-orphan")
 
@@ -125,6 +127,8 @@ class WorkspaceIntegration(CreatedAt, Base):
     name: Mapped[str] = mapped_column(String(80), default="")
     handle: Mapped[str] = mapped_column(String(80), default="")
     endpoint_url: Mapped[str] = mapped_column(String(500), default="")
+    # The page or account to post as, where the network needs one: a LinkedIn organization id or a Facebook Page id
+    account_id: Mapped[str] = mapped_column(String(120), default="")
     api_key: Mapped[str] = mapped_column(String(500), default="")
     connected: Mapped[bool] = mapped_column(default=False)
     last_tested_at: Mapped[datetime | None] = mapped_column(default=None)

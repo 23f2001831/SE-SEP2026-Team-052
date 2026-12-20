@@ -14,11 +14,23 @@ from app.schemas.review import PostOut
 from app.schemas.text import AT_LEAST_3_AFTER_TRIM, NOT_BLANK, documented
 
 
+class HelperOut(BaseModel):
+    id: int
+    email: str
+    role: Literal["creator", "approver"]
+
+
 class CampaignSummaryOut(BaseModel):
     id: int
     workspace_id: int
-    owner_id: int | None = Field(description="The Creator who drafts the campaign's posts")
+    owner_id: int | None = Field(description="The main Creator, who drafts the campaign's posts")
     owner_email: str
+    approver_id: int | None = Field(description="The main Approver; none on older campaigns, whose posts go to "
+                                                "the Managers")
+    approver_email: str
+    helpers: list[HelperOut] = Field(description="Helping Creators and Approvers, added by a Manager")
+    assigned: bool = Field(description="Whether you can open and work on it: you're a Manager, or one of its "
+                                       "Creators or Approvers. Others see it in the list but can't open it.")
     brand_kit_id: int | None
     title: str
     brief: str
@@ -42,12 +54,16 @@ class PieceSummaryOut(BaseModel):
     created_at: datetime
 
 
-def campaign_summary(campaign: Campaign) -> CampaignSummaryOut:
+def campaign_summary(campaign: Campaign, assigned: bool) -> CampaignSummaryOut:
     return CampaignSummaryOut(
         id=campaign.id,
         workspace_id=campaign.workspace_id,
         owner_id=campaign.owner_id,
         owner_email=campaign.owner.email if campaign.owner else "",
+        approver_id=campaign.approver_id,
+        approver_email=campaign.approver.email if campaign.approver else "",
+        helpers=[HelperOut(id=h.user_id, email=h.user.email, role=h.role) for h in campaign.helpers],
+        assigned=assigned,
         brand_kit_id=campaign.brand_kit_id,
         title=campaign.title,
         brief=campaign.brief,
@@ -113,7 +129,20 @@ class CampaignFields(BaseModel):
                               description="The Manager's notes for the Creator (Managers only)")
     creator_id: DatabaseId | None = Field(
         default=None,
-        description="Who drafts the posts: a Creator or Manager in the workspace (Managers only)",
+        description="The main Creator, who drafts the posts: a Creator or Manager in the workspace (Managers only)",
+    )
+    approver_id: DatabaseId | None = Field(
+        default=None,
+        description="The main Approver, who reviews the posts: an Approver or Manager in the workspace (Managers "
+                    "only; required on a new campaign)",
+    )
+    helper_creator_ids: list[DatabaseId] | None = Field(
+        default=None, max_length=10,
+        description="Helping Creators who can also work on the posts; replaces the list (Managers only)",
+    )
+    helper_approver_ids: list[DatabaseId] | None = Field(
+        default=None, max_length=10,
+        description="Helping Approvers who can also review the posts; replaces the list (Managers only)",
     )
     channels: list[Channel] = Field(default_factory=list, min_length=1, max_length=4)
     brand_kit_id: DatabaseId | None = None
@@ -147,6 +176,8 @@ class CampaignFields(BaseModel):
 
 class CampaignIn(CampaignFields):
     title: str = Field(min_length=3, max_length=120, json_schema_extra=documented(AT_LEAST_3_AFTER_TRIM))
+    approver_id: DatabaseId = Field(description="The main Approver, who reviews the posts: an Approver or Manager "
+                                                "in the workspace")
     brief: str = Field(min_length=1, max_length=4000, description="The goal: what the campaign is about",
                        json_schema_extra=documented(NOT_BLANK))
     channels: list[Channel] = Field(min_length=1, max_length=4)
@@ -170,6 +201,16 @@ class BriefCheckOut(BaseModel):
     messages: list[str] = Field(description="What to add, one sentence per gap or warning")
 
 
+class BrandFontFile(BaseModel):
+    family: str
+    url: str = Field(description="Where to download it (needs the sign-in header)")
+
+
+class BrandLogoRef(BaseModel):
+    id: int
+    label: str
+
+
 class BrandKitRef(BaseModel):
     """The brand kit's guidelines, as the studio shows them next to the drafts."""
 
@@ -180,6 +221,11 @@ class BrandKitRef(BaseModel):
     hashtags: list[str] = []
     banned_words: list[str] = []
     palette: list[str] = []
+    fonts: list[str] = []  # the brand's font names, offered first in the image editor
+    heading_font: str = ""  # the font new headlines start in
+    body_font: str = ""  # the font new lines of text and buttons start in
+    font_files: list[BrandFontFile] = []  # the brand's own font files, loaded by the studio before drawing
+    logos: list[BrandLogoRef] = []  # so the brief can pick which one the campaign uses
 
 
 class CampaignOut(CampaignSummaryOut):

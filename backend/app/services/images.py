@@ -6,35 +6,45 @@ Three ways to make a post image; only the first needs a service:
   can change an existing image), then Pollinations (works with no key, adds a watermark).
 - "gradient" and "template": drawn in the browser from the brand colours and uploaded as a PNG.
 
-Words never come from the image model (they come out garbled), so every prompt asks for no text;
-headlines go on with a template. Every attempt is logged like a text call (purpose "image") and a
+A service that refuses a description as unsafe stops the attempt: the next, possibly less strict, service
+is not asked, and the creator is told to describe something else.
+
+Words never come from the image model (they come out garbled), so every prompt asks for clean, unmarked
+surfaces; headlines go on with a template. Free models only draw what is spelled out, so the prompt names the
+brand colours in words ("violet", not "#7C5CFF") and says where the empty space goes for the channel's shape. Every attempt is logged like a text call (purpose "image") and a
 made image uses one of the workspace's generations.
 """
 
 from __future__ import annotations
 
 import base64
+import colorsys
+import hashlib
+import hmac
+import io
 import logging
 import time
 import uuid
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Protocol
 from urllib.parse import quote
 
 import httpx2
 from fastapi import HTTPException
+from PIL import Image, UnidentifiedImageError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.models import LLMCall, Workspace
-from app.services import logo_store
+from app.services import file_store, logo_store
 
 logger = logging.getLogger(__name__)
 
 # The size a post's image is drawn at for each channel, and the near-1-megapixel size asked of a model
-POST_SIZES = {"linkedin": (1200, 627), "facebook": (1200, 630), "instagram": (1080, 1080), "blog": (1600, 900)}
-MODEL_SIZES = {"linkedin": (1216, 640), "facebook": (1216, 640), "instagram": (1024, 1024), "blog": (1344, 768)}
+POST_SIZES = {"linkedin": (1200, 627), "facebook": (1200, 630), "instagram": (1080, 1080), "blog": (1600, 900),
+              "bluesky": (1200, 675)}
+MODEL_SIZES = {"linkedin": (1216, 640), "facebook": (1216, 640), "instagram": (1024, 1024), "blog": (1344, 768),
+               "bluesky": (1344, 768)}
 
 STYLES = {
     "photo": "a realistic photograph with natural light",
@@ -43,11 +53,38 @@ STYLES = {
     "minimal": "minimal and abstract, with plenty of empty space",
 }
 NO_TEXT = "No text, letters, numbers, logos or watermarks anywhere in the image."
+# Said positively: FLUX has no "negative prompt", and naming words ("no text") can make them appear.
+CLEAN = "Clean, unmarked surfaces and plain backgrounds."
+# Where the headline's empty space goes, by the shape of the channel's image
+LAYOUTS = {
+    "instagram": "Square frame, the subject in the lower half, plain open space across the top third.",
+    "linkedin": "Wide frame, the subject on the right, plain open space on the left.",
+    "facebook": "Wide frame, the subject on the right, plain open space on the left.",
+    "blog": "Wide frame, the subject on the right, plain open space on the left.",
+    "bluesky": "Wide frame, the subject on the right, plain open space on the left.",
+}
+CHECK_SIZE = 512  # the longest side of the copy the image critic sees: enough to judge, far fewer vision tokens
 RASTER = ("image/png", "image/jpeg", "image/webp")  # what a post image may be (never SVG)
 
 
 class ImageError(Exception):
     """A service failed to make an image; the next one is tried."""
+
+
+class ContentRefused(ImageError):
+    """A service refused the description as unsafe content; no other service is tried."""
+
+
+# How services word a safety refusal, e.g. Cloudflare's "Input prompt contains NSFW content" (code 8007)
+UNSAFE_MARKERS = ("nsfw", "unsafe", "safety", "content policy", "moderation", "flagged")
+REFUSED_MESSAGE = ("The image service refused this description as unsafe content, so no image was made. "
+                   "Describe something else.")
+
+
+def refused(text: str) -> bool:
+    """Whether a service's error says it refused the content."""
+    lowered = text.lower()
+    return any(marker in lowered for marker in UNSAFE_MARKERS)
 
 
 @dataclass
@@ -89,7 +126,8 @@ class _Http:
         except httpx2.HTTPError as exc:
             raise ImageError(f"{self.name}: {type(exc).__name__}") from exc
         if res.status_code != 200:
-            raise ImageError(f"{self.name} answered {res.status_code}: {res.text[:160]}")
+            error = ContentRefused if res.status_code in (400, 403, 422) and refused(res.text) else ImageError
+            raise error(f"{self.name} answered {res.status_code}: {res.text[:160]}")
         return res
 
     def _json(self, res: httpx2.Response) -> dict:
@@ -216,6 +254,8 @@ class ImageRouter:
                 db.add(LLMCall(workspace_id=workspace.id, campaign_id=campaign_id, purpose="image",
                                provider=provider.name, model=provider.model, latency_ms=_ms(started),
                                fallback_used=len(failures) > 1, success=False, error=str(exc)[:500]))
+                if isinstance(exc, ContentRefused):  # stop: no other, possibly less strict, service is asked
+                    raise HTTPException(422, REFUSED_MESSAGE) from exc
                 continue
             db.add(LLMCall(workspace_id=workspace.id, campaign_id=campaign_id, purpose="image",
                            provider=provider.name, model=provider.model, latency_ms=_ms(started),
@@ -240,32 +280,96 @@ def get_images() -> ImageRouter:
 
 
 def build_prompt(description: str, style: str, palette: list[str], channel: str) -> str:
-    """What the model is asked for: the description, the style, the brand colours, room for a headline, no text."""
-    colours = f" Use the brand colours {', '.join(palette[:4])}." if palette else ""
-    return (f"{description.strip().rstrip('.')}. Drawn as {STYLES[style]}.{colours} Composed for a {channel} post, "
-            f"with a calm area where a headline could go. {NO_TEXT}")
+    """What the model is asked for, most important first (FLUX weights the start most): the description, where
+    the empty space goes, the style, the brand colours by name, and clean surfaces."""
+    names = colour_names(palette)
+    colours = f" Colour accents of {_and(names)}." if names else ""
+    return (f"{description.strip().rstrip('.')}. {LAYOUTS[channel]} Drawn as {STYLES[style]}.{colours} {CLEAN}")
 
 
-# ---------- files on disk (like logos: random names, type decided from the bytes) ----------
+# Hue ranges (degrees on the colour wheel) and the plain name an image model understands
+HUES = [(15, "red"), (40, "orange"), (65, "yellow"), (90, "lime green"), (150, "green"), (185, "teal"),
+        (210, "sky blue"), (250, "blue"), (285, "violet"), (315, "purple"), (345, "pink"), (360, "red")]
 
 
-def directory() -> Path:
-    path = Path(settings.upload_dir) / "post-images"
-    path.mkdir(parents=True, exist_ok=True)
-    return path
+def colour_name(hex_code: str) -> str | None:
+    """A colour code such as #7C5CFF as words ("violet"), with "dark" or "pale" for very dark or light shades.
+    None for something that isn't a #RRGGBB code."""
+    code = hex_code.strip().lstrip("#")
+    if len(code) != 6:
+        return None
+    try:
+        r, g, b = (int(code[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    except ValueError:
+        return None
+    hue, light, _ = colorsys.rgb_to_hls(r, g, b)
+    if max(r, g, b) - min(r, g, b) < 0.12:  # the channels are nearly equal: a grey, black, white or cream
+        return "black" if light < 0.2 else "white" if light > 0.85 else "grey"
+    name = next(label for limit, label in HUES if hue * 360 < limit)
+    if light > 0.8:
+        return "pink" if name == "red" else f"pale {name}"
+    return f"dark {name}" if light < 0.3 else name
+
+
+def colour_names(palette: list[str]) -> list[str]:
+    """The first four brand colours as words, without repeats."""
+    names = [n for n in (colour_name(c) for c in palette[:4]) if n]
+    return list(dict.fromkeys(names))
+
+
+def _and(words: list[str]) -> str:
+    return words[0] if len(words) == 1 else f"{', '.join(words[:-1])} and {words[-1]}"
+
+
+def small_copy(image: MadeImage) -> MadeImage:
+    """A JPEG at most CHECK_SIZE px on its longest side, for the image critic. The image as it is if it's already
+    small or can't be read."""
+    try:
+        with Image.open(io.BytesIO(image.data)) as picture:
+            if max(picture.size) <= CHECK_SIZE:
+                return image
+            picture.thumbnail((CHECK_SIZE, CHECK_SIZE))
+            out = io.BytesIO()
+            picture.convert("RGB").save(out, "JPEG", quality=85)
+    except (UnidentifiedImageError, OSError, ValueError):
+        return image
+    return MadeImage(out.getvalue(), "image/jpeg", image.provider, image.model)
+
+
+# ---------- files (like logos: random names, type decided from the bytes; kept by file_store) ----------
+
+FOLDER = "post-images"
 
 
 def save(data: bytes, content_type: str) -> str:
     key = uuid.uuid4().hex + logo_store.FORMATS[content_type][0]
-    (directory() / key).write_bytes(data)
+    file_store.save(FOLDER, key, data, content_type)
     return key
 
 
-def path_for(key: str) -> Path:
-    if "/" in key or "\\" in key or key.startswith("."):
-        raise ValueError("bad storage key")
-    return directory() / key
+def read(key: str) -> bytes | None:
+    return file_store.read(FOLDER, key)
 
 
 def delete(key: str) -> None:
-    path_for(key).unlink(missing_ok=True)
+    file_store.delete(FOLDER, key)
+
+
+# ---------- a public link to one image (Instagram downloads the picture instead of receiving it) ----------
+
+PUBLIC_LINK_SECONDS = 3600
+
+
+def _signature(key: str, expires: int) -> str:
+    message = f"{key}:{expires}".encode()
+    return hmac.new(settings.secret_key.encode(), message, hashlib.sha256).hexdigest()
+
+
+def public_url(key: str) -> str:
+    """A link anyone can open for the next hour, and nothing else: signed with the server's secret."""
+    expires = int(time.time()) + PUBLIC_LINK_SECONDS
+    return f"{settings.public_base_url}/api/v1/public/images/{key}?expires={expires}&sig={_signature(key, expires)}"
+
+
+def link_is_valid(key: str, expires: int, sig: str) -> bool:
+    return expires >= time.time() and hmac.compare_digest(sig, _signature(key, expires))

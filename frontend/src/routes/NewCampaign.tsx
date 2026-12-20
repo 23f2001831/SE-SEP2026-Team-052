@@ -24,6 +24,7 @@ export function NewCampaign() {
   const [channels, setChannels] = useState<Channel[]>(["linkedin", "instagram"]);
   const [kit, setKit] = useState<string>("");
   const [creatorId, setCreatorId] = useState("");
+  const [approverId, setApproverId] = useState("");
   const [notes, setNotes] = useState("");
   const [constraints, setConstraints] = useState("");
   const create = useMutation({
@@ -33,6 +34,7 @@ export function NewCampaign() {
         channels,
         brand_kit_id: kit || kits.data?.[0]?.id || null,
         creator_id: creatorId || null,
+        approver_id: approverId,
         notes,
         // One constraint per line; blank lines are dropped.
         constraints: constraints.split("\n").map((l) => l.trim()).filter(Boolean),
@@ -98,7 +100,14 @@ export function NewCampaign() {
           <span className="eyebrow">Constraints every draft must keep (one per line)</span>
           <Textarea rows={2} value={constraints} onChange={(e) => setConstraints(e.target.value)} placeholder={"Mention free returns\nNo delivery dates"} />
         </label>
-        <AssignFields creatorId={creatorId} notes={notes} onCreator={setCreatorId} onNotes={setNotes} />
+        <AssignFields
+          creatorId={creatorId}
+          approverId={approverId}
+          notes={notes}
+          onCreator={setCreatorId}
+          onApprover={setApproverId}
+          onNotes={setNotes}
+        />
         <fieldset>
           <legend className="eyebrow mb-1.5">Channels</legend>
           <div className="flex flex-wrap gap-2">
@@ -124,7 +133,7 @@ export function NewCampaign() {
           <Button type="button" variant="outline" onClick={() => nav("/dashboard")}>
             cancel
           </Button>
-          <Button type="submit" loading={create.isPending} disabled={!channels.length}>
+          <Button type="submit" loading={create.isPending} disabled={!channels.length || !approverId}>
             create campaign
           </Button>
         </div>

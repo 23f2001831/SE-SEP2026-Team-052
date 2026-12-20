@@ -4,18 +4,22 @@ import { Login } from "./routes/Login";
 import { Register } from "./routes/Register";
 import { Join } from "./routes/Join";
 import { Landing } from "./routes/Landing";
-import { Admin, Calendar, Dashboard, Insights, Integrations, NewCampaign, PlatformConsole, PostPage, Review, Studio, Team } from "./routes/pages";
+import { Admin, Brand, Calendar, Dashboard, Guide, Insights, Integrations, NewCampaign, PlatformConsole, PostPage, Review, Studio, Team } from "./routes/pages";
 import { RequireAuth } from "./routes/guards";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { LoadingBar } from "./components/LoadingBar";
 import { Toaster } from "./components/Toaster";
+import { GuideProvider } from "./features/guide/Tour";
 
 export function App() {
   return (
     <BrowserRouter>
-      <LoadingBar />
-      <PageRoutes />
-      <Toaster />
+      {/* The guided tour sits above every page, so it can move between them. */}
+      <GuideProvider>
+        <LoadingBar />
+        <PageRoutes />
+        <Toaster />
+      </GuideProvider>
     </BrowserRouter>
   );
 }
@@ -42,9 +46,11 @@ function PageRoutes() {
         <Route path="/posts/:id" element={<RequireAuth><PostPage /></RequireAuth>} />
         <Route path="/calendar" element={<RequireAuth><Calendar /></RequireAuth>} />
         <Route path="/insights" element={<RequireAuth><Insights /></RequireAuth>} />
+        <Route path="/brand" element={<RequireAuth><Brand /></RequireAuth>} />
         <Route path="/team" element={<RequireAuth><Team /></RequireAuth>} />
         <Route path="/integrations" element={<RequireAuth><Integrations /></RequireAuth>} />
         <Route path="/admin" element={<RequireAuth><Admin /></RequireAuth>} />
+        <Route path="/guide" element={<RequireAuth><Guide /></RequireAuth>} />
         <Route path="/platform" element={<Navigate to="/platform/reports" replace />} />
         <Route path="/platform/:section" element={<RequireAuth platform><PlatformConsole /></RequireAuth>} />
         <Route path="*" element={<Navigate to="/" replace />} />

@@ -9,6 +9,7 @@ import { Input } from "../components/ui/input";
 import { ErrorNote } from "../components/ui/error";
 import { AuthShell } from "../features/auth/AuthShell";
 import { DEMO_MODE } from "../demo/config";
+import { GoogleButton } from "../features/auth/GoogleButton";
 
 // Matches the demo users in src/demo/db.ts and backend/app/store.py. Shown in demo mode and dev builds.
 const DEMO = [
@@ -20,18 +21,18 @@ const DEMO = [
 const DEMO_PASSWORD = "123456";
 
 export function Login() {
-  const { login } = useAuth();
+  const { login, loginWithGoogle } = useAuth();
   const nav = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  async function doLogin(e: string, p: string) {
+  async function doLogin(e: string, p: string, googleCredential?: string) {
     setBusy(true);
     setError("");
     try {
-      await login(e, p);
+      await (googleCredential ? loginWithGoogle(googleCredential) : login(e, p));
       nav("/dashboard", { replace: true });
     } catch (err) {
       setError(errMsg(err));
@@ -64,6 +65,7 @@ export function Login() {
         <Button type="submit" loading={busy} size="lg" className="w-full">
           Sign in <ArrowRight className="h-4 w-4" />
         </Button>
+        <GoogleButton onCredential={(credential) => void doLogin("", "", credential)} />
         <p className="text-center text-sm text-muted">
           New here?{" "}
           <Link to="/register" className="font-bold text-grape hover:underline dark:text-grape-100">

@@ -28,7 +28,8 @@ export function UpcomingList() {
                 initial={{ opacity: 0, x: -12 }}
                 animate={{ opacity: 1, x: 0, transition: { ...spring, delay: i * 0.06 } }}
                 exit={{ opacity: 0, x: 12 }}
-                className="glass-strong flex items-center gap-3 rounded-2xl p-2.5"
+                className={`glass-strong flex items-center gap-3 rounded-2xl p-2.5 ${p.assigned === false ? "opacity-50 grayscale" : ""}`}
+                title={p.assigned === false ? "A teammate's campaign: you aren't on it" : undefined}
               >
                 <div className="flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-xl bg-grape text-white">
                   <span className="text-[9px] font-bold uppercase leading-none">{d.toLocaleDateString(undefined, { month: "short" })}</span>

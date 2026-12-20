@@ -1,0 +1,50 @@
+# Render Blueprint for the API (Render dashboard: New > Blueprint, pick this repository).
+# The website is on Vercel (frontend/vercel.json); the database is Neon; uploaded files are in Cloudflare R2.
+# Values marked sync: false are secrets: Render asks for them when the Blueprint is created.
+services:
+  - type: web
+    name: vibe-studio-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    # Migrations run on every start (the free plan has no pre-deploy step), then the API.
+    # --proxy-headers: behind Render's proxy, read each visitor's real address, so the sign-up and
+    # sign-in limits count people separately instead of all as one.
+    startCommand: >-
+      python -m alembic upgrade head &&
+      uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"  # what CI tests on
+      - key: APP_ENV
+        value: production
+      - key: SECRET_KEY
+        generateValue: true  # Render makes a long random one
+      - key: DATABASE_URL
+        sync: false  # Neon: Dashboard > Connect > the connection string
+      - key: CORS_ORIGINS
+        sync: false  # the Vercel address, e.g. https://vibe-studio.vercel.app
+      - key: PUBLIC_BASE_URL
+        sync: false  # this API's own address, e.g. https://vibe-studio-api.onrender.com (Instagram needs it)
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false  # Google sign-in; leave empty to hide the button
+      - key: GROQ_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: CLOUDFLARE_ACCOUNT_ID
+        sync: false
+      - key: CLOUDFLARE_API_TOKEN
+        sync: false

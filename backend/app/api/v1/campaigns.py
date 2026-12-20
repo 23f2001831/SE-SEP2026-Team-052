@@ -1,11 +1,13 @@
 """Campaign briefs and their posts (US1).
 
 A Manager creates a campaign: the brief, constraints every draft must keep,
-notes for the Creator, and which Creator drafts it. That Creator, or any
-Manager, then edits the brief and works on the posts; only Managers change the
-notes, reassign the campaign or delete it. Every member can read campaigns. The
-brief check lists what generation still needs, so gaps are flagged before
-anything is generated (US1's acceptance criterion).
+notes for the Creator, its main Creator and its main Approver. Later, on the
+edit page, the Manager can add helping Creators and Approvers. Everyone in the
+workspace sees the list of campaigns, but only the people assigned to one (and
+every Manager) open it: its Creators work on the posts and its Approvers review
+them. Only Managers change the brief, the notes or who is assigned, and delete
+campaigns. The brief check lists what generation still needs, so gaps are
+flagged before anything is generated (US1's acceptance criterion).
 """
 
 from __future__ import annotations
@@ -16,14 +18,36 @@ from fastapi import APIRouter, HTTPException, Query, Response
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
-from app.core.deps import DB, Actor, Member, campaign_in_workspace, can_edit_campaign, require_roles
+from app.core.deps import (
+    DB,
+    Actor,
+    Member,
+    approver_ids,
+    assigned_campaigns,
+    campaign_in_workspace,
+    can_edit_campaign,
+    creator_ids,
+    is_assigned,
+    require_roles,
+)
 from app.core.errors import errors
 from app.core.ids import DatabasePathId, MAX_DATABASE_ID
 from app.core.paging import BEFORE, DOCUMENTED, NEXT_CURSOR, limit_query, page
-from app.models import PIECE_STATUSES, BrandKit, BrandLogo, Campaign, ContentPiece, ContentVersion, Membership
+from app.models import (
+    PIECE_STATUSES,
+    BrandKit,
+    BrandLogo,
+    Campaign,
+    CampaignHelper,
+    ContentPiece,
+    ContentVersion,
+    Membership,
+)
 from app.schemas.campaigns import (
     REQUIRED_FOR_GENERATION,
+    BrandFontFile,
     BrandKitRef,
+    BrandLogoRef,
     BriefCheckOut,
     CampaignFields,
     CampaignIn,
@@ -43,8 +67,9 @@ router = APIRouter(prefix="/api/v1", tags=["campaigns"])
 PieceStatus = Literal[PIECE_STATUSES]  # type: ignore[valid-type]
 US1 = {"x-user-stories": ["US1"]}
 LOCKED_STATUSES = ("scheduled", "published")
-MANAGER_ONLY = ("notes", "creator_id")
+MANAGER_ONLY = ("notes", "creator_id", "approver_id", "helper_creator_ids", "helper_approver_ids")
 DRAFTING_ROLES = ("creator", "manager")
+REVIEWING_ROLES = ("approver", "manager")
 
 
 def brief_check(campaign: Campaign) -> BriefCheckOut:
@@ -58,17 +83,33 @@ def brief_check(campaign: Campaign) -> BriefCheckOut:
     return BriefCheckOut(ready=not missing, missing=missing, messages=messages)
 
 
+def kit_font_roles(kit: BrandKit) -> tuple[str, str]:
+    """The kit's heading and body fonts: the ones marked for that use, else the first and second named."""
+    named = [f for f in kit.fonts or [] if f.get("name")]
+    names = [f["name"] for f in named] or [f.family for f in kit.font_files]
+    marked = {f.get("usage"): f["name"] for f in reversed(named)}  # reversed, so the first marked one wins
+    heading = marked.get("headings") or (names[0] if names else "")
+    body = marked.get("body") or (names[1] if len(names) > 1 else heading)
+    return heading, body
+
+
 def brand_kit_ref(kit: BrandKit | None) -> BrandKitRef | None:
     if kit is None:
         return None
-    return BrandKitRef(id=kit.id, name=kit.name, tone=kit.tone, cta_style=kit.cta_style,
-                       hashtags=list(kit.hashtags), banned_words=list(kit.banned_words), palette=list(kit.palette))
+    heading, body = kit_font_roles(kit)
+    return BrandKitRef(heading_font=heading, body_font=body, id=kit.id, name=kit.name, tone=kit.tone, cta_style=kit.cta_style,
+                       hashtags=list(kit.hashtags), banned_words=list(kit.banned_words), palette=list(kit.palette),
+                       fonts=list(dict.fromkeys([*(f["name"] for f in kit.fonts or [] if f.get("name")),
+                                                 *(f.family for f in kit.font_files)])),
+                       font_files=[BrandFontFile(family=f.family, url=f"/brand-kits/{kit.id}/fonts/{f.id}")
+                                   for f in kit.font_files],
+                       logos=[BrandLogoRef(id=logo.id, label=logo.label) for logo in kit.logos])
 
 
 def campaign_out(db, campaign: Campaign, actor: Actor) -> CampaignOut:
     """Everything the studio shows for one campaign: the brief, the chat and every post in full."""
     return CampaignOut(
-        **campaign_summary(campaign).model_dump(),
+        **campaign_summary(campaign, is_assigned(actor, campaign)).model_dump(),
         logo_id=campaign.logo_id,
         brand_kit=brand_kit_ref(campaign.brand_kit),
         core_message=campaign.core_message,
@@ -80,20 +121,49 @@ def campaign_out(db, campaign: Campaign, actor: Actor) -> CampaignOut:
     )
 
 
+def _role_of(db, actor: Actor, user_id: int) -> str | None:
+    return db.scalar(select(Membership.role).where(Membership.workspace_id == actor.workspace_id,
+                                                   Membership.user_id == user_id))
+
+
+def _set_helpers(db, actor: Actor, campaign: Campaign, role: str, user_ids: list[int]) -> None:
+    """Replace the campaign's helping Creators or Approvers, after checking each holds that role here."""
+    for user_id in user_ids:
+        if _role_of(db, actor, user_id) != role:
+            raise HTTPException(422, f"helper_{role}_ids: pick {role.title()}s in your workspace")
+    wanted = list(dict.fromkeys(user_ids))
+    keep = [h for h in campaign.helpers if h.role != role or h.user_id in wanted]  # existing rows stay as they are
+    have = {h.user_id for h in keep if h.role == role}
+    campaign.helpers = keep + [CampaignHelper(user_id=i, role=role) for i in wanted if i not in have]
+
+
+# What the core message is written from: changing any of them means it is written again
+CORE_FIELDS = ("title", "brief", "objectives", "audience", "offer", "cta", "notes", "brand_kit_id")
+
+
 def _apply(db, actor: Actor, campaign: Campaign, fields: CampaignFields) -> list[str]:
-    """Copy the sent fields onto the campaign after checking the kit and logo belong to this workspace."""
+    """Copy the sent fields onto the campaign after checking the people, kit and logo belong to this workspace."""
     data = fields.model_dump(exclude_unset=True, exclude={"constraints"})
     if actor.role != "manager" and any(name in data for name in MANAGER_ONLY):
-        raise HTTPException(403, "Only a Manager can change the notes or who drafts the campaign")
+        raise HTTPException(403, "Only a Manager can change the notes or who is assigned to the campaign")
     if "creator_id" in data:
         creator_id = data.pop("creator_id")
         if creator_id is None:
             raise HTTPException(422, "creator_id: pick who drafts the campaign")
-        role = db.scalar(select(Membership.role).where(Membership.workspace_id == actor.workspace_id,
-                                                       Membership.user_id == creator_id))
-        if role not in DRAFTING_ROLES:
+        if _role_of(db, actor, creator_id) not in DRAFTING_ROLES:
             raise HTTPException(422, "creator_id: pick a Creator or Manager in your workspace")
         data["owner_id"] = creator_id
+    if "approver_id" in data:
+        approver_id = data.pop("approver_id")
+        if approver_id is None:
+            raise HTTPException(422, "approver_id: pick who reviews the campaign")
+        if _role_of(db, actor, approver_id) not in REVIEWING_ROLES:
+            raise HTTPException(422, "approver_id: pick an Approver or Manager in your workspace")
+        campaign.approver_id = approver_id
+    for role in ("creator", "approver"):
+        user_ids = data.pop(f"helper_{role}_ids", None)
+        if user_ids is not None:
+            _set_helpers(db, actor, campaign, role, user_ids)
     for name in ("title", "brief"):
         if name in data and data[name] is None:
             raise HTTPException(422, f"{name} can't be removed")
@@ -108,9 +178,14 @@ def _apply(db, actor: Actor, campaign: Campaign, fields: CampaignFields) -> list
         logo = db.get(BrandLogo, data["logo_id"])
         if logo is None or logo.brand_kit_id != kit_id:
             raise HTTPException(422, "That logo isn't in the campaign's brand kit")
+    if any(name in data and data[name] != getattr(campaign, name) for name in CORE_FIELDS):
+        campaign.core_message = None  # the brief changed, so the next generation writes a new core message
     for name, value in data.items():
         setattr(campaign, name, value if value is not None or name in ("brand_kit_id", "logo_id") else "")
-    return sorted(data)
+    # The main Creator and Approver aren't also helpers.
+    campaign.helpers = [h for h in campaign.helpers if h.user_id not in (campaign.owner_id, campaign.approver_id)]
+    sent = fields.model_dump(exclude_unset=True, exclude={"constraints"})
+    return sorted(sent)
 
 
 def _add_template_drafts(db, actor: Actor, campaign: Campaign) -> None:
@@ -123,41 +198,52 @@ def _add_template_drafts(db, actor: Actor, campaign: Campaign) -> None:
     for channel in campaign.channels:
         if channel in have:
             continue
-        options = generation.template_options(campaign, channel)
-        piece = ContentPiece(channel=channel, status="draft", options=options, selected_option=0)
+        piece = ContentPiece(channel=channel, status="draft")
         campaign.pieces.append(piece)
         # Credited to the campaign's Creator, who owns the drafts, so the Manager can still review them.
-        version = ContentVersion(number=1, body=options[0], note=generation.TEMPLATE_NOTE,
+        version = ContentVersion(number=1, body=generation.template_post(campaign, channel), note=generation.TEMPLATE_NOTE,
                                  created_by_id=campaign.owner_id or actor.id)
         piece.versions.append(version)
         db.flush()  # gives the version its id
         piece.current_version = version
 
 
-def _tell_creator(db, actor: Actor, campaign: Campaign) -> None:
-    if campaign.owner_id and campaign.owner_id != actor.id:
-        notify.send(db, [campaign.owner_id], f"{actor.email} assigned you the campaign {campaign.title}",
-                    link=f"/campaigns/{campaign.id}")
+def _team(campaign: Campaign) -> tuple[set[int], set[int]]:
+    return creator_ids(campaign), approver_ids(campaign)
+
+
+def _tell_assigned(db, actor: Actor, campaign: Campaign, before: tuple[set[int], set[int]] = (set(), set())) -> None:
+    """Tell everyone newly assigned: Creators that they work on it, Approvers that they review it."""
+    creators, approvers = _team(campaign)
+    link = f"/campaigns/{campaign.id}"
+    notify.send(db, creators - before[0], f"{actor.email} assigned you the campaign {campaign.title}", link,
+                skip=actor.id)
+    notify.send(db, approvers - before[1], f"{actor.email} made you an Approver on the campaign {campaign.title}",
+                link, skip=actor.id)
 
 
 @router.get(
     "/campaigns", response_model=list[CampaignSummaryOut], responses={**errors(401, 403, 422), **DOCUMENTED},
     openapi_extra=US1, summary="Campaigns in your workspace, newest first",
-    description=f"The whole list, or a page with ?limit=; {NEXT_CURSOR} then holds the cursor for `before`.",
+    description="Everyone sees every campaign; `assigned` says whether you can open it. The whole list, or a page "
+                f"with ?limit=; {NEXT_CURSOR} then holds the cursor for `before`.",
 )
 def list_campaigns(actor: Member, db: DB, response: Response, limit: int | None = limit_query(None),
                    before: str | None = BEFORE):
     campaigns = page(db, select(Campaign).where(Campaign.workspace_id == actor.workspace_id)
-                     .options(selectinload(Campaign.owner)), key=Campaign.created_at, key_of=lambda c: c.created_at,
+                     .options(selectinload(Campaign.owner), selectinload(Campaign.approver),
+                              selectinload(Campaign.helpers).selectinload(CampaignHelper.user)),
+                     key=Campaign.created_at, key_of=lambda c: c.created_at,
                      id_col=Campaign.id, limit=limit, before=before, response=response)
-    return [campaign_summary(c) for c in campaigns]
+    return [campaign_summary(c, is_assigned(actor, c)) for c in campaigns]
 
 
 @router.post(
     "/campaigns", status_code=201, response_model=CampaignOut, responses=errors(401, 403, 422), openapi_extra=US1,
-    summary="Create a campaign from a brief and assign it to a Creator (Manager)",
-    description="Title, brief and at least one channel are required to save. creator_id picks who drafts the "
-                "posts (the Manager themselves when left out); constraints start as the campaign's pinned "
+    summary="Create a campaign from a brief and assign its Creator and Approver (Manager)",
+    description="Title, brief, at least one channel and approver_id are required to save. creator_id picks who "
+                "drafts the posts (the Manager themselves when left out) and approver_id who reviews them; "
+                "helping hands are added later with PATCH. Constraints start as the campaign's pinned "
                 "context. Each channel starts with a template draft built from the brief (no AI call), so the "
                 "studio opens with something to edit; generating replaces them with AI drafts. Generation also "
                 "needs the audience, offer and call to action; the response's brief_check lists anything still "
@@ -172,7 +258,7 @@ def create_campaign(body: CampaignIn, db: DB, actor: Actor = require_roles("mana
     _add_template_drafts(db, actor, campaign)
     record(db, actor.user, "created campaign", workspace_id=actor.workspace_id, target=campaign.title,
            campaign=campaign)
-    _tell_creator(db, actor, campaign)
+    _tell_assigned(db, actor, campaign)
     db.commit()
     db.refresh(campaign)
     return campaign_out(db, campaign, actor)
@@ -181,6 +267,7 @@ def create_campaign(body: CampaignIn, db: DB, actor: Actor = require_roles("mana
 @router.get(
     "/campaigns/{campaign_id}", response_model=CampaignOut, responses=errors(401, 403, 404), openapi_extra=US1,
     summary="One campaign with its brief check and posts",
+    description="403 for a Creator or Approver who isn't assigned to it.",
 )
 def get_campaign(campaign_id: DatabasePathId, actor: Member, db: DB):
     return campaign_out(db, campaign_in_workspace(db, actor, campaign_id), actor)
@@ -191,19 +278,19 @@ def get_campaign(campaign_id: DatabasePathId, actor: Member, db: DB):
     summary="Edit a campaign's brief (Manager only)",
     description="Send only the fields to change. The brief is the Manager's: a Creator drafts the posts but asks "
                 "the Manager to change the brief (403). Changing the brand kit clears a logo from the old kit; "
-                "reassigning (creator_id) tells the new Creator.",
+                "anyone newly assigned (creator_id, approver_id, helper_creator_ids, helper_approver_ids) is told. The helper "
+                "lists replace the current ones.",
 )
 def update_campaign(campaign_id: DatabasePathId, body: CampaignFields, actor: Member, db: DB):
     campaign = campaign_in_workspace(db, actor, campaign_id)
     if actor.role != "manager":
         raise HTTPException(403, "Only a Manager can edit the brief; ask them for the change")
-    before = campaign.owner_id
+    before = _team(campaign)
     changed = _apply(db, actor, campaign, body)
     if changed:
         record(db, actor.user, "edited campaign", workspace_id=actor.workspace_id, target=campaign.title,
                campaign=campaign, comment=", ".join(changed))
-        if campaign.owner_id != before:
-            _tell_creator(db, actor, campaign)
+        _tell_assigned(db, actor, campaign, before)
         if "channels" in changed:
             _add_template_drafts(db, actor, campaign)  # a channel just added gets its template draft
         db.commit()
@@ -247,7 +334,7 @@ def check_brief(campaign_id: DatabasePathId, actor: Member, db: DB):
 @router.get(
     "/content", response_model=list[PieceSummaryOut], responses={**errors(401, 403, 422), **DOCUMENTED},
     openapi_extra={"x-user-stories": ["US1", "US8"]},
-    summary="Posts in your workspace, optionally for one campaign or in one status",
+    summary="Posts of the campaigns you're on, optionally for one campaign or in one status",
     description=f"Oldest first. The whole list, or a page with ?limit=; {NEXT_CURSOR} then holds the cursor for "
                 "`before`.",
 )
@@ -264,7 +351,8 @@ def list_content(
 ):
     query = (
         select(ContentPiece).join(Campaign)
-        .where(Campaign.workspace_id == actor.workspace_id).options(selectinload(ContentPiece.current_version))
+        .where(Campaign.workspace_id == actor.workspace_id, assigned_campaigns(actor))
+        .options(selectinload(ContentPiece.current_version))
     )
     if campaign_id is not None:
         query = query.where(ContentPiece.campaign_id == campaign_id)

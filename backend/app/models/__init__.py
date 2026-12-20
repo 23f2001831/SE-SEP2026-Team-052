@@ -2,7 +2,7 @@
 
 from app.models.activity import AuditLog, LLMCall, Notification
 from app.models.base import Base, utcnow
-from app.models.brand import BrandCorrection, BrandKit, BrandLogo
+from app.models.brand import BrandCorrection, BrandFont, BrandKit, BrandLogo
 from app.models.content import (
     CHANNELS,
     EDITABLE_STATUSES,
@@ -12,6 +12,7 @@ from app.models.content import (
     CalendarEvent,
     PostImage,
     Campaign,
+    CampaignHelper,
     ChatMessage,
     ContentPiece,
     ContentVersion,
@@ -27,12 +28,14 @@ __all__ = [
     "Base",
     "BrandCorrection",
     "BrandKit",
+    "BrandFont",
     "BrandLogo",
     "CHANNELS",
     "CalendarEvent",
     "EDITABLE_STATUSES",
     "EVENT_KINDS",
     "Campaign",
+    "CampaignHelper",
     "ChatMessage",
     "ContentPiece",
     "ContentVersion",

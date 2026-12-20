@@ -74,7 +74,7 @@ export function Studio() {
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <Button variant="outline" size="sm" onClick={() => setDialog("brief")}>
+              <Button variant="outline" size="sm" onClick={() => setDialog("brief")} data-tour="brief">
                 <FileText className="h-4 w-4" /> brief
               </Button>
               {/* The brief is the Manager's; the Creator drafts the posts. */}
@@ -89,7 +89,7 @@ export function Studio() {
                 </>
               )}
               {c.can_edit && (
-                <Button variant="lime" size="sm" loading={gen.isPending} onClick={() => gen.mutate()}>
+                <Button variant="lime" size="sm" loading={gen.isPending} onClick={() => gen.mutate()} data-tour="ai-write">
                   <Sparkles className="h-4 w-4" /> {c.core_message ? "regenerate with AI" : "write drafts with AI"}
                 </Button>
               )}
@@ -138,9 +138,20 @@ function lookOf(c: CampaignDetail): ImageLook {
   return {
     brand: c.brand_kit?.name ?? "",
     palette: c.brand_kit?.palette ?? [],
-    logoUrl: c.brand_kit && c.logo_id ? `/brand-kits/${c.brand_kit.id}/logos/${c.logo_id}` : null,
+    logoUrl: logoOf(c),
     headline: c.core_message?.headline || c.offer || c.title,
     sub: c.core_message?.key_points?.[0] ?? "",
     cta: c.cta || c.core_message?.cta || "",
+    fonts: c.brand_kit?.fonts ?? [],
+    headingFont: c.brand_kit?.heading_font || undefined,
+    bodyFont: c.brand_kit?.body_font || undefined,
+    fontFiles: c.brand_kit?.font_files ?? [],
   };
+}
+
+/** The campaign's chosen logo, or the kit's only logo when there's just one to choose from. */
+function logoOf(c: CampaignDetail): string | null {
+  const kit = c.brand_kit;
+  const id = c.logo_id ?? (kit?.logos?.length === 1 ? kit.logos[0].id : null);
+  return kit && id ? `/brand-kits/${kit.id}/logos/${id}` : null;
 }

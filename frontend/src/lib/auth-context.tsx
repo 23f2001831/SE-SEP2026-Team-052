@@ -1,12 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { login as apiLogin, logout as apiLogout, me as apiMe, register as apiRegister, type User } from "./api";
+import { googleLogin, login as apiLogin, logout as apiLogout, me as apiMe, register as apiRegister, type User } from "./api";
 import { DEFAULT_DEMO_EMAIL, DEMO_MODE } from "../demo/config";
 
 interface AuthState {
   user: User | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<User>;
+  loginWithGoogle: (credential: string) => Promise<User>;
   register: (email: string, password: string, role?: string) => Promise<User>;
   logout: () => void;
   refresh: () => Promise<void>;
@@ -49,6 +50,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return pair.user;
   }, []);
 
+  const loginWithGoogle = useCallback(async (credential: string) => {
+    const pair = await googleLogin(credential);
+    setUser(pair.user);
+    return pair.user;
+  }, []);
+
   const register = useCallback(async (email: string, password: string, role = "creator") => {
     const pair = await apiRegister({ email, password, role });
     setUser(pair.user);
@@ -71,8 +78,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ user, loading, login, register, logout, refresh, switchTo }),
-    [user, loading, login, register, logout, refresh, switchTo]
+    () => ({ user, loading, login, loginWithGoogle, register, logout, refresh, switchTo }),
+    [user, loading, login, loginWithGoogle, register, logout, refresh, switchTo]
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
