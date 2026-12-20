@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -105,8 +106,17 @@ def _r2(method: str, folder: str, key: str, data: bytes = b"", content_type: str
     except httpx2.HTTPError as exc:
         raise FileStoreError(f"Couldn't reach Cloudflare R2 ({type(exc).__name__})") from exc
     if res.status_code >= 400 and not (method == "GET" and res.status_code == 404):
-        raise FileStoreError(f"Cloudflare R2 refused {method} {folder}/{key} ({res.status_code})")
+        raise FileStoreError(f"Cloudflare R2 refused {method} {folder}/{key} ({res.status_code}{_reason(res.text)})")
     return res
+
+
+def _reason(body: str) -> str:
+    """R2's own reason from its XML error, e.g. ": InvalidArgument, Credential access key has length 40, should
+    be 32", so a wrong setting can be found from the message. Empty if there is none."""
+    code = re.search(r"<Code>(.*?)</Code>", body)
+    message = re.search(r"<Message>(.*?)</Message>", body)
+    parts = [m.group(1)[:200] for m in (code, message) if m]
+    return f": {', '.join(parts)}" if parts else ""
 
 
 def _hmac(key: bytes, text: str) -> bytes:

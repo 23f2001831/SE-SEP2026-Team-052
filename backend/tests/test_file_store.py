@@ -97,3 +97,14 @@ def test_an_r2_refusal_is_a_plain_error(r2, monkeypatch):
                         lambda: httpx2.Client(transport=httpx2.MockTransport(lambda r: httpx2.Response(403))))
     with pytest.raises(file_store.FileStoreError, match="refused PUT logos/a.png"):
         file_store.save("logos", "a.png", PNG, "image/png")
+
+
+def test_an_r2_refusal_names_r2s_own_reason(r2, monkeypatch):
+    """R2's error code and message are in the error, so a wrong key or bucket setting can be spotted."""
+    xml = ("<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>InvalidArgument</Code>"
+           "<Message>Credential access key has length 40, should be 32</Message></Error>")
+    monkeypatch.setattr(file_store, "client",
+                        lambda: httpx2.Client(transport=httpx2.MockTransport(lambda r: httpx2.Response(400, text=xml))))
+    with pytest.raises(file_store.FileStoreError,
+                       match=r"\(400: InvalidArgument, Credential access key has length 40, should be 32\)"):
+        file_store.save("post-images", "a.jpg", PNG, "image/jpeg")
